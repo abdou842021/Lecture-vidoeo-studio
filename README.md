@@ -10,10 +10,10 @@ This first commit establishes the responsive editor interface and its client-sid
 - Add-scene workflow
 - 16:9 preview canvas
 - Timeline overview with video, text, and audio tracks
-- File picker for source material (selection only at this stage)
+- PDF, DOCX, and TXT extraction with page-aware PDF text handling\n- Grok-assisted lecture analysis, learning objectives, diagram suggestions, and explanatory video script outline
 - Responsive layout for desktop and mobile
 
-**Important:** This is the editor foundation, not a complete production pipeline. Source-file parsing, AI content analysis, generated diagrams, text-to-speech, cloud media storage, background rendering, and MP4 export are not connected yet. The export control is intentionally marked as a future backend integration.
+**Current limitation:** Document extraction and Grok-based lecture analysis are now connected. OCR for scanned PDFs, text-to-speech, generated media, cloud storage, background rendering, and MP4 export still require separate integrations.
 
 ## Stack
 
@@ -54,3 +54,9 @@ The editor includes a server-side document extraction endpoint for PDF, DOCX, an
 - Uploaded files are processed in memory by the extraction route and are not persisted by that route.
 
 Endpoint: `POST /api/documents/extract` using multipart form field `file`.
+
+### Grok lecture analysis
+
+Set `XAI_API_KEY` in the server environment (for example, Render environment variables). Optionally set `XAI_MODEL`; the default is `grok-3-mini`. The analysis endpoint processes extracted text in sequential chunks and synthesizes a lecture summary, structure, learning objectives, key concepts, diagram ideas, and an explanatory video script. The key remains server-side and must never be exposed in browser code.
+
+Endpoint: `POST /api/documents/analyze` with JSON body `{ "text": "..." }`.
