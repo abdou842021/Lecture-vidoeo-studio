@@ -140,6 +140,19 @@ export default function Home() {
     [next[activeIndex], next[target]] = [next[target], next[activeIndex]];
     commit(next);
   }
+
+  function reorderScene(draggedId: number, targetId: number) {
+    if (draggedId === targetId) return;
+    const from = scenes.findIndex((scene) => scene.id === draggedId);
+    const to = scenes.findIndex((scene) => scene.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...scenes];
+    const [moving] = next.splice(from, 1);
+    next.splice(to, 0, moving);
+    commit(next);
+    setActiveScene(draggedId);
+    setNotice("Scene order updated.");
+  }
   function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
     updateSelected({ assetName: file.name, kind, visualText: file.name });
@@ -182,7 +195,7 @@ export default function Home() {
           <div className="panel-heading"><span>SCENE SEQUENCE</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
             {scenes.map((scene, index) => (
-              <button key={scene.id} className={activeScene === scene.id ? "scene-card active" : "scene-card"} onClick={() => setActiveScene(scene.id)}>
+              <button key={scene.id} draggable onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(scene.id)); event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); reorderScene(Number(event.dataTransfer.getData("text/plain")), scene.id); }} className={activeScene === scene.id ? "scene-card active" : "scene-card"} onClick={() => setActiveScene(scene.id)}>
                 <div className="scene-thumb"><span className="scene-number">{String(index + 1).padStart(2, "0")}</span>
                   {scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
                 </div>
