@@ -43,7 +43,7 @@ function durationSeconds(value: string) {
   return Math.max(1, minutes * 60 + seconds);
 }
 function formatDuration(total: number) {
-  return \`\${String(Math.floor(total / 60)).padStart(2, "0")}:\${String(total % 60).padStart(2, "0")}\`;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export default function Home() {
@@ -85,7 +85,7 @@ export default function Home() {
     commit([...scenes, scene]);
     setActiveScene(id);
     setActiveTool("Select");
-    setNotice(\`\${kind[0].toUpperCase() + kind.slice(1)} scene added.\`);
+    setNotice(`${kind[0].toUpperCase() + kind.slice(1)} scene added.`);
   }
   function updateSelected(patch: Partial<Scene>) {
     commit(scenes.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene));
@@ -105,7 +105,7 @@ export default function Home() {
   function duplicateScene() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    const copy = { ...selected, id, title: \`\${selected.title} copy\` };
+    const copy = { ...selected, id, title: `${selected.title} copy` };
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
@@ -128,7 +128,7 @@ export default function Home() {
     if (!file || !selected) return;
     updateSelected({ assetName: file.name, kind, visualText: file.name });
     setAssetName(file.name);
-    setNotice(\`\${file.name} attached to the selected scene. The file remains local to this browser session.\`);
+    setNotice(`${file.name} attached to the selected scene. The file remains local to this browser session.`);
   }
   function chooseTool(label: string) {
     setActiveTool(label);
@@ -188,7 +188,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div className={\`video-canvas canvas-\${selected?.background ?? "navy"}\`} style={{ transform: \`scale(\${zoom / 68})\` }}>
+            <div className={`video-canvas canvas-${selected?.background ?? "navy"}`} style={{ transform: `scale(${zoom / 68})` }}>
               <div className="canvas-glow" />
               <div className="canvas-content">
                 <div className="eyebrow"><span /> LEARNING • EXPLAINED</div>
