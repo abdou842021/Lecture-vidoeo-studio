@@ -117,7 +117,7 @@ export default function Home() {
               <div className="canvas-glow" />
               <div className="canvas-content">
                 <div className="eyebrow"><span /> LEARNING • EXPLAINED</div>
-                <h1>{selected?.title === "Introduction" ? "Ideas made<br/>understandable." : selected?.title}</h1>
+                <h1>{selected?.title === "Introduction" ? <>Ideas made<br/>understandable.</> : selected?.title}</h1>
                 <p>{selected?.description}</p>
                 <div className="canvas-bottom"><span>LECTURE STUDIO</span><span>01 / {String(scenes.length).padStart(2, "0")}</span></div>
               </div>
