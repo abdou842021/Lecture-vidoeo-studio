@@ -19,7 +19,7 @@ export default function DocumentReader() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(true);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false);\n  const [analysis, setAnalysis] = useState("");\n  const [analyzing, setAnalyzing] = useState(false);
 
   async function readFile(file?: File) {
     if (!file) return;
@@ -42,7 +42,7 @@ export default function DocumentReader() {
     }
   }
 
-  async function copyText() {
+  async function analyzeLecture() {\n    if (!result) return;\n    setAnalyzing(true);\n    setError("");\n    setAnalysis("");\n    try {\n      const response = await fetch("/api/documents/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });\n      const payload = await response.json();\n      if (!response.ok) throw new Error(payload.error || "Lecture analysis failed.");\n      setAnalysis(payload.analysis || "");\n    } catch (e) {\n      setError(e instanceof Error ? e.message : "Lecture analysis failed.");\n    } finally { setAnalyzing(false); }\n  }\n\n  async function copyText() {
     if (!result) return;
     await navigator.clipboard.writeText(result.text);
     setCopied(true);
@@ -81,7 +81,7 @@ export default function DocumentReader() {
           </div>
         </div>
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
-        <div className="document-reader-ready"><CheckCircle2 size={15} />Document extracted and ready for the lecture analysis workflow.</div>
+        <div className="document-reader-actions"><div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div><button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button></div>\n        {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
       </>}
     </section>
   );
