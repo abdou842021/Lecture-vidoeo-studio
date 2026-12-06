@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import DocumentReader from "@/components/DocumentReader";
 import {
   AudioLines, Captions, ChevronDown, ChevronLeft, ChevronRight, CircleHelp,
   Clapperboard, Clock3, FileAudio, FileImage, FileText, Film, FolderOpen,
@@ -73,6 +74,8 @@ export default function Home() {
           <button className="share-button" onClick={() => window.alert("Export services will be connected in a later backend phase.")}>Export video <ChevronDown size={14} /></button>
         </div>
       </header>
+
+      <DocumentReader />
 
       <div className="workspace">
         <aside className="left-panel">
