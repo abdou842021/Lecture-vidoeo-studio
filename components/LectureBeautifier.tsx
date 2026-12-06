@@ -23,18 +23,24 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: sourceText, style, language })
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not improve this lecture.");
-      setDraft(payload.improved || "");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || `Could not improve this lecture (HTTP ${response.status}).`);
+      if (typeof payload?.improved !== "string" || !payload.improved.trim()) throw new Error("The AI returned an empty document.");
+      setDraft(payload.improved);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not improve this lecture.");
     } finally { setBusy(false); }
   }
 
   async function copyDraft() {
-    await navigator.clipboard.writeText(draft);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser. Select the text and copy it manually.");
+      await navigator.clipboard.writeText(draft);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not copy the improved document.");
+    }
   }
 
   function downloadDraft() {
@@ -68,12 +74,13 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
             <option value="Arabic">Arabic</option>
           </select>
         </label>
-        <button className="beautify-button" onClick={beautify} disabled={busy || sourceText.trim().length < 80}>
+        <button className="beautify-button" onClick={beautify} disabled={busy || sourceText.trim().length < 80 || sourceText.length > 120000}>
           {busy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}
           {busy ? "Improving lecture…" : sourceText.trim().length < 80 ? "Upload a lecture first" : "Beautify lecture"}
         </button>
       </div>
-      <p className="beautifier-note">The original remains unchanged. The editor becomes available after a readable lecture is extracted; review every AI change before using it.</p>
+      <p className="beautifier-note">The original remains unchanged. The editor becomes available after a readable lecture is extracted; review every AI change before using it. One request supports up to 120,000 characters.</p>
+      {sourceText.length > 120000 && <p className="document-reader-warning">This lecture exceeds the current 120,000-character AI editing limit. Split it into smaller sections before beautifying.</p>}
       {error && <div className="document-reader-error">{error}</div>}
       {sourceText.trim().length < 80 && <p className="beautifier-empty">Upload a PDF, DOCX, or TXT lecture above to activate this workspace.</p>}
       {draft && <>
