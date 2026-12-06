@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader from "@/components/DocumentReader";
+import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, FileAudio, FileImage, FileText, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Mic2, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type, Upload,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
-  Move, MonitorPlay, SlidersHorizontal, Check, X
+  Move, MonitorPlay, SlidersHorizontal, Check, X, BookOpenText
 } from "lucide-react";
 
 type SceneKind = "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
@@ -58,6 +59,7 @@ export default function Home() {
   const [playing, setPlaying] = useState(false);
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
+  const [showBeautifier, setShowBeautifier] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [assetName, setAssetName] = useState("");
   const [notice, setNotice] = useState("");
@@ -204,10 +206,12 @@ export default function Home() {
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Select a scene, then use the properties panel or the tool dock to edit it.")}><CircleHelp size={17} /></button>
+          <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
           <button className="share-button" onClick={() => setNotice("MP4 rendering is not connected yet. Your editable scene sequence is available in this session.")}>Export video <ChevronDown size={14} /></button>
         </div>
       </header>
 
+      {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
       <div className="workspace">
         <aside className="left-panel">
           <DocumentReader />
@@ -322,6 +326,7 @@ export default function Home() {
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {notice && <div className="upload-toast"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
+      </>}
     </main>
   );
 }
