@@ -101,8 +101,8 @@ export default function DocumentReader() {
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
         <div className="document-reader-actions"><div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div><button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button></div>
         {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
-        <LectureBeautifier sourceText={result.text} filename={result.filename} />
       </>}
+      <LectureBeautifier sourceText={result?.text ?? ""} filename={result?.filename ?? "lecture"} />
     </section>
   );
 }
