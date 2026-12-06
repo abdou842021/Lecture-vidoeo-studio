@@ -15,6 +15,7 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
   const [copied, setCopied] = useState(false);
 
   async function beautify() {
+    if (sourceText.trim().length < 80) return;
     setBusy(true); setError(""); setAccepted(false);
     try {
       const response = await fetch("/api/documents/beautify", {
@@ -67,13 +68,14 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
             <option value="Arabic">Arabic</option>
           </select>
         </label>
-        <button className="beautify-button" onClick={beautify} disabled={busy}>
+        <button className="beautify-button" onClick={beautify} disabled={busy || sourceText.trim().length < 80}>
           {busy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}
-          {busy ? "Improving lecture…" : "Beautify lecture"}
+          {busy ? "Improving lecture…" : sourceText.trim().length < 80 ? "Upload a lecture first" : "Beautify lecture"}
         </button>
       </div>
-      <p className="beautifier-note">The original text remains unchanged. The improved version is editable; review it before using it as your final study material.</p>
+      <p className="beautifier-note">The original remains unchanged. The editor becomes available after a readable lecture is extracted; review every AI change before using it.</p>
       {error && <div className="document-reader-error">{error}</div>}
+      {sourceText.trim().length < 80 && <p className="beautifier-empty">Upload a PDF, DOCX, or TXT lecture above to activate this workspace.</p>}
       {draft && <>
         <div className="beautifier-result-head">
           <div><strong>Improved document</strong><span>{draft.length.toLocaleString()} characters · Editable draft</span></div>
