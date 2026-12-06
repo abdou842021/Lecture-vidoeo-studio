@@ -126,3 +126,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .timeline-panel{overflow:hidden}
  .tracks{overscroll-behavior-x:contain}
 }
+
+.scene-card[draggable="true"]{cursor:grab}
+.scene-card[draggable="true"]:active{cursor:grabbing}
+.scene-card[draggable="true"]::after{content:"";position:absolute;inset:0;border-radius:9px;pointer-events:none}
+.scene-card[draggable="true"]:hover{border-color:#dbe5f5}
+.scene-card[draggable="true"]:focus-visible{outline-offset:1px}
