@@ -1,0 +1,49 @@
+export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
+
+export type VideoScene = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  bullets: string[];
+  narration?: string;
+  durationInFrames: number;
+  visualKind: VisualKind;
+  accent?: string;
+};
+
+export type EducationalVideoProps = {
+  title: string;
+  scenes: VideoScene[];
+};
+
+export const starterScenes: VideoScene[] = [
+  {
+    id: "opening",
+    title: "A clear question",
+    subtitle: "Start with the idea the learner needs to understand",
+    bullets: ["Introduce the topic", "State the learning objective"],
+    narration: "Begin with a concise explanation of the question.",
+    durationInFrames: 150,
+    visualKind: "title",
+    accent: "#7aa7ff"
+  },
+  {
+    id: "process",
+    title: "Break it into steps",
+    subtitle: "Show the relationship, not just a paragraph",
+    bullets: ["Input", "Transformation", "Outcome"],
+    narration: "Explain each stage and how it leads to the next.",
+    durationInFrames: 210,
+    visualKind: "process",
+    accent: "#55c7ad"
+  },
+  {
+    id: "recap",
+    title: "Remember the essentials",
+    bullets: ["Summarize the central concept", "Connect it to the learning objective"],
+    narration: "Close by reinforcing the most important points.",
+    durationInFrames: 150,
+    visualKind: "concept",
+    accent: "#f2bd68"
+  }
+];
