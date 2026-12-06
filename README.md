@@ -41,3 +41,16 @@ npm run dev
 8. Progress reporting, preview, and final MP4 export.
 
 Never commit API keys, service-role credentials, or private user files to this repository.
+
+## Document reading
+
+The editor includes a server-side document extraction endpoint for PDF, DOCX, and TXT lecture files.
+
+- PDF text is extracted page by page, with visual-position ordering to improve paragraph and line reconstruction.
+- DOCX text is extracted with Mammoth; original tables and complex page layout are not reproduced as visual Word pages.
+- Uploads are limited to 25 MB and extracted text to 1.5 million characters.
+- Image-only/scanned PDFs are detected and reported; OCR is not yet connected.
+- Legacy binary .doc files must be saved as .docx before upload.
+- Uploaded files are processed in memory by the extraction route and are not persisted by that route.
+
+Endpoint: `POST /api/documents/extract` using multipart form field `file`.
