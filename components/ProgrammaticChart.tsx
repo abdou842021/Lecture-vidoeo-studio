@@ -34,9 +34,11 @@ export default function ProgrammaticChart({ data, title, className }: Props) {
       .domain(safeData.map((item) => item.label))
       .range([margin.left, width - margin.right])
       .padding(0.22);
-    const maxValue = d3.max(safeData, (item) => item.value) ?? 0;
+    let minValue = Math.min(0, d3.min(safeData, (item) => item.value) ?? 0);
+    let maxValue = Math.max(0, d3.max(safeData, (item) => item.value) ?? 0);
+    if (minValue === maxValue) maxValue = minValue + 1;
     const y = d3.scaleLinear()
-      .domain([Math.min(0, d3.min(safeData, (item) => item.value) ?? 0), maxValue || 1])
+      .domain([minValue, maxValue])
       .nice()
       .range([height - margin.bottom, margin.top]);
 
@@ -61,9 +63,9 @@ export default function ProgrammaticChart({ data, title, className }: Props) {
       .data(safeData)
       .join("rect")
       .attr("x", (item) => x(item.label) ?? margin.left)
-      .attr("y", (item) => y(Math.max(0, item.value)))
+      .attr("y", (item) => Math.min(y(item.value), y(0)))
       .attr("width", x.bandwidth())
-      .attr("height", (item) => Math.max(0, y(0) - y(item.value)))
+      .attr("height", (item) => Math.abs(y(item.value) - y(0)))
       .attr("rx", 7)
       .attr("fill", "#5278ca");
 
