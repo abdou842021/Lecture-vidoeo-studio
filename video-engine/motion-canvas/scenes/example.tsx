@@ -1,6 +1,6 @@
 import { makeScene2D } from "@motion-canvas/2d";
 import { all, createRef, waitFor } from "@motion-canvas/core";
-import { Circle, Line, Rect, Txt } from "@motion-canvas/2d";
+import { Line, Rect, Txt } from "@motion-canvas/2d";
 
 export default makeScene2D(function* (view) {
   const heading = createRef<Txt>();
@@ -26,6 +26,13 @@ export default makeScene2D(function* (view) {
       <Line ref={connectorB} points={[[150, 20], [330, 20]]} stroke="#f2bd68" lineWidth={6} endArrow />
     </>
   );
+
+  heading().opacity(0);
+  question().opacity(0);
+  explanation().opacity(0);
+  result().opacity(0);
+  connectorA().end(0);
+  connectorB().end(0);
 
   yield* all(
     heading().opacity(1, 0.6),
