@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import { BookOpenText, Check, Copy, Download, LoaderCircle, RotateCcw, Sparkles } from "lucide-react";
+
+type Props = { sourceText: string; filename: string };
+
+export default function LectureBeautifier({ sourceText, filename }: Props) {
+  const [style, setStyle] = useState("study");
+  const [language, setLanguage] = useState("same");
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function beautify() {
+    setBusy(true); setError(""); setAccepted(false);
+    try {
+      const response = await fetch("/api/documents/beautify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sourceText, style, language })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not improve this lecture.");
+      setDraft(payload.improved || "");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not improve this lecture.");
+    } finally { setBusy(false); }
+  }
+
+  async function copyDraft() {
+    await navigator.clipboard.writeText(draft);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  }
+
+  function downloadDraft() {
+    const blob = new Blob([draft], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename.replace(/\.[^.]+$/, "") + "-improved.md";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <section className="beautifier-panel">
+      <div className="beautifier-heading">
+        <div className="beautifier-icon"><BookOpenText size={18} /></div>
+        <div><strong>Lecture Beautifier</strong><span>Turn extracted text into a structured, editable study document</span></div>
+      </div>
+      <div className="beautifier-controls">
+        <label>Document format
+          <select value={style} onChange={e => setStyle(e.target.value)}>
+            <option value="study">Polished study notes</option>
+            <option value="lesson">Teach-through lesson</option>
+            <option value="revision">Revision notes</option>
+          </select>
+        </label>
+        <label>Output language
+          <select value={language} onChange={e => setLanguage(e.target.value)}>
+            <option value="same">Same as source</option>
+            <option value="English">English</option>
+            <option value="Arabic">Arabic</option>
+          </select>
+        </label>
+        <button className="beautify-button" onClick={beautify} disabled={busy}>
+          {busy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}
+          {busy ? "Improving lecture…" : "Beautify lecture"}
+        </button>
+      </div>
+      <p className="beautifier-note">The original text remains unchanged. The improved version is editable; review it before using it as your final study material.</p>
+      {error && <div className="document-reader-error">{error}</div>}
+      {draft && <>
+        <div className="beautifier-result-head">
+          <div><strong>Improved document</strong><span>{draft.length.toLocaleString()} characters · Editable draft</span></div>
+          <div className="beautifier-actions">
+            <button onClick={copyDraft}><Copy size={13} />{copied ? "Copied" : "Copy"}</button>
+            <button onClick={downloadDraft}><Download size={13} />Download .md</button>
+            <button onClick={() => { setDraft(""); setAccepted(false); }}><RotateCcw size={13} />Reset</button>
+          </div>
+        </div>
+        <textarea className="beautifier-editor" value={draft} onChange={e => { setDraft(e.target.value); setAccepted(false); }} spellCheck />
+        <div className="beautifier-footer">
+          <span>{accepted ? <><Check size={14} /> Draft marked as reviewed</> : "Review the edited text before accepting it."}</span>
+          <button onClick={() => setAccepted(true)}><Check size={14} />Mark as reviewed</button>
+        </div>
+      </>}
+    </section>
+  );
+}
