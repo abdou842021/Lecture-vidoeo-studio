@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader from "@/components/DocumentReader";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 type SceneKind = "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
+type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type Scene = {
   id: number;
   title: string;
@@ -21,12 +22,13 @@ type Scene = {
   visualText: string;
   assetName?: string;
   background: string;
+  transition: TransitionKind;
 };
 const initialScenes: Scene[] = [
-  { id: 1, title: "Introduction", duration: "00:12", kind: "title", description: "Introduce the central question and learning objective.", visualText: "Ideas made understandable.", background: "navy" },
-  { id: 2, title: "Core concept", duration: "00:28", kind: "diagram", description: "Explain the main idea with a clear visual model.", visualText: "Main concept → supporting ideas", background: "blue" },
-  { id: 3, title: "How it works", duration: "00:34", kind: "image", description: "Break the process into a sequence of simple steps.", visualText: "Step 1  →  Step 2  →  Step 3", background: "light" },
-  { id: 4, title: "Key takeaways", duration: "00:18", kind: "text", description: "Review the most important points.", visualText: "Remember the essential ideas.", background: "navy" }
+  { id: 1, title: "Introduction", duration: "00:12", kind: "title", description: "Introduce the central question and learning objective.", visualText: "Ideas made understandable.", background: "navy", transition: "fade" },
+  { id: 2, title: "Core concept", duration: "00:28", kind: "diagram", description: "Explain the main idea with a clear visual model.", visualText: "Main concept → supporting ideas", background: "blue", transition: "slide" },
+  { id: 3, title: "How it works", duration: "00:34", kind: "image", description: "Break the process into a sequence of simple steps.", visualText: "Step 1  →  Step 2  →  Step 3", background: "light", transition: "zoom" },
+  { id: 4, title: "Key takeaways", duration: "00:18", kind: "text", description: "Review the most important points.", visualText: "Remember the essential ideas.", background: "navy", transition: "fade" }
 ];
 const toolItems = [
   { label: "Select", icon: LayoutDashboard, hint: "Select and edit an existing scene." },
@@ -51,6 +53,7 @@ export default function Home() {
   const [activeScene, setActiveScene] = useState(1);
   const [activeTool, setActiveTool] = useState("Select");
   const [playing, setPlaying] = useState(false);
+  const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [zoom, setZoom] = useState(68);
   const [assetName, setAssetName] = useState("");
@@ -63,6 +66,19 @@ export default function Home() {
   const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + durationSeconds(scene.duration), 0), [scenes]);
   const duration = formatDuration(totalSeconds);
   const activeIndex = Math.max(0, scenes.findIndex((scene) => scene.id === activeScene));
+
+  useEffect(() => { setTransitionKey((value) => value + 1); }, [activeScene]);
+
+  useEffect(() => {
+    if (!playing || scenes.length < 1) return;
+    const current = scenes.findIndex((scene) => scene.id === activeScene);
+    const wait = Math.max(1, durationSeconds(scenes[Math.max(0, current)]?.duration || "00:15")) * 1000;
+    const timer = window.setTimeout(() => {
+      if (current >= scenes.length - 1) setPlaying(false);
+      else setActiveScene(scenes[current + 1].id);
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [playing, activeScene, scenes]);
 
   function commit(next: Scene[]) {
     setHistory((items) => [...items.slice(-29), scenes]);
@@ -81,7 +97,7 @@ export default function Home() {
       caption: { title: "Caption", visualText: "Add your subtitle here.", description: "Caption text displayed on screen." }
     };
     const d = defaults[kind];
-    const scene: Scene = { id, ...d, duration: "00:15", kind, background: "navy" };
+    const scene: Scene = { id, ...d, duration: "00:15", kind, background: "navy", transition: "fade" };
     commit([...scenes, scene]);
     setActiveScene(id);
     setActiveTool("Select");
@@ -170,7 +186,7 @@ export default function Home() {
                 <div className="scene-thumb"><span className="scene-number">{String(index + 1).padStart(2, "0")}</span>
                   {scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
                 </div>
-                <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.kind}</span></div>
+                <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.kind} · {scene.transition}</span></div>
                 <MoreHorizontal size={15} className="scene-more" />
               </button>
             ))}
@@ -188,7 +204,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div className={`video-canvas canvas-${selected?.background ?? "navy"}`} style={{ transform: `scale(${zoom / 68})` }}>
+            <div key={`${selected?.id}-${transitionKey}`} className={`video-canvas canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})` }}>
               <div className="canvas-glow" />
               <div className="canvas-content">
                 <div className="eyebrow"><span /> LEARNING • EXPLAINED</div>
@@ -201,7 +217,7 @@ export default function Home() {
             </div>
           </div>
           <div className="playback-bar">
-            <div className="playback-left"><button className="play-button" onClick={() => setPlaying(!playing)}>{playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button><span className="timecode">00:00 <i>/</i> {duration}</span></div>
+            <div className="playback-left"><button className="play-button" onClick={() => { if (activeIndex >= scenes.length - 1 && !playing) setActiveScene(scenes[0].id); setPlaying(!playing); }} aria-label={playing ? "Pause preview" : "Play preview"}>{playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button><span className="timecode">{playing ? "PREVIEW" : "READY"} <i>·</i> {selected?.duration || "00:00"} <i>/</i> {duration}</span></div>
             <div className="playback-track"><span /></div><button className="icon-button small" aria-label="Volume" onClick={() => setNotice("Preview audio is not connected yet.")}><Volume2 size={16} /></button>
           </div>
         </section>
@@ -217,6 +233,10 @@ export default function Home() {
                 {(["title", "text", "diagram", "image", "video", "audio", "caption"] as SceneKind[]).map((kind) => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
               </select>
               <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input value={selected.duration} onChange={(event) => updateSelected({ duration: event.target.value })} /></div>
+              <label className="field-label">Scene transition</label>
+              <select className="studio-select" value={selected.transition} onChange={(event) => updateSelected({ transition: event.target.value as TransitionKind })}>
+                <option value="fade">Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">No transition</option>
+              </select>
               <label className="field-label">Canvas theme</label>
               <select className="studio-select" value={selected.background} onChange={(event) => updateSelected({ background: event.target.value })}>
                 <option value="navy">Deep navy</option><option value="blue">Blue gradient</option><option value="light">Light paper</option><option value="dark">Charcoal</option>
