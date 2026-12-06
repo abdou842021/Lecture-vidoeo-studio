@@ -183,10 +183,9 @@ export default function Home() {
         </div>
       </header>
 
-      <DocumentReader />
-
       <div className="workspace">
         <aside className="left-panel">
+          <DocumentReader />
           <div className="panel-heading"><span>PROJECT</span><MoreHorizontal size={17} /></div>
           <button className="nav-item selected"><Layers3 size={17} /> Scenes <span className="nav-count">{scenes.length}</span></button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import media</button>
