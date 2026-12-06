@@ -95,3 +95,34 @@
 .beautifier-footer>span{display:flex;align-items:center;gap:6px;color:#8493a8;font-size:9px}
 .beautifier-footer button{background:#edf3ff;color:#3e5fae;border-color:#dce6fb}
 @media(max-width:780px){.beautifier-panel{padding:11px}.beautifier-controls{grid-template-columns:1fr 1fr}.beautify-button{grid-column:1/-1;width:100%}.beautifier-editor{min-height:260px}.beautifier-result-head{align-items:flex-start}.beautifier-actions{width:100%}.beautifier-actions button{flex:1;justify-content:center}}
+
+
+/* Polished transition and editor interaction states */
+.video-canvas{will-change:transform,opacity;backface-visibility:hidden}
+.transition-fade{animation:sceneFade .55s cubic-bezier(.2,.7,.2,1) both}
+.transition-slide{animation:sceneSlide .48s cubic-bezier(.2,.7,.2,1) both}
+.transition-zoom{animation:sceneZoom .52s cubic-bezier(.2,.7,.2,1) both}
+.transition-wipe{animation:sceneWipe .58s cubic-bezier(.2,.7,.2,1) both}
+.transition-none{animation:none}
+@keyframes sceneFade{from{opacity:.12}to{opacity:1}}
+@keyframes sceneSlide{from{opacity:.2;translate:34px 0}to{opacity:1;translate:0 0}}
+@keyframes sceneZoom{from{opacity:.15;scale:.88}to{opacity:1;scale:1}}
+@keyframes sceneWipe{from{clip-path:inset(0 100% 0 0);opacity:.6}to{clip-path:inset(0 0 0 0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.transition-fade,.transition-slide,.transition-zoom,.transition-wipe{animation:none!important;transition:none!important}}
+button{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #7898ed66;outline-offset:2px}
+.scene-card:active,.dock-tool:active,.scene-action-grid button:active{transform:translateY(1px)}
+.scene-card.active .scene-thumb{background:linear-gradient(135deg,#dce7ff,#eaf0ff);color:#3d60b8}
+.clip:hover{border-color:#9eb4e9;background:#f0f4ff}
+.timeline-actions button:hover,.icon-button:hover{background:#edf2fb;color:#3459bd}
+.play-button:hover{background:#24468f;transform:scale(1.06)}
+.studio-select:hover,.text-field:hover,.notes-field:hover{border-color:#c5d2e8}
+.inspector-section{scroll-margin-top:12px}
+@media(max-width:780px){
+ .video-canvas{max-width:100%;transform:none!important}
+ .canvas-content h1{max-width:82%;font-size:clamp(22px,7vw,38px)}
+ .canvas-content p{max-width:75%}
+ .scene-card{transition:background .16s ease,border-color .16s ease}
+ .timeline-panel{overflow:hidden}
+ .tracks{overscroll-behavior-x:contain}
+}
