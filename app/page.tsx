@@ -40,8 +40,11 @@ const toolItems = [
 ];
 
 function durationSeconds(value: string) {
-  const [minutes, seconds] = value.split(":").map(Number);
-  if (!Number.isFinite(minutes) || !Number.isFinite(seconds) || seconds > 59) return 15;
+  const match = /^(\d{1,4}):(\d{2})$/.exec(value);
+  if (!match) return 15;
+  const minutes = Number(match[1]);
+  const seconds = Number(match[2]);
+  if (!Number.isSafeInteger(minutes) || seconds > 59) return 15;
   return Math.max(1, minutes * 60 + seconds);
 }
 function formatDuration(total: number) {
@@ -62,6 +65,8 @@ export default function Home() {
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
+  const editGroupRef = useRef(false);
+  const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
   const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + durationSeconds(scene.duration), 0), [scenes]);
   const duration = formatDuration(totalSeconds);
@@ -81,6 +86,9 @@ export default function Home() {
   }, [playing, activeScene, scenes]);
 
   function commit(next: Scene[]) {
+    if (editTimerRef.current) clearTimeout(editTimerRef.current);
+    editTimerRef.current = null;
+    editGroupRef.current = false;
     setHistory((items) => [...items.slice(-29), scenes]);
     setFuture([]);
     setScenes(next);
@@ -104,15 +112,32 @@ export default function Home() {
     setNotice(`${kind[0].toUpperCase() + kind.slice(1)} scene added.`);
   }
   function updateSelected(patch: Partial<Scene>) {
-    commit(scenes.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene));
+    // Treat a burst of keystrokes in one property field as a single undo step.
+    if (!editGroupRef.current) {
+      setHistory((items) => [...items.slice(-29), scenes]);
+      editGroupRef.current = true;
+    }
+    if (editTimerRef.current) clearTimeout(editTimerRef.current);
+    editTimerRef.current = setTimeout(() => {
+      editGroupRef.current = false;
+      editTimerRef.current = null;
+    }, 700);
+    setFuture([]);
+    setScenes((current) => current.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene));
   }
   function undo() {
+    if (editTimerRef.current) clearTimeout(editTimerRef.current);
+    editTimerRef.current = null;
+    editGroupRef.current = false;
     if (!history.length) return;
     setFuture((items) => [scenes, ...items]);
     setScenes(history[history.length - 1]);
     setHistory((items) => items.slice(0, -1));
   }
   function redo() {
+    if (editTimerRef.current) clearTimeout(editTimerRef.current);
+    editTimerRef.current = null;
+    editGroupRef.current = false;
     if (!future.length) return;
     setHistory((items) => [...items, scenes]);
     setScenes(future[0]);
@@ -244,7 +269,7 @@ export default function Home() {
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
                 {(["title", "text", "diagram", "image", "video", "audio", "caption"] as SceneKind[]).map((kind) => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
               </select>
-              <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input value={selected.duration} onChange={(event) => updateSelected({ duration: event.target.value })} /></div>
+              <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration in minutes and seconds" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
               <label className="field-label">Scene transition</label>
               <select className="studio-select" value={selected.transition} onChange={(event) => updateSelected({ transition: event.target.value as TransitionKind })}>
                 <option value="fade">Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">No transition</option>
@@ -294,8 +319,8 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
-      <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => handleAsset(event.target.files?.[0], event.target.files?.[0]?.type.startsWith("video/") ? "video" : "image")} />
-      <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => handleAsset(event.target.files?.[0], "audio")} />
+      <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
+      <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {notice && <div className="upload-toast"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
     </main>
   );
