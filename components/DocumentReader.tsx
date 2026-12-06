@@ -1,0 +1,88 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+
+type ExtractResult = {
+  filename: string;
+  format: string;
+  pages?: number;
+  words: number;
+  characters: number;
+  text: string;
+  warnings: string[];
+};
+
+export default function DocumentReader() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [result, setResult] = useState<ExtractResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(true);
+  const [copied, setCopied] = useState(false);
+
+  async function readFile(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const response = await fetch("/api/documents/extract", { method: "POST", body: data });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "تعذّرت قراءة الملف.");
+      setResult(payload as ExtractResult);
+      setExpanded(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع أثناء قراءة الملف.");
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  async function copyText() {
+    if (!result) return;
+    await navigator.clipboard.writeText(result.text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <section className="document-reader" aria-label="Document reader">
+      <div className="document-reader-head">
+        <div className="document-reader-icon"><FileText size={19} /></div>
+        <div className="document-reader-title">
+          <strong>Lecture document reader</strong>
+          <span>PDF · DOCX · TXT · text extraction</span>
+        </div>
+        <button className="document-upload-button" onClick={() => inputRef.current?.click()} disabled={busy}>
+          {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}
+          {busy ? "Reading document…" : "Upload document"}
+        </button>
+        <input ref={inputRef} type="file" accept=".pdf,.docx,.txt" hidden onChange={e => readFile(e.target.files?.[0])} />
+      </div>
+      <p className="document-reader-hint">Extracts selectable PDF text and Word document paragraphs in reading order. Your original file is processed for extraction and is not stored by this endpoint.</p>
+      {error && <div className="document-reader-error"><AlertCircle size={16} />{error}</div>}
+      {result && <>
+        <div className="document-reader-stats">
+          <span><b>{result.format.toUpperCase()}</b> · {result.filename}</span>
+          {result.pages !== undefined && <span>{result.pages} pages</span>}
+          <span>{result.words.toLocaleString()} words</span>
+          <span>{result.characters.toLocaleString()} characters</span>
+        </div>
+        {result.warnings.map((warning, i) => <div className="document-reader-warning" key={i}><AlertCircle size={15} />{warning}</div>)}
+        <div className="document-reader-preview-head">
+          <strong>Extracted lecture text</strong>
+          <div>
+            <button onClick={copyText}><Copy size={14} />{copied ? "Copied" : "Copy text"}</button>
+            <button onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{expanded ? "Collapse" : "Expand"}</button>
+          </div>
+        </div>
+        {expanded && <pre className="document-reader-text">{result.text}</pre>}
+        <div className="document-reader-ready"><CheckCircle2 size={15} />Document extracted and ready for the lecture analysis workflow.</div>
+      </>}
+    </section>
+  );
+}
