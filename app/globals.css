@@ -136,3 +136,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* Reference layout: document intake and beautifier live in the left workspace rail. */
 @media(min-width:781px){.workspace{grid-template-columns:minmax(280px,22%) minmax(420px,1fr) minmax(270px,23%)}.left-panel{overflow:auto;gap:0}.left-panel>.document-reader{flex:0 0 auto;max-height:42%;overflow:auto;margin:0 0 14px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fbfcff}.left-panel .document-reader-head{display:flex;flex-direction:column;align-items:stretch;gap:8px}.left-panel .document-reader-icon{display:none}.left-panel .document-reader-title strong{font-size:11px}.left-panel .document-reader-title span{font-size:9px}.left-panel .document-upload-button{width:100%;justify-content:center}.left-panel .document-reader-hint{font-size:9px;line-height:1.45}.left-panel .document-reader-stats{display:flex;flex-wrap:wrap;gap:5px;font-size:8px}.left-panel .document-reader-text{max-height:130px;font-size:9px}.left-panel .beautifier-panel{padding:9px}.left-panel .beautifier-controls{grid-template-columns:1fr}.left-panel .beautify-button{width:100%}.left-panel .beautifier-editor{min-height:150px;max-height:240px}.left-panel .panel-heading{padding-top:6px}}
 @media(max-width:780px){.workspace{grid-template-rows:auto minmax(430px,58vh)}.left-panel>.document-reader{max-height:36vh;overflow:auto;margin-bottom:10px;padding:10px;border:1px solid var(--line);border-radius:9px}.left-panel .document-reader-head{flex-wrap:wrap}.left-panel .document-reader-title{flex:1 1 130px}.left-panel .document-upload-button{font-size:10px}.left-panel .beautifier-controls{grid-template-columns:1fr 1fr}}
+
+/* Mobile inspector and persistent Beautifier workspace refinements */
+.beautifier-empty{margin:10px 0 0;padding:10px;border:1px dashed #d8e1ef;border-radius:7px;background:#f8faff;color:#71819a;font-size:10px;line-height:1.5}
+.beautify-button:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:780px){
+  .workspace{grid-template-rows:auto minmax(390px,52vh) auto}
+  .right-panel{display:flex;order:3;max-height:48vh;overflow:auto;border-left:0;border-top:1px solid var(--line);padding:14px}
+  .left-panel{order:1}
+  .center-panel{order:2;min-height:390px}
+  .right-panel .inspector-foot{margin-top:12px}
+  .left-panel>.document-reader{max-height:34vh}
+  .left-panel .beautifier-editor{min-height:170px;max-height:260px}
+}
