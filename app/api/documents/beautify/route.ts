@@ -10,8 +10,9 @@ async function callGrok(apiKey: string, model: string, system: string, text: str
     body: JSON.stringify({ model, temperature: 0.15, messages: [{ role: "system", content: system }, { role: "user", content: text }] }),
     signal: AbortSignal.timeout(100_000)
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data?.error?.message || "Grok API returned " + response.status);
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message || "The AI provider returned HTTP " + response.status + ".");
+  if (!data || !Array.isArray(data.choices)) throw new Error("The AI provider returned an unreadable response.");
   return String(data?.choices?.[0]?.message?.content || "").trim();
 }
 
@@ -21,8 +22,10 @@ export async function POST(request: NextRequest) {
     if (!apiKey) return NextResponse.json({ error: "Grok is not connected. Add XAI_API_KEY to the server environment and redeploy." }, { status: 503 });
     const body = await request.json();
     const source = typeof body?.text === "string" ? body.text.trim() : "";
-    const language = typeof body?.language === "string" ? body.language : "same";
-    const style = typeof body?.style === "string" ? body.style : "study";
+    const allowedLanguages = new Set(["same", "English", "Arabic"]);
+    const allowedStyles = new Set(["study", "lesson", "revision"]);
+    const language = typeof body?.language === "string" && allowedLanguages.has(body.language) ? body.language : "same";
+    const style = typeof body?.style === "string" && allowedStyles.has(body.style) ? body.style : "study";
     if (source.length < 80) return NextResponse.json({ error: "Upload a readable lecture containing at least 80 characters first." }, { status: 400 });
     if (source.length > 120_000) return NextResponse.json({ error: "This lecture is too long for one beautification pass. Split it into smaller sections (maximum 120,000 characters)." }, { status: 413 });
 
@@ -45,6 +48,7 @@ export async function POST(request: NextRequest) {
       "Return only the improved document in Markdown.";
 
     const model = process.env.XAI_MODEL || "grok-3-mini";
+    // Keep the provider request bounded and reject malformed upstream responses cleanly.
     const improved = await callGrok(apiKey, model, system, source);
     if (!improved) throw new Error("The AI returned an empty document.");
     return NextResponse.json({ improved, model, sourceCharacters: source.length });
