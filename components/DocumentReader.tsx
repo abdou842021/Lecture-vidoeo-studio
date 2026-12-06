@@ -33,8 +33,9 @@ export default function DocumentReader() {
       const data = new FormData();
       data.append("file", file);
       const response = await fetch("/api/documents/extract", { method: "POST", body: data });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "تعذّرت قراءة الملف.");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || `تعذّرت قراءة الملف (HTTP ${response.status}).`);
+      if (!payload || typeof payload.text !== "string" || !payload.text.trim()) throw new Error("لم يُعثر على نص قابل للقراءة في الملف.");
       setResult(payload as ExtractResult);
       setExpanded(true);
     } catch (e) {
@@ -52,9 +53,10 @@ export default function DocumentReader() {
     setAnalysis("");
     try {
       const response = await fetch("/api/documents/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Lecture analysis failed.");
-      setAnalysis(payload.analysis || "");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || `Lecture analysis failed (HTTP ${response.status}).`);
+      if (typeof payload?.analysis !== "string" || !payload.analysis.trim()) throw new Error("The analysis service returned an empty result.");
+      setAnalysis(payload.analysis);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Lecture analysis failed.");
     } finally { setAnalyzing(false); }
@@ -62,9 +64,14 @@ export default function DocumentReader() {
 
   async function copyText() {
     if (!result) return;
-    await navigator.clipboard.writeText(result.text);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser. Select the text and copy it manually.");
+      await navigator.clipboard.writeText(result.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not copy the extracted text.");
+    }
   }
 
   return (
