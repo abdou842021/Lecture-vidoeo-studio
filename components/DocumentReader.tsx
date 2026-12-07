@@ -6,15 +6,7 @@ import LectureBeautifier from "@/components/LectureBeautifier";
 
 export type GeneratedScene = { title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "caption"; description: string; visualText: string; background: string; transition: "fade" | "slide" | "zoom" | "wipe" | "none" };
 
-type ExtractResult = {
-  filename: string;
-  format: string;
-  pages?: number;
-  words: number;
-  characters: number;
-  text: string;
-  warnings: string[];
-};
+type ExtractResult = { filename: string; format: string; pages?: number; words: number; characters: number; text: string; warnings: string[] };
 
 export default function DocumentReader({ onCreateStoryboard }: { onCreateStoryboard?: (scenes: GeneratedScene[]) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -29,108 +21,74 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
 
   async function readFile(file?: File) {
     if (!file) return;
-    setBusy(true);
-    setError("");
-    setResult(null);
+    setBusy(true); setError(""); setResult(null); setAnalysis("");
     try {
-      const data = new FormData();
-      data.append("file", file);
+      const data = new FormData(); data.append("file", file);
       const response = await fetch("/api/documents/extract", { method: "POST", body: data });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || `تعذّرت قراءة الملف (HTTP ${response.status}).`);
       if (!payload || typeof payload.text !== "string" || !payload.text.trim()) throw new Error("لم يُعثر على نص قابل للقراءة في الملف.");
-      setResult(payload as ExtractResult);
-      setExpanded(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع أثناء قراءة الملف.");
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+      setResult(payload as ExtractResult); setExpanded(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع أثناء قراءة الملف."); }
+    finally { setBusy(false); if (inputRef.current) inputRef.current.value = ""; }
   }
 
   async function analyzeLecture() {
     if (!result) return;
-    setAnalyzing(true);
-    setError("");
-    setAnalysis("");
+    setAnalyzing(true); setError(""); setAnalysis("");
     try {
       const response = await fetch("/api/documents/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || `Lecture analysis failed (HTTP ${response.status}).`);
       if (typeof payload?.analysis !== "string" || !payload.analysis.trim()) throw new Error("The analysis service returned an empty result.");
       setAnalysis(payload.analysis);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Lecture analysis failed.");
-    } finally { setAnalyzing(false); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Lecture analysis failed."); }
+    finally { setAnalyzing(false); }
   }
 
   async function generateStoryboard() {
     if (!result || !onCreateStoryboard) return;
-    setStoryboarding(true);
-    setError("");
+    setStoryboarding(true); setError("");
     try {
-      const response = await fetch("/api/video/storyboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: result.text })
-      });
+      const response = await fetch("/api/video/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || "Storyboard generation failed.");
       if (!Array.isArray(payload?.scenes) || payload.scenes.length < 3) throw new Error("The AI did not return a usable storyboard.");
       onCreateStoryboard(payload.scenes as GeneratedScene[]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Storyboard generation failed.");
-    } finally {
-      setStoryboarding(false);
-    }
+    } catch (e) { setError(e instanceof Error ? e.message : "Storyboard generation failed."); }
+    finally { setStoryboarding(false); }
   }
 
   async function copyText() {
     if (!result) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser. Select the text and copy it manually.");
-      await navigator.clipboard.writeText(result.text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not copy the extracted text.");
-    }
+      await navigator.clipboard.writeText(result.text); setCopied(true); window.setTimeout(() => setCopied(false), 1800);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not copy the extracted text."); }
   }
 
   return (
     <section className="document-reader" aria-label="Document reader">
       <div className="document-reader-head">
         <div className="document-reader-icon"><FileText size={19} /></div>
-        <div className="document-reader-title">
-          <strong>Lecture document reader</strong>
-          <span>PDF · DOCX · TXT · text extraction</span>
-        </div>
+        <div className="document-reader-title"><strong>Lecture document reader</strong><span>PDF · DOCX · PPTX · TXT · text extraction</span></div>
         <button className="document-upload-button" onClick={() => inputRef.current?.click()} disabled={busy}>
-          {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}
-          {busy ? "Reading document…" : "Upload document"}
+          {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}{busy ? "Reading document…" : "Upload document"}
         </button>
-        <input ref={inputRef} type="file" accept=".pdf,.docx,.txt" hidden onChange={e => readFile(e.target.files?.[0])} />
+        <input ref={inputRef} type="file" accept=".pdf,.docx,.pptx,.txt" hidden onChange={e => readFile(e.target.files?.[0])} />
       </div>
-      <p className="document-reader-hint">Extracts selectable PDF text and Word document paragraphs in reading order. Your original file is processed for extraction and is not stored by this endpoint.</p>
+      <p className="document-reader-hint">Extracts selectable text from PDF pages, Word paragraphs and PowerPoint slides in reading order. Original files are processed for extraction and are not stored by this endpoint.</p>
       {error && <div className="document-reader-error"><AlertCircle size={16} />{error}</div>}
       {result && <>
-        <div className="document-reader-stats">
-          <span><b>{result.format.toUpperCase()}</b> · {result.filename}</span>
-          {result.pages !== undefined && <span>{result.pages} pages</span>}
-          <span>{result.words.toLocaleString()} words</span>
-          <span>{result.characters.toLocaleString()} characters</span>
-        </div>
+        <div className="document-reader-stats"><span><b>{result.format.toUpperCase()}</b> · {result.filename}</span>{result.pages !== undefined && <span>{result.format === "pptx" ? "slides" : "pages"}: {result.pages}</span>}<span>{result.words.toLocaleString()} words</span><span>{result.characters.toLocaleString()} characters</span></div>
         {result.warnings.map((warning, i) => <div className="document-reader-warning" key={i}><AlertCircle size={15} />{warning}</div>)}
-        <div className="document-reader-preview-head">
-          <strong>Extracted lecture text</strong>
-          <div>
-            <button onClick={copyText}><Copy size={14} />{copied ? "Copied" : "Copy text"}</button>
-            <button onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{expanded ? "Collapse" : "Expand"}</button>
-          </div>
-        </div>
+        <div className="document-reader-preview-head"><strong>Extracted lecture text</strong><div><button onClick={copyText}><Copy size={14} />{copied ? "Copied" : "Copy text"}</button><button onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{expanded ? "Collapse" : "Expand"}</button></div></div>
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
-        <div className="document-reader-actions"><div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div><button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button>{onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Generate video scenes"}</button>}</div>
+        <div className="document-reader-actions">
+          <div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div>
+          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button>
+          {onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Create timeline from document"}</button>}
+        </div>
         {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
       </>}
       <LectureBeautifier sourceText={result?.text ?? ""} filename={result?.filename ?? "lecture"} />
