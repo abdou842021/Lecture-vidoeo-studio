@@ -34,6 +34,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A valid project payload is required (maximum 2 MB)." }, { status: 400 });
     }
     const project = JSON.parse(rawProject) as Record<string, any>;
+    // Never allow a browser-supplied filesystem path to be passed to FFmpeg.
+    delete project.audioFile;
     if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
       return NextResponse.json({ error: "The project must contain between 1 and 120 scenes and use schemaVersion 1." }, { status: 400 });
     }
@@ -51,7 +53,7 @@ export async function POST(request: NextRequest) {
         let url: URL;
         try { url = new URL(String(scene.assetUrl)); } catch { return NextResponse.json({ error: "A media URL is invalid. Re-select that media item." }, { status: 400 }); }
         const allowedHosts = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org"];
-        if (url.protocol !== "https:" || !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
+        if (url.protocol !== "https:" || url.username || url.password || url.port || !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
           return NextResponse.json({ error: "This media host cannot be rendered directly. Upload the media file to the scene instead." }, { status: 400 });
         }
       }
@@ -64,6 +66,11 @@ export async function POST(request: NextRequest) {
       const match = /^asset-(\d+)$/.exec(key);
       if (!match || !(value instanceof File)) continue;
       if (!/^(image|video|audio)\//.test(value.type)) return NextResponse.json({ error: "Unsupported media type for " + value.name }, { status: 400 });
+      const scene = project.scenes.find((item: Record<string, any>) => Number(item.id) === Number(match[1]));
+      if (scene?.kind === "audio" && !value.type.startsWith("audio/")) return NextResponse.json({ error: "Audio scenes require an audio file." }, { status: 400 });
+      if (scene?.kind === "image" && !value.type.startsWith("image/")) return NextResponse.json({ error: "Image scenes require an image file." }, { status: 400 });
+      if (scene?.kind === "video" && !value.type.startsWith("video/")) return NextResponse.json({ error: "Video scenes require a video file." }, { status: 400 });
+      if (value.size === 0) return NextResponse.json({ error: "An uploaded media file is empty." }, { status: 400 });
       if (value.size > 25 * 1024 * 1024) return NextResponse.json({ error: "Each uploaded media file must be 25 MB or smaller." }, { status: 413 });
       uploadBytes += value.size;
       if (uploadBytes > 50 * 1024 * 1024) return NextResponse.json({ error: "The total media upload limit is 50 MB per video." }, { status: 413 });
