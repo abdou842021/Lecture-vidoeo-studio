@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Clapperboard } from "lucide-react";
 import LectureBeautifier from "@/components/LectureBeautifier";
+
+export type GeneratedScene = { title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "caption"; description: string; visualText: string; background: string; transition: "fade" | "slide" | "zoom" | "wipe" | "none" };
 
 type ExtractResult = {
   filename: string;
@@ -14,7 +16,7 @@ type ExtractResult = {
   warnings: string[];
 };
 
-export default function DocumentReader() {
+export default function DocumentReader({ onCreateStoryboard }: { onCreateStoryboard?: (scenes: GeneratedScene[]) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<ExtractResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,6 +25,7 @@ export default function DocumentReader() {
   const [copied, setCopied] = useState(false);
   const [analysis, setAnalysis] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
+  const [storyboarding, setStoryboarding] = useState(false);
 
   async function readFile(file?: File) {
     if (!file) return;
@@ -60,6 +63,27 @@ export default function DocumentReader() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Lecture analysis failed.");
     } finally { setAnalyzing(false); }
+  }
+
+  async function generateStoryboard() {
+    if (!result || !onCreateStoryboard) return;
+    setStoryboarding(true);
+    setError("");
+    try {
+      const response = await fetch("/api/video/storyboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: result.text })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || "Storyboard generation failed.");
+      if (!Array.isArray(payload?.scenes) || payload.scenes.length < 3) throw new Error("The AI did not return a usable storyboard.");
+      onCreateStoryboard(payload.scenes as GeneratedScene[]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Storyboard generation failed.");
+    } finally {
+      setStoryboarding(false);
+    }
   }
 
   async function copyText() {
@@ -106,7 +130,7 @@ export default function DocumentReader() {
           </div>
         </div>
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
-        <div className="document-reader-actions"><div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div><button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button></div>
+        <div className="document-reader-actions"><div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div><button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button>{onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Generate video scenes"}</button>}</div>
         {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
       </>}
       <LectureBeautifier sourceText={result?.text ?? ""} filename={result?.filename ?? "lecture"} />
