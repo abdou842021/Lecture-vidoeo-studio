@@ -30,7 +30,9 @@ function toVideoScene(scene, index) {
     visualKind: kind,
     accent: accents[background] ?? accents.navy,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
-    audioSrc: scene.audioSrc ? String(scene.audioSrc) : undefined
+    audioSrc: scene.audioSrc ? String(scene.audioSrc) : undefined,
+    mediaSrc: scene.assetUrl ? String(scene.assetUrl) : undefined,
+    mediaType: scene.kind === "video" ? "video" : scene.assetUrl ? "image" : undefined
   };
 }
 
