@@ -54,7 +54,7 @@ async function searchPexels(query: string): Promise<MediaAsset[]> {
   const headers = { Authorization: key };
   const [photos, videos] = await Promise.all([
     getJson(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers),
-    getJson(`https://api.pexels.com/videos/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers)
+    getJson(`https://api.pexels.com/v1/videos/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers)
   ]);
   const photoAssets: MediaAsset[] = (photos.photos || []).map((photo: any) => ({
     id: `pexels-photo-${photo.id}`, provider: "Pexels", kind: "image",
