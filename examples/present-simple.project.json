@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "name": "Present Simple — a short English lesson",
+  "scenes": [
+    {
+      "id": 1,
+      "title": "Present Simple",
+      "visualText": "Habits · routines · facts",
+      "description": "We use the present simple to talk about habits, routines, and facts.",
+      "duration": "00:30",
+      "kind": "title",
+      "background": "navy",
+      "transition": "fade",
+      "audioSrc": "/present-simple-narration.mp3"
+    },
+    {
+      "id": 2,
+      "title": "The third-person rule",
+      "visualText": "He plays · She works · It rains",
+      "description": "With he, she, or it, we usually add s or es to the verb.",
+      "duration": "00:06",
+      "kind": "diagram",
+      "background": "blue",
+      "transition": "slide"
+    },
+    {
+      "id": 3,
+      "title": "Questions and negatives",
+      "visualText": "Do you study? · She does not work.",
+      "description": "Use do or does. After does, keep the main verb in its base form.",
+      "duration": "00:06",
+      "kind": "text",
+      "background": "light",
+      "transition": "fade"
+    }
+  ]
+}
