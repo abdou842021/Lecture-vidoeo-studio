@@ -68,6 +68,20 @@ function run(command, args) {
   });
 }
 
+function runCapture(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.once("error", (error) => reject(new Error("Could not start " + command + ": " + error.message)));
+    child.once("exit", (code) => code === 0 ? resolve(stdout) : reject(new Error(command + " exited with code " + code + ": " + stderr.slice(-2000))));
+  });
+}
+
 async function main() {
   const inputPath = process.argv[2];
   const outputPath = process.argv[3];
@@ -146,7 +160,27 @@ async function main() {
       await fs.rename(muxedPath, finalPath);
     }
 
-    console.log("PROGRESS: 98");
+    console.log("PROGRESS: 96");
+    const probeText = await runCapture("ffprobe", [
+      "-v", "error", "-show_entries", "format=duration:stream=codec_type",
+      "-of", "json", finalPath
+    ]);
+    const probe = JSON.parse(probeText);
+    const streamTypes = new Set((probe.streams ?? []).map((stream) => stream.codec_type));
+    const finalDuration = Number(probe.format?.duration);
+    const expectedDuration = scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0) / FPS;
+    if (!streamTypes.has("video") || !Number.isFinite(finalDuration) || finalDuration <= 0) {
+      throw new Error("FFprobe validation failed: the output is not a valid video file.");
+    }
+    const expectsAudio = Boolean(project.audioFile) || scenes.some((scene) => Boolean(scene.audioSrc));
+    if (expectsAudio && !streamTypes.has("audio")) {
+      throw new Error("FFprobe validation failed: narration was expected but the MP4 has no audio stream.");
+    }
+    if (Math.abs(finalDuration - expectedDuration) > 2) {
+      throw new Error("FFprobe validation failed: output duration differs from the storyboard by more than two seconds.");
+    }
+    console.log("Verified MP4: " + finalDuration.toFixed(2) + "s; streams=" + Array.from(streamTypes).join(","));
+    console.log("PROGRESS: 99");
     console.log("Completed: " + finalPath);
     console.log("Total scenes: " + scenes.length + " | Render segments: " + chunks.length);
   } finally {
