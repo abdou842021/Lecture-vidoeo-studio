@@ -57,17 +57,65 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
 
   try {
     const scenes = project.scenes as Array<Record<string, any>>;
+    let totalAssetBytes = 0;
+    const allowedHosts = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org"];
+    const isAllowedMediaUrl = (value: string) => {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+        allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
+    };
+    const extensionFor = (mime: string, kind: string) => {
+      const type = mime.split(";")[0].trim().toLowerCase();
+      const known: Record<string, string> = {
+        "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
+        "image/avif": ".avif", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov"
+      };
+      if (known[type]) return known[type];
+      if (kind === "video" && type === "application/octet-stream") return ".mp4";
+      throw new Error("The selected media format is not supported for rendering (" + type + ").");
+    };
+    const saveAsset = async (scene: Record<string, any>, bytes: Buffer, filename: string) => {
+      totalAssetBytes += bytes.byteLength;
+      if (bytes.byteLength > 25 * 1024 * 1024 || totalAssetBytes > 50 * 1024 * 1024) {
+        throw new Error("Media assets exceed the 25 MB per-file or 50 MB total render upload limit.");
+      }
+      await fs.writeFile(path.join(assetDir, filename), bytes, { flag: "wx" });
+      scene.assetUrl = "/render-assets/" + id + "/" + filename;
+    };
+
     for (const scene of scenes) {
       const file = files.get(Number(scene.id));
       if (file) {
+        const expected = scene.kind === "audio" ? "audio/" : scene.kind === "video" ? "video/" : scene.kind === "image" ? "image/" : "";
+        if (expected && !file.type.startsWith(expected)) throw new Error("The uploaded file type does not match scene " + String(scene.title ?? scene.id) + ".");
         const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || (file.type.startsWith("audio/") ? ".mp3" : file.type.startsWith("video/") ? ".mp4" : ".jpg");
         const filename = "scene-" + String(scene.id) + ext;
-        const bytes = Buffer.from(await file.arrayBuffer());
-        await fs.writeFile(path.join(assetDir, filename), bytes, { flag: "wx" });
-        scene.assetUrl = "/render-assets/" + id + "/" + filename;
+        await saveAsset(scene, Buffer.from(await file.arrayBuffer()), filename);
         scene.assetName = file.name;
       } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("blob:")) {
         throw new Error('The local file for scene "' + String(scene.title ?? scene.id) + '" is no longer available. Reattach it before exporting.');
+      } else if (typeof scene.assetUrl === "string" && scene.assetUrl.length > 0) {
+        if (!["image", "video"].includes(String(scene.kind))) throw new Error("Only image and video scenes can use remote media URLs. Upload audio directly to an audio scene.");
+        let currentUrl = scene.assetUrl;
+        let response: Response | undefined;
+        for (let redirect = 0; redirect <= 4; redirect += 1) {
+          if (!isAllowedMediaUrl(currentUrl)) throw new Error("The selected media URL or its redirect target is not on the approved media host list.");
+          response = await fetch(currentUrl, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const location = response.headers.get("location");
+            if (!location || redirect === 4) throw new Error("The media provider returned too many redirects.");
+            currentUrl = new URL(location, currentUrl).toString();
+            continue;
+          }
+          break;
+        }
+        if (!response?.ok) throw new Error("Could not download selected media (HTTP " + String(response?.status ?? "unknown") + ").");
+        const contentType = response.headers.get("content-type") || "application/octet-stream";
+        const ext = extensionFor(contentType, String(scene.kind));
+        const declaredSize = Number(response.headers.get("content-length") || 0);
+        if (declaredSize > 25 * 1024 * 1024) throw new Error("A selected stock-media file exceeds the 25 MB per-file limit.");
+        const bytes = Buffer.from(await response.arrayBuffer());
+        await saveAsset(scene, bytes, "scene-" + String(scene.id) + ext);
       }
     }
 
