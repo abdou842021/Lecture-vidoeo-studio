@@ -53,6 +53,9 @@ type Scene = {
   ttsAudioId?: string;
   ttsAudioUrl?: string;
   ttsVoice?: string;
+  narrationVoice?: string;
+  narrationRate?: string;
+  narrationPitch?: string;
   audioDurationSec?: number;
   captions?: CaptionCue[];
   background: string;
@@ -769,7 +772,7 @@ export default function Home() {
       const res = await fetch("/api/video/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: target.description, voice: selectedVoice, rate: selectedRate, pitch: selectedPitch })
+        body: JSON.stringify({ text: target.description, voice: target.narrationVoice ?? selectedVoice, rate: target.narrationRate ?? selectedRate, pitch: target.narrationPitch ?? selectedPitch })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
@@ -779,6 +782,9 @@ export default function Home() {
         ttsAudioId: data.ttsAudioId,
         ttsAudioUrl: data.audioUrl,
         ttsVoice: data.voice,
+        narrationVoice: target.narrationVoice ?? selectedVoice,
+        narrationRate: target.narrationRate ?? selectedRate,
+        narrationPitch: target.narrationPitch ?? selectedPitch,
         audioDurationSec: data.durationSeconds,
         captions: data.captions,
         duration: syncedDuration
@@ -803,7 +809,7 @@ export default function Home() {
         const res = await fetch("/api/video/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: scene.description, voice: selectedVoice, rate: selectedRate, pitch: selectedPitch })
+          body: JSON.stringify({ text: scene.description, voice: scene.narrationVoice ?? selectedVoice, rate: scene.narrationRate ?? selectedRate, pitch: scene.narrationPitch ?? selectedPitch })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
@@ -813,6 +819,9 @@ export default function Home() {
           ttsAudioId: data.ttsAudioId,
           ttsAudioUrl: data.audioUrl,
           ttsVoice: data.voice,
+          narrationVoice: scene.narrationVoice ?? selectedVoice,
+          narrationRate: scene.narrationRate ?? selectedRate,
+          narrationPitch: scene.narrationPitch ?? selectedPitch,
           audioDurationSec: data.durationSeconds,
           captions: data.captions,
           duration: syncedDuration
@@ -1388,26 +1397,29 @@ export default function Home() {
               <div className="section-label">CONTENT, MEDIA & VOICE</div>
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
-              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
+              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
               <label className="field-label">Natural neural voice</label>
-              <select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
+              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Speech speed
-                  <select className="studio-select" value={selectedRate} onChange={(e) => setSelectedRate(e.target.value)}>
+                  <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option>
                   </select>
                 </label>
                 <label>Voice pitch
-                  <select className="studio-select" value={selectedPitch} onChange={(e) => setSelectedPitch(e.target.value)}>
+                  <select className="studio-select" value={selected.narrationPitch ?? selectedPitch} onChange={(e) => updateSelected({ narrationPitch: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option>
                   </select>
                 </label>
               </div>
+              <div className="attached-asset"><AudioLines size={14} /><span>{selected.ttsAudioUrl ? `Generated: ${selected.ttsVoice ?? "voice"} · ${selected.audioDurationSec ?? "?"}s` : `Settings for this scene · ${(selected.narrationVoice ?? selectedVoice) === "auto" ? "Automatic voice" : (VOICE_OPTIONS.find(v => v.id === (selected.narrationVoice ?? selectedVoice))?.label ?? selected.narrationVoice)}`}</span></div>
               <div className="scene-action-grid" style={{ marginTop: 8 }}>
-                <button onClick={() => void generateSceneVoice()} disabled={ttsBusy}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}Generate voice</button>
-                <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Play size={14} />Listen</button>
+                <button onClick={() => void generateSceneVoice()} disabled={ttsBusy || !selected.description.trim()}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}{selected.ttsAudioUrl ? "Regenerate voice" : "Generate voice"}</button>
+                <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
+                <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined }))); setNotice("Voice settings applied to all scenes. Existing voiceovers were cleared so they can be regenerated consistently."); }}><Check size={14} />Apply to all scenes</button>
+                <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
