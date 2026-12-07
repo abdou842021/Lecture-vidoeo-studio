@@ -84,7 +84,8 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
     const child = spawn(process.execPath, [scriptPath, projectPath, outputPath], {
       cwd: process.cwd(),
       env: { ...process.env, RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY || "1" },
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32"
     });
     job.child = child;
     job.status = "rendering";
@@ -147,8 +148,9 @@ export function cancelRender(id: string) {
   job.status = "cancelled";
   job.message = "Render cancelled.";
   job.updatedAt = Date.now();
-  job.child?.kill("SIGTERM");
-  store().activeJobId = null;
+  if (job.child?.pid && process.platform !== "win32") {
+    try { process.kill(-job.child.pid, "SIGTERM"); } catch { job.child.kill("SIGTERM"); }
+  } else job.child?.kill("SIGTERM");
   return true;
 }
 
