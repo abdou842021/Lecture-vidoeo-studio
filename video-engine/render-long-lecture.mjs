@@ -126,7 +126,11 @@ async function main() {
         codec: "h264",
         outputLocation: chunkPath,
         inputProps,
-        concurrency: RENDER_CONCURRENCY
+        concurrency: RENDER_CONCURRENCY,
+        onProgress: ({ progress }) => {
+          const overall = 10 + ((index + Math.max(0, Math.min(1, progress))) / chunks.length) * 78;
+          console.log("PROGRESS: " + Math.round(overall));
+        }
       });
       chunkPaths.push(chunkPath);
       console.log("PROGRESS: " + Math.round(10 + ((index + 1) / chunks.length) * 78));
