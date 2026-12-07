@@ -408,7 +408,7 @@ export default function Home() {
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
           <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
           <button className="icon-button" title="Download project backup" onClick={downloadProject}><Download size={16}/></button>
-          <button className="share-button" onClick={exportVideo} disabled={isExporting}>{isExporting ? "Cancel export" : "Export WebM"} <ChevronDown size={14} /></button>
+          <button className="share-button" onClick={exportVideo}>{isExporting ? "Cancel export" : "Export WebM"} <ChevronDown size={14} /></button>
         </div>
       </header>
 
