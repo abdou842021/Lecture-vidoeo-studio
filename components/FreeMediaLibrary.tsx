@@ -17,6 +17,8 @@ export type FreeMediaAsset = {
   width?: number;
   height?: number;
   duration?: number;
+  authorUrl?: string;
+  downloadLocation?: string;
 };
 
 type SearchResponse = {
@@ -46,6 +48,22 @@ export default function FreeMediaLibrary({
     () => results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)),
     [results, kind, provider]
   );
+
+  async function selectAsset(asset: FreeMediaAsset) {
+    if (asset.provider === "Unsplash" && asset.downloadLocation) {
+      try {
+        const tracked = await fetch("/api/media/unsplash-download", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ downloadLocation: asset.downloadLocation })
+        });
+        if (!tracked.ok) throw new Error("Unsplash download tracking could not be completed.");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not register this Unsplash selection.");
+        return;
+      }
+    }
+    onSelect(asset);
+  }
 
   async function search(event: FormEvent) {
     event.preventDefault();
@@ -109,7 +127,7 @@ export default function FreeMediaLibrary({
                 <small>{asset.provider}{asset.author ? ` · ${asset.author}` : ""}</small>
                 <small>{asset.license || "Review source license"}</small>
                 <div>
-                  <button type="button" onClick={() => onSelect(asset)}>Add to scene</button>
+                  <button type="button" onClick={() => selectAsset(asset)}>Add to scene</button>
                   <a href={asset.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Source</a>
                 </div>
               </div>
