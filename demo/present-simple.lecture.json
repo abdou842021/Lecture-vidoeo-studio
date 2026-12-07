@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "name": "Present Simple — Quick English Lesson",
+  "scenes": [
+    {
+      "id": 1,
+      "title": "THE PRESENT SIMPLE",
+      "duration": "00:07",
+      "kind": "title",
+      "visualText": "Habits · Routines · Facts",
+      "description": "The present simple describes habits, routines, and facts. For example: I study English every day.",
+      "background": "navy",
+      "transition": "fade",
+      "audioSrc": "/demo-audio/scene-01.wav"
+    },
+    {
+      "id": 2,
+      "title": "POSITIVE SENTENCES",
+      "duration": "00:08",
+      "kind": "diagram",
+      "visualText": "I / You / We / They → base verb\nHe / She / It → verb + s / es",
+      "description": "With I, you, we, and they, use the base verb. With he, she, and it, add s or es: She studies.",
+      "background": "blue",
+      "transition": "slide",
+      "audioSrc": "/demo-audio/scene-02.wav"
+    },
+    {
+      "id": 3,
+      "title": "NEGATIVE SENTENCES",
+      "duration": "00:08",
+      "kind": "text",
+      "visualText": "do not / don't\n does not / doesn't + base verb",
+      "description": "For negatives, use do not or does not, then the base verb: He does not play. Never add s after does.",
+      "background": "light",
+      "transition": "fade",
+      "audioSrc": "/demo-audio/scene-03.wav"
+    },
+    {
+      "id": 4,
+      "title": "ASK A QUESTION",
+      "duration": "00:08",
+      "kind": "diagram",
+      "visualText": "Do / Does + subject + base verb?",
+      "description": "For questions, put do or does before the subject: Do you study? Does she work? That is the present simple.",
+      "background": "navy",
+      "transition": "zoom",
+      "audioSrc": "/demo-audio/scene-04.wav"
+    }
+  ]
+}
