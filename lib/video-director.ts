@@ -4,6 +4,13 @@ import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigure
 import { synthesizeSpeech } from "@/lib/tts";
 
 export type ProducedSceneKind = "title" | "text" | "diagram" | "image" | "video" | "caption";
+export type ProducedSceneLayout =
+  | "hero-title"
+  | "split-media"
+  | "fullscreen-cinematic"
+  | "diagram-visual"
+  | "quote-spotlight"
+  | "recap-checklist";
 export type ProducedTransition = "fade" | "slide" | "zoom" | "wipe" | "none";
 
 export type ProducedScene = {
@@ -11,9 +18,13 @@ export type ProducedScene = {
   title: string;
   duration: string;
   kind: ProducedSceneKind;
+  layout?: ProducedSceneLayout;
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
   visualText: string;
+  bullets?: string[];
   description: string;
   background: "navy" | "blue" | "light" | "dark";
+  accentColor?: string;
   transition: ProducedTransition;
   mediaQuery?: string;
   assetName?: string;
@@ -56,17 +67,18 @@ export type AutoProduceResult = {
 const CHUNK_SIZE = 18_000;
 const MAX_CHUNKS = 12;
 const ALLOWED_KINDS = new Set<ProducedSceneKind>(["title", "text", "diagram", "image", "video", "caption"]);
+const ALLOWED_LAYOUTS = new Set<ProducedSceneLayout>(["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"]);
 const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
 const ALLOWED_TRANSITIONS = new Set<ProducedTransition>(["fade", "slide", "zoom", "wipe", "none"]);
 
 function formatDuration(totalSeconds: number): string {
-  const safe = Math.max(4, Math.round(totalSeconds));
+  const safe = Math.max(3, Math.round(totalSeconds));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
 function estimateReadingSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(6, Math.min(45, Math.round(words / 2.1) + 2));
+  return Math.max(5, Math.min(45, Math.round(words / 2.2) + 1));
 }
 
 async function runPool<T>(items: T[], concurrency: number, worker: (item: T, index: number) => Promise<void>) {
@@ -136,21 +148,24 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
 
   const systemPrompt =
     "You are an expert AI Video Director (Canva-style educational video creator). " +
-    "Turn the user's command or lecture into a complete, coherent, engaging educational video project. " +
-    "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration for each scene so a voiceover artist can read it aloud smoothly. " +
+    "Turn the user's command or lecture into a tightly synchronized, engaging educational video project where every scene's visual, bullet steps, and spoken narration match closely. " +
+    "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
     "Return ONLY valid JSON with keys: " +
     "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
     "Each scene MUST have: " +
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
-    "visualText (short impactful on-screen headline or key phrase, max 12 words), " +
-    "description (full spoken narration script for this scene in " + languageHint + ", 18 to 55 words, natural spoken sentences), " +
-    "mediaQuery (2 to 4 concise ENGLISH keywords for searching stock photos or video clips, e.g. 'solar system planets space' or 'newton physics classroom' — ALWAYS in English even if narration is Arabic), " +
+    "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
+    "diagramType (optional if diagram: flowchart, comparison, timeline, cards), " +
+    "visualText (short impactful on-screen headline, max 10 words), " +
+    "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
+    "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
+    "mediaQuery (2 to 4 concise ENGLISH keywords for searching stock photos or video clips — ALWAYS in English even if narration is Arabic), " +
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('image' or 'video'), " +
     "background (one of: navy, blue, light, dark), " +
     "transition (one of: fade, slide, zoom, wipe). " +
-    "Start with an engaging hook/title scene, explain concepts step-by-step, include diagram/process scenes where appropriate, and end with a concise recap.";
+    "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist.";
 
   const aiResult = await generateWithFallback({
     temperature: 0.3,
@@ -177,12 +192,22 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const draftScenes: DraftScene[] = parsed.scenes.slice(0, 24).map((raw, idx) => {
     const rawKind = String(raw.kind || "image") as ProducedSceneKind;
     const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : "image";
+    const rawLayout = String(raw.layout || "") as ProducedSceneLayout;
+    const layout: ProducedSceneLayout = ALLOWED_LAYOUTS.has(rawLayout)
+      ? rawLayout
+      : idx === 0 ? "hero-title" : kind === "diagram" ? "diagram-visual" : "split-media";
+    const diagramType = ["flowchart", "comparison", "timeline", "cards"].includes(String(raw.diagramType))
+      ? (String(raw.diagramType) as ProducedScene["diagramType"])
+      : undefined;
     const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : "navy";
     const tr = ALLOWED_TRANSITIONS.has(String(raw.transition) as ProducedTransition)
       ? (String(raw.transition) as ProducedTransition)
       : "fade";
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
+    const bullets = Array.isArray(raw.bullets)
+      ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 4)
+      : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
@@ -193,7 +218,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       title,
       duration: formatDuration(estimateReadingSeconds(description || visualText)),
       kind,
+      layout,
+      ...(diagramType ? { diagramType } : {}),
       visualText,
+      ...(bullets?.length ? { bullets } : {}),
       description,
       background: bg,
       transition: tr,
@@ -207,7 +235,6 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     throw new Error("Generated scenes were empty after validation.");
   }
 
-  // Step 2: Match free stock media (and optional Cloudflare AI images) across scenes.
   const autoMedia = options.autoMedia !== false;
   const useAiImages = Boolean(options.useAiImages) && isCloudflareImageConfigured();
   if (options.useAiImages && !isCloudflareImageConfigured()) {
@@ -236,6 +263,11 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           });
           if (matched) {
             scene.kind = matched.kind;
+            if (scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist") {
+              // Keep layout but allow background/split media
+            } else {
+              scene.layout = "split-media";
+            }
             scene.assetName = matched.title;
             scene.assetUrl = matched.mediaUrl;
             scene.assetSourceUrl = matched.sourceUrl;
@@ -251,7 +283,6 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     });
   }
 
-  // Step 3: Synthesize free neural TTS voiceover & synchronize scene durations + captions.
   const autoVoice = options.autoVoice !== false;
   if (autoVoice) {
     let ttsFailures = 0;
@@ -272,7 +303,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         scene.ttsVoice = stored.voice;
         scene.audioDurationSec = stored.durationSeconds;
         scene.captions = stored.captions;
-        scene.duration = formatDuration(Math.ceil(stored.durationSeconds) + 1);
+        // Exact sync with spoken duration (TTS audio already includes natural 0.3s breathing padding).
+        scene.duration = formatDuration(Math.ceil(stored.durationSeconds));
       } catch (err) {
         ttsFailures += 1;
         if (ttsFailures === 1) {

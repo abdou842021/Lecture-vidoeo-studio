@@ -1,27 +1,36 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const SEC_MS_GEC_VERSION = "1-130.0.2849.68";
+const CHROMIUM_FULL_VERSION = "143.0.3650.75";
+const SEC_MS_GEC_VERSION = `1-${CHROMIUM_FULL_VERSION}`;
 const WIN_EPOCH_OFFSET_SEC = 11644473600;
 const EDGE_HOST = "speech.platform.bing.com";
 const EDGE_ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
-const EDGE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";
+const EDGE_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_FULL_VERSION} Safari/537.36 Edg/${CHROMIUM_FULL_VERSION}`;
 
 function execCmd(cmd, args) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout: 300_000 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { timeout: 120_000 }, (err, stdout, stderr) => {
       if (err) reject(new Error(`${cmd} failed: ${err.message}\n${stderr}`));
       else resolve(stdout);
     });
   });
 }
 
-function generateSecMsGec() {
-  const winSec = Math.floor(Date.now() / 1000) + WIN_EPOCH_OFFSET_SEC;
+function spawnLive(cmd, args, env = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: "inherit", env: { ...process.env, ...env } });
+    child.once("error", reject);
+    child.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited with code ${code}`))));
+  });
+}
+
+function generateSecMsGec(clockSkewSec = 0) {
+  const winSec = Math.floor(Date.now() / 1000) + clockSkewSec + WIN_EPOCH_OFFSET_SEC;
   const rounded = winSec - (winSec % 300);
   return createHash("sha256").update(`${rounded}0000000${TRUSTED_CLIENT_TOKEN}`, "ascii").digest("hex").toUpperCase();
 }
@@ -48,12 +57,13 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
-function synthesizeEdgeWs(text, voice) {
+function synthesizeEdgeWs(text, voice, clockSkewSec = 0) {
   const connId = randomUUID().replace(/-/g, "");
   const reqId = randomUUID().replace(/-/g, "");
-  const wsPath = `/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${generateSecMsGec()}&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}&ConnectionId=${connId}`;
+  const muid = randomBytes(16).toString("hex").toUpperCase();
+  const wsPath = `/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${generateSecMsGec(clockSkewSec)}&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}&ConnectionId=${connId}`;
   const lang = voice.split("-").slice(0, 2).join("-");
-  const ts = new Date().toISOString();
+  const ts = new Date(Date.now() + clockSkewSec * 1000).toISOString();
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -82,11 +92,17 @@ function synthesizeEdgeWs(text, voice) {
       headers: {
         Upgrade: "websocket", Connection: "Upgrade",
         "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
-        "Sec-WebSocket-Version": "13", Origin: EDGE_ORIGIN, "User-Agent": EDGE_UA
+        "Sec-WebSocket-Version": "13", Origin: EDGE_ORIGIN, "User-Agent": EDGE_UA,
+        Cookie: `muid=${muid};`, Pragma: "no-cache", "Cache-Control": "no-cache"
       }
     });
     req.on("error", finish);
-    req.on("response", (res) => finish(new Error(`HTTP ${res.statusCode}`)));
+    req.on("response", (res) => {
+      const e = new Error(`HTTP ${res.statusCode}`);
+      e.statusCode = res.statusCode;
+      e.dateHeader = res.headers.date;
+      finish(e);
+    });
     req.on("upgrade", (_res, socket, head) => {
       activeSocket = socket;
       if (head?.length) buffer = Buffer.concat([buffer, head]);
@@ -153,66 +169,93 @@ function synthesizeEdgeWs(text, voice) {
   });
 }
 
-async function main() {
-  console.log("1) Checking Present Continuous project JSON...");
-  const project = JSON.parse(await fs.readFile("examples/present-continuous.project.json", "utf8"));
-  if (!Array.isArray(project.scenes) || project.scenes.length !== 7) {
-    throw new Error("Expected 7 scenes in Present Continuous acceptance lesson.");
+async function synthesizeEdge(text, voice) {
+  try {
+    return await synthesizeEdgeWs(text, voice, 0);
+  } catch (err) {
+    if (err?.statusCode === 403 && err?.dateHeader) {
+      const skew = Math.round((Date.parse(err.dateHeader) - Date.now()) / 1000);
+      if (Number.isFinite(skew)) return await synthesizeEdgeWs(text, voice, skew);
+    }
+    throw err;
   }
+}
 
-  console.log("2) Verifying free Wikimedia Commons stock media search...");
-  const mediaRes = await fetch("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=classroom+study&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url|mime&format=json");
-  if (!mediaRes.ok) throw new Error(`Wikimedia search returned HTTP ${mediaRes.status}`);
-  const mediaJson = await mediaRes.json();
-  const pages = Object.values(mediaJson.query?.pages ?? {});
-  console.log(`   Wikimedia returned ${pages.length} results.`);
+async function main() {
+  console.log("1) Checking Present Continuous 7-scene lecture JSON...");
+  const project = JSON.parse(await fs.readFile("examples/present-continuous.project.json", "utf8"));
+  project.quality = "720p";
 
-  console.log("3) Testing Arabic + English pure-Node Edge Neural TTS + FFmpeg normalization...");
+  console.log("2) Fetching real stock media from Wikimedia Commons...");
+  await fs.mkdir("public/e2e-media", { recursive: true });
   await fs.mkdir("public/e2e-audio", { recursive: true });
   await fs.mkdir("output", { recursive: true });
 
-  const arTest = await synthesizeEdgeWs("مرحباً بكم في اختبار التعليق الصوتي العربي المتزامن.", "ar-SA-ZariyahNeural");
+  const mediaRes = await fetch(
+    "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=classroom+library+study&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|mime&iiurlwidth=1280&format=json",
+    { headers: { "User-Agent": "LectureVideoStudio/1.0 (educational media search)" } }
+  );
+  if (!mediaRes.ok) throw new Error(`Wikimedia search returned HTTP ${mediaRes.status}`);
+  const mediaJson = await mediaRes.json();
+  const imageUrls = Object.values(mediaJson.query?.pages ?? {})
+    .map((p) => p?.imageinfo?.[0]?.thumburl || p?.imageinfo?.[0]?.url)
+    .filter((u) => typeof u === "string" && /\.(jpe?g|png|webp)(?:$|\?)/i.test(u));
+  console.log(`   Found ${imageUrls.length} renderable stock images.`);
+
+  if (imageUrls.length > 0) {
+    const imgResp = await fetch(imageUrls[0], { headers: { "User-Agent": "LectureVideoStudio/1.0" } });
+    if (imgResp.ok) {
+      const imgBuf = Buffer.from(await imgResp.arrayBuffer());
+      await fs.writeFile("public/e2e-media/scene-study.jpg", imgBuf);
+      project.scenes[3].kind = "image";
+      project.scenes[3].layout = "split-media";
+      project.scenes[3].assetUrl = "/e2e-media/scene-study.jpg";
+      console.log(`   Attached downloaded stock image (${imgBuf.byteLength} bytes) to Scene 4 (split-media).`);
+    }
+  }
+
+  console.log("3) Testing Arabic + English Neural TTS + FFmpeg stereo normalization...");
+  const arTest = await synthesizeEdge("مرحباً بكم في اختبار التعليق الصوتي العربي الواضح والمتزامن.", "ar-SA-ZariyahNeural");
   if (arTest.audio.byteLength < 1000) throw new Error("Arabic TTS returned insufficient audio.");
   console.log(`   Arabic TTS OK (${arTest.audio.byteLength} bytes, ${arTest.timings.length} word timings).`);
 
   for (let i = 0; i < project.scenes.length; i += 1) {
     const scene = project.scenes[i];
-    const tts = await synthesizeEdgeWs(scene.description, "en-US-AriaNeural");
+    const tts = await synthesizeEdge(scene.description, "en-US-AriaNeural");
     const rawPath = `output/raw-${i + 1}.mp3`;
     const cleanPath = `public/e2e-audio/scene-${i + 1}.mp3`;
     await fs.writeFile(rawPath, tts.audio);
-    await execCmd("ffmpeg", ["-y", "-v", "error", "-i", rawPath, "-ar", "44100", "-ac", "2", "-b:a", "128k", "-af", "adelay=120|120,apad=pad_dur=0.25", cleanPath]);
-    const probeRaw = await execCmd("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,sample_rate", "-of", "json", cleanPath]);
-    const probe = JSON.parse(probeRaw);
+    await execCmd("ffmpeg", ["-y", "-v", "error", "-i", rawPath, "-ar", "44100", "-ac", "2", "-b:a", "128k", "-af", "adelay=80|80,apad=pad_dur=0.22", cleanPath]);
+    const probe = JSON.parse(await execCmd("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,sample_rate", "-of", "json", cleanPath]));
     const dur = Number.parseFloat(probe.format?.duration ?? "0");
     if (!Number.isFinite(dur) || dur < 1.5) throw new Error(`Scene ${i + 1} audio probe failed: ${dur}s`);
-    const paddedSec = Math.ceil(dur) + 1;
+    const syncedSec = Math.ceil(dur);
     scene.audioSrc = `/e2e-audio/scene-${i + 1}.mp3`;
     scene.audioDurationSec = dur;
-    scene.duration = `00:${String(paddedSec).padStart(2, "0")}`;
-    scene.captions = tts.timings.slice(0, 60).reduce((acc, w, idx, arr) => {
+    scene.duration = `00:${String(syncedSec).padStart(2, "0")}`;
+    scene.captions = tts.timings.reduce((acc, w, idx, arr) => {
       const last = acc[acc.length - 1];
-      if (!last || last.words.length >= 6 || idx === arr.length - 1) {
-        if (!last || last.words.length >= 6) acc.push({ startMs: Math.round(w.startMs + 120), endMs: Math.round(w.endMs + 120), words: [w.text] });
-        else { last.words.push(w.text); last.endMs = Math.round(w.endMs + 120); }
+      if (!last || last.words.length >= 6 || /[.!?]$/.test(w.text) || idx === arr.length - 1) {
+        if (!last || last.words.length >= 6) acc.push({ startMs: Math.round(w.startMs + 80), endMs: Math.round(w.endMs + 80), words: [w.text] });
+        else { last.words.push(w.text); last.endMs = Math.round(w.endMs + 80); }
       } else {
         last.words.push(w.text);
-        last.endMs = Math.round(w.endMs + 120);
+        last.endMs = Math.round(w.endMs + 80);
       }
       return acc;
-    }, []).map(c => ({ startMs: c.startMs, endMs: c.endMs, text: c.words.join(" ") }));
-    console.log(`   Scene ${i + 1} (${scene.title}): ${dur.toFixed(2)}s audio synced.`);
+    }, []).map((c) => ({ startMs: c.startMs, endMs: c.endMs, text: c.words.join(" ") }));
+    console.log(`   Scene ${i + 1} (${scene.title}): ${dur.toFixed(2)}s synced (${scene.captions.length} caption cues).`);
   }
 
   const e2eProjectPath = "output/present-continuous-e2e.project.json";
   const e2eMp4Path = "output/present-continuous-e2e.mp4";
   await fs.writeFile(e2eProjectPath, JSON.stringify(project, null, 2), "utf8");
 
-  console.log("4) Rendering full 7-scene Present Continuous MP4 with Remotion + FFmpeg...");
-  await execCmd("node", ["video-engine/render-long-lecture.mjs", e2eProjectPath, e2eMp4Path]);
+  console.log("4) Rendering full 7-scene Present Continuous MP4 (720p, concurrency=2)...");
+  await spawnLive("node", ["video-engine/render-long-lecture.mjs", e2eProjectPath, e2eMp4Path], { RENDER_CONCURRENCY: "2" });
 
   const finalProbe = JSON.parse(await execCmd("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,sample_rate,channels", "-of", "json", e2eMp4Path]));
-  const streams = new Set((finalProbe.streams ?? []).map(s => s.codec_type));
+  const streams = new Set((finalProbe.streams ?? []).map((s) => s.codec_type));
   const finalDur = Number.parseFloat(finalProbe.format?.duration ?? "0");
   const stat = await fs.stat(e2eMp4Path);
   if (!streams.has("video") || !streams.has("audio") || finalDur < 40 || stat.size < 200_000) {

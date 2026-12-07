@@ -14,32 +14,40 @@ export type TtsVoiceOption = {
 };
 
 export const TTS_VOICES: TtsVoiceOption[] = [
-  { id: "ar-SA-ZariyahNeural", label: "العربية — زارية (أنثى)", language: "ar", gender: "female" },
-  { id: "ar-SA-HamedNeural", label: "العربية — حامد (ذكر)", language: "ar", gender: "male" },
-  { id: "ar-EG-SalmaNeural", label: "العربية المصرية — سلمى", language: "ar", gender: "female" },
-  { id: "ar-EG-ShakirNeural", label: "العربية المصرية — شاكر", language: "ar", gender: "male" },
-  { id: "ar-DZ-AminaNeural", label: "العربية الجزائرية — أمينة", language: "ar", gender: "female" },
-  { id: "ar-MA-JamalNeural", label: "العربية المغربية — جمال", language: "ar", gender: "male" },
-  { id: "en-US-AriaNeural", label: "English (US) — Aria", language: "en", gender: "female" },
-  { id: "en-US-GuyNeural", label: "English (US) — Guy", language: "en", gender: "male" },
-  { id: "en-GB-SoniaNeural", label: "English (UK) — Sonia", language: "en", gender: "female" },
-  { id: "fr-FR-DeniseNeural", label: "Français — Denise", language: "fr", gender: "female" },
-  { id: "fr-FR-HenriNeural", label: "Français — Henri", language: "fr", gender: "male" }
-];
+  { id: "auto", label: "Auto (Best Natural Voice)" },
+  { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
+  { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
+  { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
+  { id: "groq:troy", label: "Groq Orpheus — Troy (Natural EN)" },
+  { id: "ar-SA-ZariyahNeural", label: "Edge Neural — زارية (العربية)" },
+  { id: "ar-SA-HamedNeural", label: "Edge Neural — حامد (العربية)" },
+  { id: "ar-EG-SalmaNeural", label: "Edge Neural — سلمى (مصر)" },
+  { id: "ar-DZ-AminaNeural", label: "Edge Neural — أمينة (الجزائر)" },
+  { id: "en-US-AriaNeural", label: "Edge Neural — Aria (English US)" },
+  { id: "en-US-GuyNeural", label: "Edge Neural — Guy (English US)" },
+  { id: "fr-FR-DeniseNeural", label: "Edge Neural — Denise (Français)" }
+].map((v) => ({
+  id: v.id,
+  label: v.label,
+  language: v.id.includes("ar") || v.id.includes("noura") || v.id.includes("fahad") ? "ar" : v.id.includes("fr") ? "fr" : "en",
+  gender: v.id.includes("Hamed") || v.id.includes("Guy") || v.id.includes("fahad") || v.id.includes("troy") ? "male" : "female"
+}));
 
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const SEC_MS_GEC_VERSION = "1-130.0.2849.68";
+const CHROMIUM_FULL_VERSION = "143.0.3650.75";
+const SEC_MS_GEC_VERSION = `1-${CHROMIUM_FULL_VERSION}`;
 const WIN_EPOCH_OFFSET_SEC = 11644473600;
 const EDGE_HOST = "speech.platform.bing.com";
 const EDGE_ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
-const EDGE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";
+const EDGE_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_FULL_VERSION} Safari/537.36 Edg/${CHROMIUM_FULL_VERSION}`;
 
 const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$/;
+const GROQ_VOICE_RE = /^groq:(noura|lulwa|aisha|fahad|sultan|abdullah|diana|autumn|hannah|troy|austin|daniel)$/;
 const RATE_RE = /^[+-]?\d{1,2}%$/;
 
 export function resolveVoice(text: string, requested?: string): string {
-  if (requested && requested !== "auto" && VOICE_RE.test(requested)) {
-    return requested;
+  if (requested && requested !== "auto") {
+    if (GROQ_VOICE_RE.test(requested) || VOICE_RE.test(requested)) return requested;
   }
   if (/[\u0600-\u06FF]/.test(text)) {
     return "ar-SA-ZariyahNeural";
@@ -65,8 +73,39 @@ function normalizeSpokenText(raw: string): string {
   return /[.!?؟؛]$/.test(cleaned) ? cleaned : `${cleaned}.`;
 }
 
-function generateSecMsGec(): string {
-  const unixSec = Math.floor(Date.now() / 1000);
+function splitIntoSpeechChunks(text: string, maxChars = 185): string[] {
+  const sentences = text.split(/(?<=[.!?؟؛،\n])\s+/).map((s) => s.trim()).filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if (sentence.length > maxChars) {
+      if (current) { chunks.push(current); current = ""; }
+      const words = sentence.split(/\s+/);
+      let part = "";
+      for (const word of words) {
+        if ((part + " " + word).trim().length > maxChars && part) {
+          chunks.push(part);
+          part = word;
+        } else {
+          part = part ? `${part} ${word}` : word;
+        }
+      }
+      if (part) chunks.push(part);
+      continue;
+    }
+    if ((current + " " + sentence).trim().length > maxChars && current) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length ? chunks : [text.slice(0, maxChars)];
+}
+
+function generateSecMsGec(clockSkewSec = 0): string {
+  const unixSec = Math.floor(Date.now() / 1000) + clockSkewSec;
   const winSec = unixSec + WIN_EPOCH_OFFSET_SEC;
   const roundedWinSec = winSec - (winSec % 300);
   const ticksStr = `${roundedWinSec}0000000${TRUSTED_CLIENT_TOKEN}`;
@@ -116,7 +155,7 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
 
 type WordTiming = { startMs: number; endMs: number; text: string };
 
-function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, totalMs: number, leadInMs = 120): TtsCaptionCue[] {
+function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, totalMs: number, leadInMs = 80): TtsCaptionCue[] {
   if (timings.length > 0) {
     const cues: TtsCaptionCue[] = [];
     let currentWords: string[] = [];
@@ -131,7 +170,7 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
 
       const joined = currentWords.join(" ");
       const hitPunctuation = /[.!?؟،؛:]$/.test(item.text);
-      const tooLong = currentWords.length >= 8 || joined.length >= 46 || cueEnd - cueStart >= 4500;
+      const tooLong = currentWords.length >= 7 || joined.length >= 42 || cueEnd - cueStart >= 4000;
       const isLast = i === timings.length - 1;
       if (hitPunctuation || tooLong || isLast) {
         cues.push({ startMs: Math.round(cueStart), endMs: Math.round(cueEnd), text: joined });
@@ -141,17 +180,13 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
     if (cues.length > 0) return cues;
   }
 
-  const sentences = fallbackText
-    .split(/(?<=[.!?؟؛\n])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const parts = sentences.length ? sentences : [fallbackText.trim()];
+  const parts = splitIntoSpeechChunks(fallbackText, 48);
   const totalChars = parts.reduce((sum, item) => sum + Math.max(1, item.length), 0);
   const cues: TtsCaptionCue[] = [];
   let cursor = leadInMs;
-  const usableMs = Math.max(1000, totalMs - leadInMs);
+  const usableMs = Math.max(1000, totalMs - leadInMs - 180);
   for (const part of parts) {
-    const share = Math.max(800, Math.round((Math.max(1, part.length) / totalChars) * usableMs));
+    const share = Math.max(700, Math.round((Math.max(1, part.length) / totalChars) * usableMs));
     cues.push({ startMs: cursor, endMs: Math.min(totalMs, cursor + share), text: part });
     cursor += share;
   }
@@ -161,44 +196,53 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
 
 function looksLikeMp3(buffer: Buffer): boolean {
   if (buffer.byteLength < 512) return false;
-  if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return true; // ID3
-  return buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0; // MPEG frame sync
+  if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return true;
+  return buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0;
 }
 
-async function normalizeAndProbeAudio(rawBuffer: Buffer): Promise<{ buffer: Buffer; durationSeconds: number | null; normalized: boolean }> {
+function execFfmpeg(args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile("ffmpeg", args, { timeout: 20_000 }, (err) => (err ? reject(err) : resolve()));
+  });
+}
+
+async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promise<{ buffer: Buffer; durationSeconds: number | null; normalized: boolean }> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-norm-"));
-  const rawFile = path.join(dir, "raw.mp3");
   const cleanFile = path.join(dir, "clean.mp3");
 
   try {
-    await fs.writeFile(rawFile, rawBuffer);
-
-    let targetFile = rawFile;
+    let targetFile = inputFiles[0];
     let normalized = false;
+
     try {
-      await new Promise<void>((resolve, reject) => {
-        execFile(
-          "ffmpeg",
-          [
-            "-y", "-v", "error",
-            "-i", rawFile,
-            "-ar", "44100",
-            "-ac", "2",
-            "-b:a", "128k",
-            "-af", "adelay=120|120,apad=pad_dur=0.25",
-            cleanFile
-          ],
-          { timeout: 15_000 },
-          (err) => (err ? reject(err) : resolve())
-        );
-      });
+      if (inputFiles.length === 1) {
+        await execFfmpeg([
+          "-y", "-v", "error", "-i", inputFiles[0],
+          "-ar", "44100", "-ac", "2", "-b:a", "128k",
+          "-af", "adelay=80|80,apad=pad_dur=0.22",
+          cleanFile
+        ]);
+      } else {
+        const inputs = inputFiles.flatMap((f) => ["-i", f]);
+        const filterRefs = inputFiles.map((_, idx) => `[${idx}:a]`).join("");
+        await execFfmpeg([
+          "-y", "-v", "error",
+          ...inputs,
+          "-filter_complex", `${filterRefs}concat=n=${inputFiles.length}:v=0:a=1[joined];[joined]adelay=80|80,apad=pad_dur=0.22[aout]`,
+          "-map", "[aout]",
+          "-ar", "44100", "-ac", "2", "-b:a", "128k",
+          cleanFile
+        ]);
+      }
       const stat = await fs.stat(cleanFile);
       if (stat.isFile() && stat.size > 512) {
         targetFile = cleanFile;
         normalized = true;
       }
     } catch {
-      // FFmpeg unavailable; use validated raw MP3.
+      if (inputFiles.length > 1 || ext !== "mp3") {
+        throw new Error("FFmpeg is required on the server to process multi-part or WAV audio.");
+      }
     }
 
     let durationSeconds: number | null = null;
@@ -235,14 +279,70 @@ async function normalizeAndProbeAudio(rawBuffer: Buffer): Promise<{ buffer: Buff
   }
 }
 
-async function synthesizeViaEdgeWs(text: string, voice: string, rate: string): Promise<{ audio: Buffer; timings: WordTiming[] }> {
+async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): Promise<{ buffer: Buffer; voice: string; durationSeconds: number | null; normalized: boolean }> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("GROQ_API_KEY is not configured.");
+
+  const isArabic = /[\u0600-\u06FF]/.test(text);
+  const voiceKey = requestedVoice.startsWith("groq:") ? requestedVoice.slice(5) : "";
+  const arabicVoices = new Set(["noura", "lulwa", "aisha", "fahad", "sultan", "abdullah"]);
+  const englishVoices = new Set(["diana", "autumn", "hannah", "troy", "austin", "daniel"]);
+
+  const useArabicModel = voiceKey ? arabicVoices.has(voiceKey) : isArabic;
+  const model = useArabicModel ? "canopylabs/orpheus-arabic-saudi" : "canopylabs/orpheus-v1-english";
+  const voice = voiceKey && (arabicVoices.has(voiceKey) || englishVoices.has(voiceKey))
+    ? voiceKey
+    : useArabicModel ? "noura" : "diana";
+
+  const chunks = splitIntoSpeechChunks(text, 185);
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "groq-tts-"));
+  const wavFiles: string[] = [];
+
+  try {
+    for (let i = 0; i < chunks.length; i += 1) {
+      const response = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model,
+          voice,
+          input: chunks[i],
+          response_format: "wav"
+        }),
+        signal: AbortSignal.timeout(25_000)
+      });
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => "");
+        throw new Error(`Groq TTS HTTP ${response.status}: ${errBody.slice(0, 180)}`);
+      }
+      const wavBuffer = Buffer.from(await response.arrayBuffer());
+      if (wavBuffer.byteLength < 1000) {
+        throw new Error("Groq TTS returned an empty audio buffer.");
+      }
+      const wavPath = path.join(tmpDir, `chunk-${i}.wav`);
+      await fs.writeFile(wavPath, wavBuffer);
+      wavFiles.push(wavPath);
+    }
+
+    const result = await normalizeAndProbeFiles(wavFiles, "wav");
+    return { ...result, voice: `groq:${voice}` };
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function synthesizeViaEdgeWs(text: string, voice: string, rate: string, clockSkewSec = 0): Promise<{ audio: Buffer; timings: WordTiming[] }> {
   const connectionId = randomUUID().replace(/-/g, "");
   const requestId = randomUUID().replace(/-/g, "");
-  const secMsGec = generateSecMsGec();
+  const secMsGec = generateSecMsGec(clockSkewSec);
   const wsPath = `/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}&ConnectionId=${connectionId}`;
   const wsKey = randomBytes(16).toString("base64");
+  const muid = randomBytes(16).toString("hex").toUpperCase();
   const lang = voice.split("-").slice(0, 2).join("-");
-  const timestamp = new Date().toISOString();
+  const timestamp = new Date(Date.now() + clockSkewSec * 1000).toISOString();
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -281,13 +381,19 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string): P
         "Sec-WebSocket-Version": "13",
         Origin: EDGE_ORIGIN,
         "User-Agent": EDGE_UA,
+        Cookie: `muid=${muid};`,
         Pragma: "no-cache",
         "Cache-Control": "no-cache"
       }
     });
 
     req.on("error", (err) => finish(err));
-    req.on("response", (res) => finish(new Error(`Edge TTS HTTP ${res.statusCode ?? "error"}`)));
+    req.on("response", (res) => {
+      const err = new Error(`Edge TTS HTTP ${res.statusCode ?? "error"}`) as Error & { statusCode?: number; dateHeader?: string };
+      err.statusCode = res.statusCode;
+      err.dateHeader = typeof res.headers.date === "string" ? res.headers.date : undefined;
+      finish(err);
+    });
     req.on("upgrade", (_res, socket, head) => {
       activeSocket = socket;
       if (head && head.length) buffer = Buffer.concat([buffer, head]);
@@ -399,12 +505,8 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string): P
           if (opcode === 0xA) continue;
 
           if (opcode !== 0x0) {
-            if (fin) {
-              handleMessage(opcode, rawPayload);
-            } else {
-              fragOpcode = opcode;
-              fragParts = [rawPayload];
-            }
+            if (fin) handleMessage(opcode, rawPayload);
+            else { fragOpcode = opcode; fragParts = [rawPayload]; }
           } else {
             fragParts.push(rawPayload);
             if (fin) {
@@ -436,6 +538,22 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string): P
   });
 }
 
+async function synthesizeEdgeWithRetry(text: string, voice: string, rate: string): Promise<{ audio: Buffer; timings: WordTiming[] }> {
+  try {
+    return await synthesizeViaEdgeWs(text, voice, rate, 0);
+  } catch (err) {
+    const typed = err as Error & { statusCode?: number; dateHeader?: string };
+    if (typed.statusCode === 403 && typed.dateHeader) {
+      const serverMs = Date.parse(typed.dateHeader);
+      if (Number.isFinite(serverMs)) {
+        const skewSec = Math.round((serverMs - Date.now()) / 1000);
+        return await synthesizeViaEdgeWs(text, voice, rate, skewSec);
+      }
+    }
+    throw err;
+  }
+}
+
 export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
@@ -445,25 +563,55 @@ export async function synthesizeSpeech(options: {
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
-  engine: "edge-ws";
+  engine: "groq-orpheus" | "edge-ws";
 }> {
   const text = normalizeSpokenText(options.text);
   if (!text) throw new Error("Narration text is empty.");
-  const voice = resolveVoice(text, options.voice);
+  const requested = options.voice || "auto";
   const rate = normalizeRate(options.rate);
 
-  const { audio: rawAudio, timings } = await synthesizeViaEdgeWs(text, voice, rate);
+  const wantsGroq = requested.startsWith("groq:") || (requested === "auto" && Boolean(process.env.GROQ_API_KEY));
+  if (wantsGroq && process.env.GROQ_API_KEY) {
+    try {
+      const groqRes = await synthesizeViaGroqOrpheus(text, requested);
+      const durationSeconds = Number(
+        Math.max(1.5, groqRes.durationSeconds ?? groqRes.buffer.byteLength / 16000).toFixed(2)
+      );
+      const captions = buildCaptionsFromTimings([], text, durationSeconds * 1000, groqRes.normalized ? 80 : 0);
+      return {
+        audio: groqRes.buffer,
+        voice: groqRes.voice,
+        durationSeconds,
+        captions,
+        engine: "groq-orpheus"
+      };
+    } catch (groqErr) {
+      if (requested.startsWith("groq:")) {
+        throw groqErr;
+      }
+      // Fall back seamlessly to Edge Neural TTS when voice is "auto".
+    }
+  }
+
+  const edgeVoice = resolveVoice(text, requested.startsWith("groq:") ? "auto" : requested);
+  const { audio: rawAudio, timings } = await synthesizeEdgeWithRetry(text, edgeVoice, rate);
   if (!looksLikeMp3(rawAudio)) {
     throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
   }
 
-  const verified = await normalizeAndProbeAudio(rawAudio);
-  const lastTimingSec = timings.length ? (timings[timings.length - 1].endMs + 370) / 1000 : 0;
-  const bitrateEstimateSec = rawAudio.byteLength / 6000 + 0.37;
-  const durationSeconds = Number(
-    Math.max(1.5, verified.durationSeconds ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
-  );
-  const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000, verified.normalized ? 120 : 0);
-
-  return { audio: verified.buffer, voice, durationSeconds, captions, engine: "edge-ws" };
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-mp3-"));
+  try {
+    const rawFile = path.join(dir, "raw.mp3");
+    await fs.writeFile(rawFile, rawAudio);
+    const verified = await normalizeAndProbeFiles([rawFile], "mp3");
+    const lastTimingSec = timings.length ? (timings[timings.length - 1].endMs + 300) / 1000 : 0;
+    const bitrateEstimateSec = rawAudio.byteLength / 6000 + 0.3;
+    const durationSeconds = Number(
+      Math.max(1.5, verified.durationSeconds ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
+    );
+    const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000, verified.normalized ? 80 : 0);
+    return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws" };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }

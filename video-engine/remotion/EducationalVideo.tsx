@@ -48,7 +48,11 @@ function fontMultiplier(scale?: VideoScene["fontScale"]): number {
   return 1;
 }
 
-const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain" }> = ({ scene, fit }) => {
+const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; kenBurnsScale: number }> = ({
+  scene,
+  fit,
+  kenBurnsScale
+}) => {
   const src = resolveRemotionSrc(scene.mediaSrc);
   if (!src) return null;
   if (scene.mediaType === "video") {
@@ -58,23 +62,55 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain" }> = ({
       </Loop>
     );
   }
-  return <Img src={src} style={{ width: "100%", height: "100%", objectFit: fit }} />;
+  return (
+    <Img
+      src={src}
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: fit,
+        transform: `scale(${kenBurnsScale})`
+      }}
+    />
+  );
 };
 
-const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; portrait: boolean }> = ({
-  scene,
-  accent,
-  rtl,
-  portrait
-}) => {
+const DiagramBlock: React.FC<{
+  scene: VideoScene;
+  accent: string;
+  rtl: boolean;
+  portrait: boolean;
+  frame: number;
+  activeStep: number;
+}> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
   const mode = scene.diagramType ?? "flowchart";
   const items = scene.bullets.slice(0, 4);
+  const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
+
+  const itemAnim = (i: number) => {
+    const start = Math.min(scene.durationInFrames - 10, i * stepDelay);
+    const prog = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    return {
+      opacity: prog,
+      transform: `translateY(${(1 - prog) * 18}px) scale(${i === activeStep ? 1.03 : 1})`,
+      boxShadow: i === activeStep ? `0 0 28px ${accent}44` : undefined
+    };
+  };
 
   if (mode === "comparison") {
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 30 }}>
         {items.map((item, i) => (
-          <div key={`${i}-${item.slice(0, 24)}`} style={{ border: `2px solid ${accent}88`, borderRadius: 18, background: "rgba(255,255,255,0.08)", padding: 20 }}>
+          <div
+            key={`${i}-${item.slice(0, 24)}`}
+            style={{
+              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              borderRadius: 18,
+              background: i === activeStep ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.07)",
+              padding: 20,
+              ...itemAnim(i)
+            }}
+          >
             <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
             <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 600, lineHeight: 1.35 }}>{item}</div>
           </div>
@@ -87,7 +123,16 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
         {items.map((item, i) => (
-          <div key={`${i}-${item.slice(0, 24)}`} style={{ background: "rgba(255,255,255,0.08)", borderRadius: 14, padding: "14px 18px" }}>
+          <div
+            key={`${i}-${item.slice(0, 24)}`}
+            style={{
+              background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
+              border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
+              borderRadius: 14,
+              padding: "14px 18px",
+              ...itemAnim(i)
+            }}
+          >
             <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
             <span style={{ fontSize: portrait ? 24 : 26, fontWeight: 600 }}>{item}</span>
           </div>
@@ -100,7 +145,18 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "repeat(2, 1fr)", gap: 16, marginTop: 28 }}>
         {items.map((item, i) => (
-          <div key={`${i}-${item.slice(0, 24)}`} style={{ border: `1px solid ${accent}66`, borderRadius: 16, background: "rgba(15,23,42,0.45)", padding: 18, fontSize: portrait ? 23 : 25, fontWeight: 600 }}>
+          <div
+            key={`${i}-${item.slice(0, 24)}`}
+            style={{
+              border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
+              borderRadius: 16,
+              background: i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
+              padding: 18,
+              fontSize: portrait ? 23 : 25,
+              fontWeight: 600,
+              ...itemAnim(i)
+            }}
+          >
             <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
             {item}
           </div>
@@ -118,15 +174,16 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
               flex: 1,
               width: portrait ? "100%" : undefined,
               minHeight: portrait ? 86 : 118,
-              border: `2px solid ${accent}88`,
+              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
               borderRadius: 20,
-              background: "rgba(255,255,255,0.08)",
+              background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
               display: "grid",
               placeItems: "center",
               padding: 16,
               textAlign: "center",
               fontSize: portrait ? 23 : 25,
-              fontWeight: 700
+              fontWeight: 700,
+              ...itemAnim(i)
             }}
           >
             <span style={{ color: accent, fontSize: 17, display: "block" }}>{i + 1}</span>
@@ -153,6 +210,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const scale = scene.transition === "zoom"
     ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
     : 1;
+  const kenBurnsScale = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.0, 1.07], {
+    extrapolateRight: "clamp"
+  });
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
@@ -173,6 +233,12 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
   const mediaFit = scene.mediaFit ?? "cover";
 
+  const bulletCount = Math.max(1, Math.min(4, scene.bullets.length));
+  const activeStep = Math.min(
+    bulletCount - 1,
+    Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount)
+  );
+
   return (
     <AbsoluteFill
       dir={rtl ? "rtl" : "ltr"}
@@ -189,8 +255,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
     >
       {hasMedia && resolvedLayout !== "split-media" ? (
         <>
-          <div style={{ position: "absolute", inset: 0 }}>
-            <MediaLayer scene={scene} fit={mediaFit} />
+          <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+            <MediaLayer scene={scene} fit={mediaFit} kenBurnsScale={kenBurnsScale} />
           </div>
           <div
             style={{
@@ -241,12 +307,32 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               </h2>
             ) : null}
             <div style={{ marginTop: 22, display: "grid", gap: 10 }}>
-              {scene.bullets.slice(0, 3).map((item, i) => (
-                <div key={`${i}-${item.slice(0, 24)}`} style={{ display: "flex", alignItems: "flex-start", gap: 12, fontSize: Math.round(23 * fScale), lineHeight: 1.4 }}>
-                  <span style={{ color: accent, fontWeight: 800 }}>●</span>
-                  <span>{item}</span>
-                </div>
-              ))}
+              {scene.bullets.slice(0, 3).map((item, i) => {
+                const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
+                const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+                const isActive = i === activeStep;
+                return (
+                  <div
+                    key={`${i}-${item.slice(0, 24)}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 12,
+                      fontSize: Math.round(23 * fScale),
+                      lineHeight: 1.4,
+                      opacity: itemProg,
+                      transform: `translateY(${(1 - itemProg) * 12}px)`,
+                      padding: "8px 12px",
+                      borderRadius: 12,
+                      background: isActive ? "rgba(255,255,255,0.12)" : "transparent",
+                      borderInlineStart: `3px solid ${isActive ? accent : "transparent"}`
+                    }}
+                  >
+                    <span style={{ color: accent, fontWeight: 800 }}>●</span>
+                    <span>{item}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
           <div
@@ -259,7 +345,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               background: "#091326"
             }}
           >
-            <MediaLayer scene={scene} fit={mediaFit} />
+            <MediaLayer scene={scene} fit={mediaFit} kenBurnsScale={kenBurnsScale} />
           </div>
         </div>
       ) : resolvedLayout === "quote-spotlight" ? (
@@ -295,25 +381,32 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
             {scene.title}
           </h1>
           <div style={{ display: "grid", gap: 16, maxWidth: "88%" }}>
-            {scene.bullets.slice(0, 4).map((item, i) => (
-              <div
-                key={`${i}-${item.slice(0, 24)}`}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 16,
-                  background: "rgba(255,255,255,0.09)",
-                  border: `1px solid ${accent}55`,
-                  borderRadius: 16,
-                  padding: "16px 22px",
-                  fontSize: Math.round((portrait ? 24 : 28) * fScale),
-                  fontWeight: 600
-                }}
-              >
-                <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
-                <span>{item}</span>
-              </div>
-            ))}
+            {scene.bullets.slice(0, 4).map((item, i) => {
+              const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
+              const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+              const isActive = i === activeStep;
+              return (
+                <div
+                  key={`${i}-${item.slice(0, 24)}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 16,
+                    background: isActive ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.08)",
+                    border: `1px solid ${isActive ? accent : accent + "44"}`,
+                    borderRadius: 16,
+                    padding: "16px 22px",
+                    fontSize: Math.round((portrait ? 24 : 28) * fScale),
+                    fontWeight: 600,
+                    opacity: itemProg,
+                    transform: `translateY(${(1 - itemProg) * 14}px)`
+                  }}
+                >
+                  <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
+                  <span>{item}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -334,15 +427,31 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
-            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} />
+            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
-              {scene.bullets.slice(0, 4).map((item, i) => (
-                <div key={`${i}-${item.slice(0, 24)}`} style={{ display: "flex", alignItems: "flex-start", justifyContent: align === "center" ? "center" : undefined, gap: 16, fontSize: Math.round((portrait ? 24 : 27) * fScale), lineHeight: 1.4 }}>
-                  <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
-                  <span>{item}</span>
-                </div>
-              ))}
+              {scene.bullets.slice(0, 4).map((item, i) => {
+                const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
+                const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+                return (
+                  <div
+                    key={`${i}-${item.slice(0, 24)}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: align === "center" ? "center" : undefined,
+                      gap: 16,
+                      fontSize: Math.round((portrait ? 24 : 27) * fScale),
+                      lineHeight: 1.4,
+                      opacity: itemProg,
+                      transform: `translateY(${(1 - itemProg) * 12}px)`
+                    }}
+                  >
+                    <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
+                    <span>{item}</span>
+                  </div>
+                );
+              })}
             </div>
           ) : null}
         </>
