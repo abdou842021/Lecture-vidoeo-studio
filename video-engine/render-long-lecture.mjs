@@ -88,7 +88,7 @@ async function main() {
   try {
     await fs.mkdir(path.dirname(finalPath), { recursive: true });
     console.log("Bundling Remotion composition...");
-    const serveUrl = await bundle({ entryPoint });
+    const serveUrl = await bundle({ entryPoint, publicDir: path.resolve("public") });
     const chunkPaths = [];
 
     for (let index = 0; index < chunks.length; index += 1) {
