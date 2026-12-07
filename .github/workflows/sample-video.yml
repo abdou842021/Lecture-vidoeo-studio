@@ -46,7 +46,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install edge-tts
           mkdir -p public output
-          edge-tts --voice en-US-AriaNeural --rate="+0%" --text "The present simple is used for habits, routines, and facts. I study English every day. She works at a school. With he, she, or it, we usually add S or ES to the verb: he plays, she watches. For negatives, use do not or does not. For questions, begin with do or does. Remember: after does, the main verb stays in its base form." --write-media public/present-simple-narration.mp3
+          edge-tts --voice en-US-AriaNeural --rate="+0%" --text "The present simple is used for habits, routines, and facts. I study English every day. She works at a school. With he, she, or it, we usually add S or ES to the verb: he plays, she watches. For negatives, use do not or does not. For questions, begin with do or does. Remember: after does, the main verb stays in its base form. I go to school every morning, and my brother watches television in the evening. The sun rises in the east. We do not add S after I, you, we, or they. In questions, does comes before he, she, or it." --write-media public/present-simple-narration.mp3
 
       - name: Render the lesson with the project's Remotion engine
         run: npm run video:render:lecture -- examples/present-simple.project.json output/present-simple.mp4
