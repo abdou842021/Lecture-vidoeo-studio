@@ -112,7 +112,10 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
   const data = await getJson(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
     "User-Agent": "LectureVideoStudio/1.0 (educational media search)"
   });
-  const pages = Object.values(data.query?.pages || {}) as any[];
+  const pages = (Object.values(data.query?.pages || {}) as any[]).filter((page: any) => {
+    const mime = String(page.imageinfo?.[0]?.mime || "");
+    return mime.startsWith("image/") || mime.startsWith("video/");
+  });
   return pages.map((page: any) => {
     const info = page.imageinfo?.[0];
     const metadata = info?.extmetadata || {};
