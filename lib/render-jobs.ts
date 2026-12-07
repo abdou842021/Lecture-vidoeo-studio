@@ -31,6 +31,15 @@ export function publicJob(job: RenderJob) {
   return { id: job.id, status: job.status, progress: job.progress, message: job.message, createdAt: job.createdAt, updatedAt: job.updatedAt, error: job.error };
 }
 
+async function persistJob(job: RenderJob) {
+  const directory = path.dirname(job.outputPath);
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(path.join(directory, "job.json"), JSON.stringify({
+    ...publicJob(job),
+    outputPath: job.outputPath
+  }), "utf8");
+}
+
 export function mayStartRender(ip: string) {
   const state = store();
   const now = Date.now();
@@ -155,6 +164,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
     };
     state.jobs.set(id, job);
     state.activeJobId = id;
+    await persistJob(job);
 
     const scriptPath = path.join(process.cwd(), "video-engine", "render-long-lecture.mjs");
     const child = spawn(process.execPath, [scriptPath, projectPath, outputPath], {
@@ -170,6 +180,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
 
     let stdoutBuffer = "";
     let logTail = "";
+    let lastPersistAt = 0;
     const consume = (chunk: Buffer) => {
       stdoutBuffer += chunk.toString();
       const lines = stdoutBuffer.split(/\r?\n/);
@@ -183,6 +194,10 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         else if (line.includes("Joining rendered segments")) job.message = "Joining video segments…";
         job.updatedAt = Date.now();
       }
+      if (Date.now() - lastPersistAt > 1000) {
+        lastPersistAt = Date.now();
+        void persistJob(job).catch(() => undefined);
+      }
     };
     child.stdout?.on("data", consume);
     child.stderr?.on("data", consume);
@@ -193,6 +208,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
       job.updatedAt = Date.now();
       state.activeJobId = null;
       await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
+      await persistJob(job).catch(() => undefined);
     });
     child.once("close", async (code, signal) => {
       job.child = undefined;
@@ -209,6 +225,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         job.message = "Video rendering failed.";
       }
       job.updatedAt = Date.now();
+      await persistJob(job).catch(() => undefined);
     });
     return job;
   } catch (error) {
@@ -219,7 +236,36 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
   }
 }
 
-export function getRenderJob(id: string) { return store().jobs.get(id); }
+export async function getRenderJob(id: string) {
+  const existing = store().jobs.get(id);
+  if (existing) return existing;
+  const root = process.env.RENDER_DATA_DIR || path.join(os.tmpdir(), "lecture-studio-renders");
+  const metadataPath = path.join(root, id, "job.json");
+  try {
+    const saved = JSON.parse(await fs.readFile(metadataPath, "utf8")) as RenderJob;
+    const job: RenderJob = { ...saved, child: undefined };
+    if (job.status === "queued" || job.status === "rendering") {
+      job.status = "failed";
+      job.message = "The server restarted while this render was running. Start a new export.";
+      job.error = "Active render processes cannot resume after a server restart.";
+      job.updatedAt = Date.now();
+      await persistJob(job);
+    } else if (job.status === "completed") {
+      const output = await fs.stat(job.outputPath).catch(() => null);
+      if (!output?.isFile() || output.size === 0) {
+        job.status = "failed";
+        job.message = "The completed MP4 is no longer available.";
+        job.error = "The render output file is missing from the configured storage directory.";
+        job.updatedAt = Date.now();
+        await persistJob(job);
+      }
+    }
+    store().jobs.set(id, job);
+    return job;
+  } catch {
+    return undefined;
+  }
+}
 
 export function cancelRender(id: string) {
   const job = store().jobs.get(id);
@@ -227,6 +273,7 @@ export function cancelRender(id: string) {
   job.status = "cancelled";
   job.message = "Render cancelled.";
   job.updatedAt = Date.now();
+  void persistJob(job).catch(() => undefined);
   if (job.child?.pid && process.platform !== "win32") {
     try { process.kill(-job.child.pid, "SIGTERM"); } catch { job.child.kill("SIGTERM"); }
   } else job.child?.kill("SIGTERM");
@@ -234,7 +281,7 @@ export function cancelRender(id: string) {
 }
 
 export async function readRenderedVideo(id: string) {
-  const job = getRenderJob(id);
+  const job = await getRenderJob(id);
   if (!job || job.status !== "completed") return null;
   return fs.readFile(job.outputPath);
 }
