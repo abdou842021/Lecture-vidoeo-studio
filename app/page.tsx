@@ -5,7 +5,7 @@ import DocumentReader from "@/components/DocumentReader";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
-  Clock3, Copy, FileAudio, FileImage, FileText, Film, FolderOpen, Grid2X2,
+  Clock3, Copy, Download, FileAudio, FileImage, FileText, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Mic2, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type, Upload,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
