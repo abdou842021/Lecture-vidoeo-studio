@@ -40,7 +40,8 @@ export async function POST(request: NextRequest) {
     const stored = await saveTtsAudio(synthesized.audio, {
       voice: synthesized.voice,
       durationSeconds: synthesized.durationSeconds,
-      captions: synthesized.captions
+      captions: synthesized.captions,
+      mimeType: synthesized.mimeType
     });
 
     return NextResponse.json({

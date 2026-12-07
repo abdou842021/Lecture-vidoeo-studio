@@ -12,7 +12,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   }
   return new NextResponse(new Uint8Array(item.buffer), {
     headers: {
-      "Content-Type": "audio/mpeg",
+      "Content-Type": item.meta?.mimeType || "audio/mpeg",
       "Content-Length": String(item.buffer.byteLength),
       "Accept-Ranges": "bytes",
       "Cache-Control": "private, max-age=3600"

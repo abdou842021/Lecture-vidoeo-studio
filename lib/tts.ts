@@ -196,8 +196,78 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
 
 function looksLikeMp3(buffer: Buffer): boolean {
   if (buffer.byteLength < 512) return false;
-  if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return true;
-  return buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0;
+  const scanLimit = Math.min(64, buffer.byteLength - 2);
+  for (let i = 0; i < scanLimit; i += 1) {
+    if (buffer[i] === 0x49 && buffer[i + 1] === 0x44 && buffer[i + 2] === 0x33) return true;
+    if (buffer[i] === 0xff && (buffer[i + 1] & 0xe0) === 0xe0) return true;
+  }
+  return false;
+}
+
+function parseWav(buffer: Buffer): { audioFormat: number; channels: number; sampleRate: number; byteRate: number; blockAlign: number; bitsPerSample: number; pcm: Buffer } | null {
+  if (buffer.byteLength < 44) return null;
+  if (buffer.toString("ascii", 0, 4) !== "RIFF" || buffer.toString("ascii", 8, 12) !== "WAVE") return null;
+  let offset = 12;
+  let audioFormat = 1;
+  let channels = 1;
+  let sampleRate = 24000;
+  let byteRate = 48000;
+  let blockAlign = 2;
+  let bitsPerSample = 16;
+  let foundFmt = false;
+  let pcm: Buffer | null = null;
+
+  while (offset + 8 <= buffer.byteLength) {
+    const chunkId = buffer.toString("ascii", offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    const dataStart = offset + 8;
+    const dataEnd = Math.min(buffer.byteLength, dataStart + chunkSize);
+    if (chunkId === "fmt " && chunkSize >= 16) {
+      audioFormat = buffer.readUInt16LE(dataStart);
+      channels = buffer.readUInt16LE(dataStart + 2);
+      sampleRate = buffer.readUInt32LE(dataStart + 4);
+      byteRate = buffer.readUInt32LE(dataStart + 8);
+      blockAlign = buffer.readUInt16LE(dataStart + 12);
+      bitsPerSample = buffer.readUInt16LE(dataStart + 14);
+      foundFmt = true;
+    } else if (chunkId === "data") {
+      pcm = buffer.subarray(dataStart, dataEnd);
+      break;
+    }
+    offset = dataStart + chunkSize + (chunkSize % 2);
+  }
+  if (!foundFmt || !pcm || pcm.byteLength < 64) return null;
+  return { audioFormat, channels, sampleRate, byteRate, blockAlign, bitsPerSample, pcm };
+}
+
+function concatWavBuffersAndMeasure(buffers: Buffer[]): { buffer: Buffer; durationSeconds: number | null; mimeType: "audio/wav" } {
+  const parsed = buffers.map(parseWav).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  if (parsed.length !== buffers.length || parsed.length === 0) {
+    throw new Error("Groq TTS returned an invalid WAV audio stream.");
+  }
+  const head = parsed[0];
+  const pcmTotal = parsed.reduce((sum, p) => sum + p.pcm.byteLength, 0);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + pcmTotal, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(head.audioFormat, 20);
+  header.writeUInt16LE(head.channels, 22);
+  header.writeUInt32LE(head.sampleRate, 24);
+  header.writeUInt32LE(head.byteRate, 28);
+  header.writeUInt16LE(head.blockAlign, 32);
+  header.writeUInt16LE(head.bitsPerSample, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(pcmTotal, 40);
+
+  const durationSeconds = head.byteRate > 0 ? Number((pcmTotal / head.byteRate).toFixed(2)) : null;
+  return {
+    buffer: Buffer.concat([header, ...parsed.map((p) => p.pcm)]),
+    durationSeconds,
+    mimeType: "audio/wav"
+  };
 }
 
 function execFfmpeg(args: string[]): Promise<void> {
@@ -206,7 +276,7 @@ function execFfmpeg(args: string[]): Promise<void> {
   });
 }
 
-async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promise<{ buffer: Buffer; durationSeconds: number | null; normalized: boolean }> {
+async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promise<{ buffer: Buffer; durationSeconds: number | null; normalized: boolean; mimeType: "audio/mpeg" | "audio/wav" }> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-norm-"));
   const cleanFile = path.join(dir, "clean.mp3");
 
@@ -240,8 +310,13 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
         normalized = true;
       }
     } catch {
-      if (inputFiles.length > 1 || ext !== "mp3") {
-        throw new Error("FFmpeg is required on the server to process multi-part or WAV audio.");
+      if (ext === "wav") {
+        const wavBuffers = await Promise.all(inputFiles.map((f) => fs.readFile(f)));
+        const stitched = concatWavBuffersAndMeasure(wavBuffers);
+        return { buffer: stitched.buffer, durationSeconds: stitched.durationSeconds, normalized: false, mimeType: "audio/wav" };
+      }
+      if (inputFiles.length > 1) {
+        throw new Error("FFmpeg is required on the server to merge multi-part MP3 audio.");
       }
     }
 
@@ -273,13 +348,13 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
     if (!looksLikeMp3(finalBuffer)) {
       throw new Error("Synthesized audio output is not a valid MP3 stream.");
     }
-    return { buffer: finalBuffer, durationSeconds, normalized };
+    return { buffer: finalBuffer, durationSeconds, normalized, mimeType: "audio/mpeg" };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
-async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): Promise<{ buffer: Buffer; voice: string; durationSeconds: number | null; normalized: boolean }> {
+async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): Promise<{ buffer: Buffer; voice: string; durationSeconds: number | null; normalized: boolean; mimeType: "audio/mpeg" | "audio/wav" }> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("GROQ_API_KEY is not configured.");
 
@@ -564,6 +639,7 @@ export async function synthesizeSpeech(options: {
   durationSeconds: number;
   captions: TtsCaptionCue[];
   engine: "groq-orpheus" | "edge-ws";
+  mimeType: "audio/mpeg" | "audio/wav";
 }> {
   const text = normalizeSpokenText(options.text);
   if (!text) throw new Error("Narration text is empty.");
@@ -583,7 +659,8 @@ export async function synthesizeSpeech(options: {
         voice: groqRes.voice,
         durationSeconds,
         captions,
-        engine: "groq-orpheus"
+        engine: "groq-orpheus",
+        mimeType: groqRes.mimeType
       };
     } catch (groqErr) {
       if (requested.startsWith("groq:")) {
@@ -610,7 +687,7 @@ export async function synthesizeSpeech(options: {
       Math.max(1.5, verified.durationSeconds ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
     );
     const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000, verified.normalized ? 80 : 0);
-    return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws" };
+    return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws", mimeType: "audio/mpeg" };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

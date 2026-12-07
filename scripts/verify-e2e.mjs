@@ -202,16 +202,26 @@ async function main() {
     .filter((u) => typeof u === "string" && /\.(jpe?g|png|webp)(?:$|\?)/i.test(u));
   console.log(`   Found ${imageUrls.length} renderable stock images.`);
 
-  if (imageUrls.length > 0) {
-    const imgResp = await fetch(imageUrls[0], { headers: { "User-Agent": "LectureVideoStudio/1.0" } });
-    if (imgResp.ok) {
+  let attachedImage = false;
+  for (const imgUrl of imageUrls) {
+    try {
+      const imgResp = await fetch(imgUrl, { headers: { "User-Agent": "LectureVideoStudio/1.0" }, signal: AbortSignal.timeout(15_000) });
+      if (!imgResp.ok) continue;
       const imgBuf = Buffer.from(await imgResp.arrayBuffer());
+      if (imgBuf.byteLength < 5000) continue;
       await fs.writeFile("public/e2e-media/scene-study.jpg", imgBuf);
       project.scenes[3].kind = "image";
       project.scenes[3].layout = "split-media";
       project.scenes[3].assetUrl = "/e2e-media/scene-study.jpg";
       console.log(`   Attached downloaded stock image (${imgBuf.byteLength} bytes) to Scene 4 (split-media).`);
+      attachedImage = true;
+      break;
+    } catch {
+      // Try next Wikimedia candidate if one URL throttles or times out.
     }
+  }
+  if (!attachedImage) {
+    console.warn("   Warning: Could not download stock photo candidate; continuing with vector Scene 4 layout.");
   }
 
   console.log("3) Testing Arabic + English Neural TTS + FFmpeg stereo normalization...");

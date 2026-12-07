@@ -14,6 +14,7 @@ export type StoredTtsMeta = {
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
+  mimeType?: "audio/mpeg" | "audio/wav";
   createdAt: number;
 };
 
@@ -51,8 +52,10 @@ export async function saveTtsAudio(audio: Buffer, meta: Omit<StoredTtsMeta, "id"
   await fs.mkdir(dir, { recursive: true });
   void pruneExpired(dir);
   const id = randomUUID();
-  const fullMeta: StoredTtsMeta = { ...meta, id, createdAt: Date.now() };
-  await fs.writeFile(path.join(dir, `${id}.mp3`), audio);
+  const mimeType = meta.mimeType === "audio/wav" ? "audio/wav" : "audio/mpeg";
+  const ext = mimeType === "audio/wav" ? "wav" : "mp3";
+  const fullMeta: StoredTtsMeta = { ...meta, mimeType, id, createdAt: Date.now() };
+  await fs.writeFile(path.join(dir, `${id}.${ext}`), audio);
   await fs.writeFile(path.join(dir, `${id}.json`), JSON.stringify(fullMeta), "utf8");
   return fullMeta;
 }
@@ -61,13 +64,17 @@ export async function readTtsAudio(id: string): Promise<{ buffer: Buffer; meta?:
   if (!isValidAssetId(id)) return null;
   const dir = path.join(cacheRoot(), "tts");
   try {
-    const buffer = await fs.readFile(path.join(dir, `${id}.mp3`));
     let meta: StoredTtsMeta | undefined;
     try {
       meta = JSON.parse(await fs.readFile(path.join(dir, `${id}.json`), "utf8")) as StoredTtsMeta;
     } catch {
       meta = undefined;
     }
+    const preferredExt = meta?.mimeType === "audio/wav" ? "wav" : "mp3";
+    const buffer = await fs.readFile(path.join(dir, `${id}.${preferredExt}`)).catch(async () => {
+      const altExt = preferredExt === "wav" ? "mp3" : "wav";
+      return fs.readFile(path.join(dir, `${id}.${altExt}`));
+    });
     return { buffer, meta };
   } catch {
     return null;
