@@ -9,14 +9,14 @@ const FPS = 30;
 const MAX_CHUNK_SECONDS = 300;
 
 function parseDuration(value) {
-  const match = /^(\\d{1,4}):(\\d{2})$/.exec(String(value ?? ""));
+  const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
   if (!match || Number(match[2]) > 59) throw new Error("Invalid scene duration: " + value + ". Expected mm:ss.");
   return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * FPS;
 }
 
 function toVideoScene(scene, index) {
   const description = String(scene.description ?? "");
-  const bullets = description.split(/[.!?؛。\\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
+  const bullets = description.split(/[.!?؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
   const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
   const background = String(scene.background ?? "navy");
   const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
