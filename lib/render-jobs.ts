@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
+import { isRenderableMediaUrl } from "@/lib/media-search";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 export type RenderJob = {
@@ -44,7 +46,7 @@ export function mayStartRender(ip: string) {
   const state = store();
   const now = Date.now();
   const recent = (state.requests.get(ip) ?? []).filter((time) => now - time < 60 * 60 * 1000);
-  if (recent.length >= 3) return false;
+  if (recent.length >= 6) return false;
   recent.push(now);
   state.requests.set(ip, recent);
   if (state.requests.size > 1000) {
@@ -57,7 +59,93 @@ export function mayStartRender(ip: string) {
 
 export function activeRenderExists() { return store().activeJobId !== null; }
 
-export async function startRender(project: Record<string, any>, files: Map<number, File>) {
+function durationSeconds(value: unknown) {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{1,4}):(\d{2})$/.exec(value);
+  if (!match || Number(match[2]) > 59) return null;
+  return Math.max(1, Number(match[1]) * 60 + Number(match[2]));
+}
+
+export function validateProjectPayload(project: Record<string, any>) {
+  // Never allow browser-supplied filesystem paths to be passed to FFmpeg.
+  delete project.audioFile;
+  delete project.backgroundMusicPath;
+  if (typeof project.name === "string" && project.name.length > 200) {
+    throw new Error("Project name is too long.");
+  }
+  if (project.aspectRatio !== undefined && !["16:9", "9:16", "1:1"].includes(String(project.aspectRatio))) {
+    throw new Error("Unsupported aspect ratio. Use 16:9, 9:16, or 1:1.");
+  }
+  if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
+    throw new Error("The project must contain between 1 and 120 scenes and use schemaVersion 1.");
+  }
+
+  let totalSeconds = 0;
+  const sceneIds = new Set<number>();
+  const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards"];
+  const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
+  const allowedBackgrounds = ["navy", "blue", "light", "dark"];
+
+  for (const scene of project.scenes) {
+    if (!Number.isSafeInteger(scene?.id) || sceneIds.has(Number(scene.id))) {
+      throw new Error("Every scene must have a unique numeric ID.");
+    }
+    sceneIds.add(Number(scene.id));
+    if (!allowedKinds.includes(scene.kind) || !allowedTransitions.includes(scene.transition) || !allowedBackgrounds.includes(scene.background)) {
+      throw new Error("A scene contains an unsupported type, transition, or background.");
+    }
+    if (scene.diagramType !== undefined && !allowedDiagramTypes.includes(String(scene.diagramType))) {
+      throw new Error("A scene contains an unsupported diagram type.");
+    }
+    delete scene.audioSrc;
+
+    const seconds = durationSeconds(scene?.duration);
+    if (seconds === null || typeof scene.title !== "string" || typeof scene.description !== "string" || typeof scene.visualText !== "string") {
+      throw new Error("One or more scenes contain invalid text or duration values.");
+    }
+    if (scene.title.length > 240 || scene.description.length > 5000 || scene.visualText.length > 3000) {
+      throw new Error("A scene contains text that exceeds the export limits.");
+    }
+    totalSeconds += seconds;
+
+    if (scene.ttsAudioId !== undefined && !isValidAssetId(scene.ttsAudioId)) {
+      throw new Error("Invalid server voiceover reference on scene " + String(scene.title) + ".");
+    }
+    if (scene.generatedImageId !== undefined && !isValidAssetId(scene.generatedImageId)) {
+      throw new Error("Invalid generated image reference on scene " + String(scene.title) + ".");
+    }
+    if (Array.isArray(scene.captions)) {
+      scene.captions = scene.captions
+        .slice(0, 120)
+        .filter((cue: any) => Number.isFinite(cue?.startMs) && Number.isFinite(cue?.endMs) && typeof cue?.text === "string")
+        .map((cue: any) => ({
+          startMs: Math.max(0, Number(cue.startMs)),
+          endMs: Math.max(0, Number(cue.endMs)),
+          text: String(cue.text).slice(0, 240)
+        }));
+    } else {
+      delete scene.captions;
+    }
+
+    if (scene.assetUrl && !String(scene.assetUrl).startsWith("blob:") && !String(scene.assetUrl).startsWith("/api/media/generated/")) {
+      if (!isRenderableMediaUrl(String(scene.assetUrl))) {
+        throw new Error("This media host cannot be rendered directly. Upload the media file to the scene instead.");
+      }
+    }
+  }
+
+  if (totalSeconds > 7200) {
+    throw new Error("A single export is limited to 120 minutes. Split longer lectures into separate projects.");
+  }
+}
+
+export async function startRender(
+  project: Record<string, any>,
+  files: Map<number, File>,
+  audioFiles: Map<number, File> = new Map(),
+  backgroundMusicFile?: File
+) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
   const now = Date.now();
@@ -79,12 +167,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
   try {
     const scenes = project.scenes as Array<Record<string, any>>;
     let totalAssetBytes = 0;
-    const allowedHosts = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org"];
-    const isAllowedMediaUrl = (value: string) => {
-      const url = new URL(value);
-      return url.protocol === "https:" && !url.username && !url.password && !url.port &&
-        allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
-    };
+
     const extensionFor = (mime: string, kind: string) => {
       const type = mime.split(";")[0].trim().toLowerCase();
       const known: Record<string, string> = {
@@ -97,32 +180,74 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
       if (kind === "video" && type === "application/octet-stream") return ".mp4";
       throw new Error("The selected media format is not supported for rendering (" + type + ").");
     };
-    const saveAsset = async (scene: Record<string, any>, bytes: Buffer, filename: string) => {
+
+    const saveAsset = async (scene: Record<string, any>, bytes: Buffer, filename: string, targetField: "assetUrl" | "audioSrc" = "assetUrl") => {
       totalAssetBytes += bytes.byteLength;
       if (bytes.byteLength > 25 * 1024 * 1024 || totalAssetBytes > 50 * 1024 * 1024) {
         throw new Error("Media assets exceed the 25 MB per-file or 50 MB total render upload limit.");
       }
       await fs.writeFile(path.join(assetDir, filename), bytes, { flag: "wx" });
-      scene.assetUrl = "/render-assets/" + id + "/" + filename;
+      scene[targetField] = "/render-assets/" + id + "/" + filename;
     };
+
+    if (backgroundMusicFile) {
+      const bytes = Buffer.from(await backgroundMusicFile.arrayBuffer());
+      totalAssetBytes += bytes.byteLength;
+      if (bytes.byteLength > 25 * 1024 * 1024 || totalAssetBytes > 50 * 1024 * 1024) {
+        throw new Error("Background music exceeds the upload limit.");
+      }
+      const ext = path.extname(backgroundMusicFile.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".mp3";
+      const musicPath = path.join(jobDir, "bgm" + ext);
+      await fs.writeFile(musicPath, bytes, { flag: "wx" });
+      project.backgroundMusicPath = musicPath;
+    }
 
     for (const scene of scenes) {
       const file = files.get(Number(scene.id));
+      const attachedAudio = audioFiles.get(Number(scene.id));
+
+      if (attachedAudio) {
+        if (!attachedAudio.type.startsWith("audio/")) {
+          throw new Error("The uploaded narration file for scene " + String(scene.title ?? scene.id) + " is not audio.");
+        }
+        const ext = path.extname(attachedAudio.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".mp3";
+        await saveAsset(scene, Buffer.from(await attachedAudio.arrayBuffer()), "audio-" + String(scene.id) + ext, "audioSrc");
+      } else if (isValidAssetId(scene.ttsAudioId)) {
+        const ttsItem = await readTtsAudio(scene.ttsAudioId);
+        if (!ttsItem) {
+          throw new Error('The generated voiceover for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate voiceover before exporting.');
+        }
+        await saveAsset(scene, ttsItem.buffer, "tts-" + String(scene.id) + ".mp3", "audioSrc");
+      }
+
       if (file) {
         const expected = scene.kind === "audio" ? "audio/" : scene.kind === "video" ? "video/" : scene.kind === "image" ? "image/" : "";
         if (expected && !file.type.startsWith(expected)) throw new Error("The uploaded file type does not match scene " + String(scene.title ?? scene.id) + ".");
         const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || (file.type.startsWith("audio/") ? ".mp3" : file.type.startsWith("video/") ? ".mp4" : ".jpg");
         const filename = "scene-" + String(scene.id) + ext;
-        await saveAsset(scene, Buffer.from(await file.arrayBuffer()), filename);
+        await saveAsset(scene, Buffer.from(await file.arrayBuffer()), filename, "assetUrl");
         scene.assetName = file.name;
+      } else if (isValidAssetId(scene.generatedImageId)) {
+        const genImg = await readGeneratedImage(scene.generatedImageId);
+        if (!genImg) {
+          throw new Error('The AI image for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate it before exporting.');
+        }
+        await saveAsset(scene, genImg, "gen-" + String(scene.id) + ".png", "assetUrl");
       } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("blob:")) {
         throw new Error('The local file for scene "' + String(scene.title ?? scene.id) + '" is no longer available. Reattach it before exporting.');
+      } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("/api/media/generated/")) {
+        const extractedId = scene.assetUrl.slice("/api/media/generated/".length);
+        const genImg = isValidAssetId(extractedId) ? await readGeneratedImage(extractedId) : null;
+        if (!genImg) {
+          throw new Error('The AI image for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate it before exporting.');
+        }
+        await saveAsset(scene, genImg, "gen-" + String(scene.id) + ".png", "assetUrl");
       } else if (typeof scene.assetUrl === "string" && scene.assetUrl.length > 0) {
         if (!["image", "video"].includes(String(scene.kind))) throw new Error("Only image and video scenes can use remote media URLs. Upload audio directly to an audio scene.");
         let currentUrl = scene.assetUrl;
         let response: Response | undefined;
         for (let redirect = 0; redirect <= 4; redirect += 1) {
-          if (!isAllowedMediaUrl(currentUrl)) throw new Error("The selected media URL or its redirect target is not on the approved media host list.");
+          if (!isRenderableMediaUrl(currentUrl)) throw new Error("The selected media URL or its redirect target is not on the approved media host list.");
           response = await fetch(currentUrl, { redirect: "manual", signal: AbortSignal.timeout(20000) });
           if ([301, 302, 303, 307, 308].includes(response.status)) {
             const location = response.headers.get("location");
@@ -152,7 +277,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
           parts.push(part.value);
         }
         const bytes = Buffer.concat(parts.map((part) => Buffer.from(part)));
-        await saveAsset(scene, bytes, "scene-" + String(scene.id) + ext);
+        await saveAsset(scene, bytes, "scene-" + String(scene.id) + ext, "assetUrl");
       }
     }
 
@@ -187,12 +312,13 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
       const lines = stdoutBuffer.split(/\r?\n/);
       stdoutBuffer = lines.pop() ?? "";
       for (const line of lines) {
-        logTail = (logTail + line + "\\n").slice(-4000);
+        logTail = (logTail + line + "\n").slice(-4000);
         const match = /PROGRESS:\s*(\d{1,3})/.exec(line);
         if (match) job.progress = Math.max(job.progress, Math.min(95, Number(match[1])));
         if (line.includes("Bundling Remotion")) job.message = "Preparing video scenes…";
         else if (line.includes("Rendering segment")) job.message = line.trim();
         else if (line.includes("Joining rendered segments")) job.message = "Joining video segments…";
+        else if (line.includes("Mixing background music")) job.message = "Mixing background music…";
         job.updatedAt = Date.now();
       }
       if (Date.now() - lastPersistAt > 1000) {
@@ -222,7 +348,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         job.message = "MP4 is ready to download.";
       } else {
         job.status = "failed";
-        job.error = (logTail.trim() ? logTail.trim() + "\\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
+        job.error = (logTail.trim() ? logTail.trim() + "\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
         job.message = "Video rendering failed.";
       }
       job.updatedAt = Date.now();

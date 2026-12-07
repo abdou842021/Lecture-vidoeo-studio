@@ -1,0 +1,121 @@
+import { NextRequest, NextResponse } from "next/server";
+import { generateWithFallback } from "@/lib/ai-provider";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 90;
+
+const ALLOWED_KINDS = new Set(["title", "text", "diagram", "image", "video", "audio", "caption"]);
+const ALLOWED_DIAGRAM_TYPES = new Set(["flowchart", "comparison", "timeline", "cards"]);
+const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
+const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const instruction = typeof body?.instruction === "string" ? body.instruction.trim() : "";
+    const scenes = Array.isArray(body?.scenes) ? body.scenes : [];
+    const selectedSceneId = body?.selectedSceneId;
+    const projectName = typeof body?.projectName === "string" ? body.projectName : "Lecture Project";
+
+    if (instruction.length < 3 || instruction.length > 2000) {
+      return NextResponse.json({ error: "Write a clear instruction (3 to 2,000 characters)." }, { status: 400 });
+    }
+    if (!scenes.length || scenes.length > 80) {
+      return NextResponse.json({ error: "Provide between 1 and 80 scenes for assistant review." }, { status: 400 });
+    }
+
+    const compactScenes = scenes.map((s: any, idx: number) => ({
+      index: idx + 1,
+      id: s.id,
+      title: String(s.title || ""),
+      kind: String(s.kind || "text"),
+      diagramType: s.diagramType,
+      duration: String(s.duration || "00:15"),
+      visualText: String(s.visualText || ""),
+      description: String(s.description || ""),
+      background: String(s.background || "navy"),
+      transition: String(s.transition || "fade"),
+      hasMedia: Boolean(s.assetUrl),
+      hasVoice: Boolean(s.ttsAudioUrl || s.ttsAudioId)
+    }));
+
+    const result = await generateWithFallback({
+      temperature: 0.25,
+      json: true,
+      system:
+        "You are an intelligent educational video co-pilot inside Lecture-to-Lesson Studio. " +
+        "The user will ask you to refine a selected scene or the whole project (e.g., clarify, shorten on-screen text, add a diagram, split a scene into two, add an example, improve transitions, or review flow). " +
+        "Respond in the same language as the user's instruction. " +
+        "Return ONLY valid JSON with: " +
+        "explanation (clear summary of what you recommend changing), " +
+        "scope ('scene' if only modifying/splitting the selected scene, or 'project' if reordering/improving multiple scenes), " +
+        "proposedScenes (array of the COMPLETE updated scene list preserving existing IDs where unchanged, and assigning new unique numeric IDs if splitting/adding scenes). " +
+        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards), duration (mm:ss), visualText, description, background (navy|blue|light|dark), transition (fade|slide|zoom|wipe|none).",
+      user:
+        `Project: ${projectName}\nSelected scene ID: ${String(selectedSceneId ?? "")}\nUser instruction: ${instruction}\n\nCurrent scenes:\n${JSON.stringify(compactScenes)}`
+    });
+
+    const cleaned = result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    const parsed = JSON.parse(cleaned) as {
+      explanation?: string;
+      scope?: string;
+      proposedScenes?: Array<Record<string, any>>;
+    };
+
+    if (!Array.isArray(parsed.proposedScenes) || parsed.proposedScenes.length === 0) {
+      throw new Error("The assistant did not return proposed scenes.");
+    }
+
+    const existingById = new Map<number, any>(scenes.map((s: any) => [Number(s.id), s]));
+    const usedIds = new Set<number>();
+    let nextNewId = Math.max(Date.now(), ...scenes.map((s: any) => Number(s.id) || 0)) + 1;
+
+    const mergedScenes = parsed.proposedScenes.slice(0, 80).map((item: any, idx: number) => {
+      const candidateId = Number(item?.id);
+      const orig = Number.isSafeInteger(candidateId) ? existingById.get(candidateId) : undefined;
+      let id = Number.isSafeInteger(candidateId) && !usedIds.has(candidateId) ? candidateId : nextNewId++;
+      usedIds.add(id);
+
+      const kind = ALLOWED_KINDS.has(String(item?.kind)) ? String(item.kind) : (orig?.kind ?? "text");
+      const diagramType = ALLOWED_DIAGRAM_TYPES.has(String(item?.diagramType))
+        ? String(item.diagramType)
+        : orig?.diagramType;
+      const background = ALLOWED_BACKGROUNDS.has(String(item?.background))
+        ? String(item.background)
+        : (orig?.background ?? "navy");
+      const transition = ALLOWED_TRANSITIONS.has(String(item?.transition))
+        ? String(item.transition)
+        : (orig?.transition ?? "fade");
+      const duration = typeof item?.duration === "string" && /^\d{1,4}:\d{2}$/.test(item.duration)
+        ? item.duration
+        : (orig?.duration ?? "00:15");
+
+      return {
+        ...(orig ?? {}),
+        id,
+        title: String(item?.title || orig?.title || `Scene ${idx + 1}`).slice(0, 200),
+        kind,
+        ...(diagramType ? { diagramType } : {}),
+        duration,
+        visualText: String(item?.visualText ?? orig?.visualText ?? "").slice(0, 1500),
+        description: String(item?.description ?? orig?.description ?? "").slice(0, 4000),
+        background,
+        transition
+      };
+    });
+
+    return NextResponse.json({
+      explanation: String(parsed.explanation || "Proposed scene updates are ready for your review."),
+      scope: parsed.scope === "project" ? "project" : "scene",
+      proposedScenes: mergedScenes,
+      provider: result.provider,
+      model: result.model
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Assistant request failed." },
+      { status: 502 }
+    );
+  }
+}

@@ -17,6 +17,56 @@ function cleanText(text: string) {
   return text.replace(/\u0000/g, "").replace(/[\t\u00a0 ]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+async function extractImageOcr(buffer: Buffer, mimeType: string) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      "Image OCR requires GEMINI_API_KEY on the server. Add GEMINI_API_KEY in project secrets or upload a searchable PDF, DOCX, PPTX, or TXT file."
+    );
+  }
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: "Transcribe all visible text, headings, lists, and tables from this lecture image accurately in reading order (preserve Arabic or English). Do not summarize or invent any text."
+            },
+            {
+              inlineData: {
+                mimeType,
+                data: buffer.toString("base64")
+              }
+            }
+          ]
+        }
+      ],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
+    }),
+    signal: AbortSignal.timeout(45_000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(payload?.error?.message || `Image OCR failed (HTTP ${response.status}).`);
+  }
+  const text = payload?.candidates?.[0]?.content?.parts
+    ?.map((part: { text?: string }) => (typeof part.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+  if (!text) {
+    throw new Error("No readable text was detected in this image.");
+  }
+  return {
+    text,
+    warnings: ["Extracted using Gemini Vision OCR. Review the text carefully for any recognition errors before generating slides or video."]
+  };
+}
+
 async function extractPdf(buffer: Buffer) {
   const loadingTask = getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, isEvalSupported: false, disableFontFace: true });
   const pdf = await loadingTask.promise;
@@ -46,7 +96,7 @@ async function extractPdf(buffer: Buffer) {
       }
     }
   } finally { await pdf.destroy(); }
-  if (pages.every(page => !page.trim())) warnings.push("No selectable text was found. This may be a scanned/image-only PDF; OCR is required to read its pages.");
+  if (pages.every(page => !page.trim())) warnings.push("No selectable text was found. This may be a scanned/image-only PDF; upload page images with GEMINI_API_KEY configured for OCR.");
   else if (pages.some(page => !page.trim())) warnings.push("Some pages contain no selectable text and may consist of scanned images.");
   return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pdf.numPages, warnings };
 }
@@ -56,8 +106,6 @@ function decodeXml(value: string) {
 }
 
 function extractPptx(buffer: Buffer) {
-  // Read only slide XML entries from the ZIP central directory. This avoids
-  // shelling out to unzip and rejects unsupported compression/encrypted entries.
   const minOffset = Math.max(0, buffer.length - 65_557);
   let eocd = -1;
   for (let i = buffer.length - 22; i >= minOffset; i--) {
@@ -111,7 +159,7 @@ export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, or TXT file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, or image file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
@@ -137,10 +185,16 @@ export async function POST(request: NextRequest) {
       text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
     } else if (extension === "txt") {
       text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+    } else if (extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp") {
+      const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+      const ocr = await extractImageOcr(buffer, mimeType);
+      text = ocr.text;
+      pages = 1;
+      warnings.push(...ocr.warnings);
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, or TXT." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, TXT, or PNG/JPG/WebP images." }, { status: 415 });
     }
 
     text = cleanText(text);
@@ -153,6 +207,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, warnings });
   } catch (error) {
     console.error("Document extraction failed:", error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "The document could not be read. It may be damaged, encrypted, or use an unsupported structure." }, { status: 500 });
+    const msg = error instanceof Error ? error.message : "The document could not be read.";
+    return NextResponse.json({ error: msg }, { status: msg.includes("GEMINI_API_KEY") ? 503 : 500 });
   }
 }

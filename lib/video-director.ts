@@ -1,0 +1,302 @@
+import { generateWithFallback } from "@/lib/ai-provider";
+import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
+import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
+import { synthesizeSpeech } from "@/lib/tts";
+
+export type ProducedSceneKind = "title" | "text" | "diagram" | "image" | "video" | "caption";
+export type ProducedTransition = "fade" | "slide" | "zoom" | "wipe" | "none";
+
+export type ProducedScene = {
+  id: number;
+  title: string;
+  duration: string;
+  kind: ProducedSceneKind;
+  visualText: string;
+  description: string;
+  background: "navy" | "blue" | "light" | "dark";
+  transition: ProducedTransition;
+  mediaQuery?: string;
+  assetName?: string;
+  assetUrl?: string;
+  assetSourceUrl?: string;
+  assetProvider?: string;
+  assetLicense?: string;
+  assetLicenseUrl?: string;
+  assetAuthor?: string;
+  generatedImageId?: string;
+  ttsAudioId?: string;
+  ttsAudioUrl?: string;
+  ttsVoice?: string;
+  audioDurationSec?: number;
+  captions?: TtsCaptionCue[];
+};
+
+export type AutoProduceOptions = {
+  prompt?: string;
+  lectureText?: string;
+  language?: string;
+  voice?: string;
+  rate?: string;
+  sceneCount?: number;
+  autoMedia?: boolean;
+  useAiImages?: boolean;
+  autoVoice?: boolean;
+};
+
+export type AutoProduceResult = {
+  projectName: string;
+  summary: string;
+  scenes: ProducedScene[];
+  provider: string;
+  model: string;
+  totalSeconds: number;
+  warnings: string[];
+};
+
+const CHUNK_SIZE = 18_000;
+const MAX_CHUNKS = 12;
+const ALLOWED_KINDS = new Set<ProducedSceneKind>(["title", "text", "diagram", "image", "video", "caption"]);
+const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
+const ALLOWED_TRANSITIONS = new Set<ProducedTransition>(["fade", "slide", "zoom", "wipe", "none"]);
+
+function formatDuration(totalSeconds: number): string {
+  const safe = Math.max(4, Math.round(totalSeconds));
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function estimateReadingSeconds(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(6, Math.min(45, Math.round(words / 2.1) + 2));
+}
+
+async function runPool<T>(items: T[], concurrency: number, worker: (item: T, index: number) => Promise<void>) {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(runners);
+}
+
+async function summarizeLongLecture(text: string, warnings: string[]): Promise<{ condensed: string; provider: string }> {
+  if (text.length <= CHUNK_SIZE) return { condensed: text, provider: "" };
+
+  const chunks: string[] = [];
+  for (let i = 0; i < text.length && chunks.length < MAX_CHUNKS; i += CHUNK_SIZE) {
+    chunks.push(text.slice(i, i + CHUNK_SIZE));
+  }
+  if (text.length > CHUNK_SIZE * MAX_CHUNKS) {
+    warnings.push("The lecture exceeded 216,000 characters; only the first 12 sections were processed.");
+  }
+
+  const notes: string[] = [];
+  let lastProvider = "";
+  for (let i = 0; i < chunks.length; i += 1) {
+    const res = await generateWithFallback({
+      temperature: 0.2,
+      system:
+        "You are an expert academic lecture analyst. Extract all key concepts, definitions, formulas, examples, and logical flow from this excerpt in the same language as the source. Do not invent information.",
+      user: `Lecture part ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`
+    });
+    notes.push(`Part ${i + 1}:\n${res.text}`);
+    lastProvider = res.provider;
+  }
+
+  return { condensed: notes.join("\n\n"), provider: lastProvider };
+}
+
+export async function produceVideoFromPromptOrLecture(options: AutoProduceOptions): Promise<AutoProduceResult> {
+  const prompt = (options.prompt ?? "").trim();
+  const lectureText = (options.lectureText ?? "").trim();
+  if (!prompt && lectureText.length < 40) {
+    throw new Error("Provide either a video prompt/command or lecture text (at least 40 characters).");
+  }
+
+  const warnings: string[] = [];
+  const requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
+  const languageHint = options.language && options.language !== "auto"
+    ? options.language
+    : /[\u0600-\u06FF]/.test(prompt + " " + lectureText)
+      ? "Arabic"
+      : "same language as user input";
+
+  let sourceBlock = "";
+  if (lectureText) {
+    const summarized = await summarizeLongLecture(lectureText, warnings);
+    sourceBlock = `LECTURE CONTENT TO COVER COMPLETELY:\n${summarized.condensed}`;
+    if (prompt) {
+      sourceBlock = `USER DIRECTION:\n${prompt}\n\n${sourceBlock}`;
+    }
+  } else {
+    sourceBlock = `USER VIDEO COMMAND:\n${prompt}`;
+  }
+
+  const systemPrompt =
+    "You are an expert AI Video Director (Canva-style educational video creator). " +
+    "Turn the user's command or lecture into a complete, coherent, engaging educational video project. " +
+    "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration for each scene so a voiceover artist can read it aloud smoothly. " +
+    "Return ONLY valid JSON with keys: " +
+    "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
+    "Each scene MUST have: " +
+    "title (short label), " +
+    "kind (one of: image, video, diagram, text, title), " +
+    "visualText (short impactful on-screen headline or key phrase, max 12 words), " +
+    "description (full spoken narration script for this scene in " + languageHint + ", 18 to 55 words, natural spoken sentences), " +
+    "mediaQuery (2 to 4 concise ENGLISH keywords for searching stock photos or video clips, e.g. 'solar system planets space' or 'newton physics classroom' — ALWAYS in English even if narration is Arabic), " +
+    "imagePrompt (brief English visual prompt for AI illustration if needed), " +
+    "preferredMedia ('image' or 'video'), " +
+    "background (one of: navy, blue, light, dark), " +
+    "transition (one of: fade, slide, zoom, wipe). " +
+    "Start with an engaging hook/title scene, explain concepts step-by-step, include diagram/process scenes where appropriate, and end with a concise recap.";
+
+  const aiResult = await generateWithFallback({
+    temperature: 0.3,
+    json: true,
+    timeoutMs: 110_000,
+    system: systemPrompt,
+    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
+  });
+
+  const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const parsed = JSON.parse(cleanedJson) as {
+    projectName?: string;
+    summary?: string;
+    scenes?: Array<Record<string, unknown>>;
+  };
+
+  if (!Array.isArray(parsed.scenes) || parsed.scenes.length < 2) {
+    throw new Error("The AI did not produce enough usable scenes.");
+  }
+
+  const baseId = Date.now();
+  type DraftScene = ProducedScene & { preferredMedia: "image" | "video"; imagePrompt?: string };
+
+  const draftScenes: DraftScene[] = parsed.scenes.slice(0, 24).map((raw, idx) => {
+    const rawKind = String(raw.kind || "image") as ProducedSceneKind;
+    const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : "image";
+    const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : "navy";
+    const tr = ALLOWED_TRANSITIONS.has(String(raw.transition) as ProducedTransition)
+      ? (String(raw.transition) as ProducedTransition)
+      : "fade";
+    const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
+    const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
+    const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
+    const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
+    const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
+    const preferredMedia: "image" | "video" = raw.preferredMedia === "video" || kind === "video" ? "video" : "image";
+
+    return {
+      id: baseId + idx,
+      title,
+      duration: formatDuration(estimateReadingSeconds(description || visualText)),
+      kind,
+      visualText,
+      description,
+      background: bg,
+      transition: tr,
+      mediaQuery,
+      preferredMedia,
+      imagePrompt
+    };
+  }).filter((s) => s.visualText.length > 0 && s.description.length > 0);
+
+  if (draftScenes.length < 2) {
+    throw new Error("Generated scenes were empty after validation.");
+  }
+
+  // Step 2: Match free stock media (and optional Cloudflare AI images) across scenes.
+  const autoMedia = options.autoMedia !== false;
+  const useAiImages = Boolean(options.useAiImages) && isCloudflareImageConfigured();
+  if (options.useAiImages && !isCloudflareImageConfigured()) {
+    warnings.push("Cloudflare Workers AI is not configured; using free stock media instead.");
+  }
+
+  if (autoMedia || useAiImages) {
+    const usedUrls = new Set<string>();
+    await runPool(draftScenes, 3, async (scene) => {
+      if (scene.kind === "diagram" && !useAiImages) return;
+      try {
+        if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
+          const generated = await generateCloudflareImage(scene.imagePrompt);
+          scene.kind = "image";
+          scene.generatedImageId = generated.imageId;
+          scene.assetUrl = `/api/media/generated/${generated.imageId}`;
+          scene.assetName = `${scene.title} (AI)`;
+          scene.assetProvider = "Cloudflare Workers AI";
+          return;
+        }
+        if (autoMedia && scene.mediaQuery) {
+          const matched = await findBestStockMedia({
+            query: scene.mediaQuery,
+            preferredKind: scene.preferredMedia,
+            usedUrls
+          });
+          if (matched) {
+            scene.kind = matched.kind;
+            scene.assetName = matched.title;
+            scene.assetUrl = matched.mediaUrl;
+            scene.assetSourceUrl = matched.sourceUrl;
+            scene.assetProvider = matched.provider;
+            scene.assetLicense = matched.license;
+            scene.assetLicenseUrl = matched.licenseUrl;
+            scene.assetAuthor = matched.author;
+          }
+        }
+      } catch (err) {
+        warnings.push(`Media matching skipped for "${scene.title}": ${err instanceof Error ? err.message : "unavailable"}`);
+      }
+    });
+  }
+
+  // Step 3: Synthesize free neural TTS voiceover & synchronize scene durations + captions.
+  const autoVoice = options.autoVoice !== false;
+  if (autoVoice) {
+    let ttsFailures = 0;
+    await runPool(draftScenes, 2, async (scene) => {
+      try {
+        const tts = await synthesizeSpeech({
+          text: scene.description,
+          voice: options.voice || "auto",
+          rate: options.rate || "+0%"
+        });
+        const stored = await saveTtsAudio(tts.audio, {
+          voice: tts.voice,
+          durationSeconds: tts.durationSeconds,
+          captions: tts.captions
+        });
+        scene.ttsAudioId = stored.id;
+        scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;
+        scene.ttsVoice = stored.voice;
+        scene.audioDurationSec = stored.durationSeconds;
+        scene.captions = stored.captions;
+        scene.duration = formatDuration(Math.ceil(stored.durationSeconds) + 1);
+      } catch (err) {
+        ttsFailures += 1;
+        if (ttsFailures === 1) {
+          warnings.push(
+            `Automatic voice synthesis failed (${err instanceof Error ? err.message : "error"}); estimated timings were kept.`
+          );
+        }
+      }
+    });
+  }
+
+  const cleanScenes: ProducedScene[] = draftScenes.map(({ preferredMedia: _pm, imagePrompt: _ip, ...rest }) => rest);
+  const totalSeconds = cleanScenes.reduce((sum, s) => {
+    const [m, sec] = s.duration.split(":").map(Number);
+    return sum + m * 60 + sec;
+  }, 0);
+
+  return {
+    projectName: String(parsed.projectName || "AI Lecture Video").trim().slice(0, 140),
+    summary: String(parsed.summary || "").trim().slice(0, 500),
+    scenes: cleanScenes,
+    provider: aiResult.provider,
+    model: aiResult.model,
+    totalSeconds,
+    warnings
+  };
+}
