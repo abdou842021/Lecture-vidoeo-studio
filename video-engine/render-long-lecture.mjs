@@ -127,7 +127,8 @@ async function main() {
     if (project.audioFile) {
       const audioPath = path.resolve(String(project.audioFile));
       await fs.access(audioPath);
-      const muxedPath = finalPath.replace(/\\.mp4$/i, ".with-audio.mp4");
+      const outputParts = path.parse(finalPath);
+      const muxedPath = path.join(outputParts.dir, outputParts.name + ".with-audio" + outputParts.ext);
       console.log("Adding project narration audio...");
       await run("ffmpeg", [
         "-y", "-i", finalPath, "-i", audioPath,
