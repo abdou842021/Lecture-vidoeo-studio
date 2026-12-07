@@ -1,5 +1,11 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
 
+export type CaptionCue = {
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
 export type VideoScene = {
   id: string;
   title: string;
@@ -8,11 +14,14 @@ export type VideoScene = {
   narration?: string;
   durationInFrames: number;
   visualKind: VisualKind;
+  background?: "navy" | "blue" | "light" | "dark";
   accent?: string;
   chapterId?: string;
   audioSrc?: string;
   mediaSrc?: string;
   mediaType?: "image" | "video";
+  captions?: CaptionCue[];
+  showCaptions?: boolean;
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
 };
 

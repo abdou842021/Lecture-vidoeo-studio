@@ -18,12 +18,17 @@ function parseDuration(value) {
   return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * FPS;
 }
 
-function toVideoScene(scene, index) {
+function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const bullets = description.split(/[.!?؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
+  const bullets = description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
   const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
-  const background = String(scene.background ?? "navy");
+  const background = ["navy", "blue", "light", "dark"].includes(String(scene.background)) ? String(scene.background) : "navy";
   const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
+  const captions = Array.isArray(scene.captions)
+    ? scene.captions
+        .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
+        .map((c) => ({ startMs: Number(c.startMs), endMs: Number(c.endMs), text: String(c.text) }))
+    : undefined;
   return {
     id: String(scene.id ?? index + 1),
     title: String(scene.title ?? "Lecture section " + (index + 1)),
@@ -32,11 +37,14 @@ function toVideoScene(scene, index) {
     narration: description,
     durationInFrames: parseDuration(scene.duration),
     visualKind: kind,
+    background,
     accent: accents[background] ?? accents.navy,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
-    audioSrc: scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : scene.audioSrc ? String(scene.audioSrc) : undefined,
+    audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
-    mediaType: scene.kind === "video" ? "video" : scene.kind === "image" && scene.assetUrl ? "image" : undefined,
+    mediaType: scene.kind === "video" ? "video" : scene.kind !== "audio" && scene.assetUrl ? "image" : undefined,
+    captions,
+    showCaptions,
     transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
 }
@@ -94,7 +102,8 @@ async function main() {
     throw new Error("Unsupported project file: expected schemaVersion 1 and at least one scene.");
   }
 
-  const scenes = project.scenes.map(toVideoScene);
+  const showCaptions = project.showCaptions !== false;
+  const scenes = project.scenes.map((scene, index) => toVideoScene(scene, index, showCaptions));
   const chunks = splitIntoRenderChunks(scenes);
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-studio-render-"));
   const entryPoint = path.resolve("video-engine/remotion/index.ts");
@@ -147,8 +156,6 @@ async function main() {
       "-c", "copy", "-movflags", "+faststart", finalPath
     ]);
 
-    // Mux an optional project-level narration track after rendering the visuals.
-    // This keeps local audio assets independent from Remotion's temporary bundle directory.
     if (project.audioFile) {
       const audioPath = path.resolve(String(project.audioFile));
       await fs.access(audioPath);
