@@ -1,14 +1,43 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Clapperboard } from "lucide-react";
+import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Clapperboard, Sparkles } from "lucide-react";
 import LectureBeautifier from "@/components/LectureBeautifier";
 
-export type GeneratedScene = { title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "caption"; description: string; visualText: string; background: string; transition: "fade" | "slide" | "zoom" | "wipe" | "none" };
+export type GeneratedScene = {
+  id?: number;
+  title: string;
+  duration: string;
+  kind: "title" | "text" | "diagram" | "image" | "video" | "caption";
+  description: string;
+  visualText: string;
+  background: string;
+  transition: "fade" | "slide" | "zoom" | "wipe" | "none";
+  mediaQuery?: string;
+  assetName?: string;
+  assetUrl?: string;
+  assetSourceUrl?: string;
+  assetProvider?: string;
+  assetLicense?: string;
+  assetLicenseUrl?: string;
+  assetAuthor?: string;
+  generatedImageId?: string;
+  ttsAudioId?: string;
+  ttsAudioUrl?: string;
+  ttsVoice?: string;
+  audioDurationSec?: number;
+  captions?: { startMs: number; endMs: number; text: string }[];
+};
 
 type ExtractResult = { filename: string; format: string; pages?: number; words: number; characters: number; text: string; warnings: string[] };
 
-export default function DocumentReader({ onCreateStoryboard }: { onCreateStoryboard?: (scenes: GeneratedScene[]) => void }) {
+export default function DocumentReader({
+  onCreateStoryboard,
+  onAutoProduceProject
+}: {
+  onCreateStoryboard?: (scenes: GeneratedScene[]) => void;
+  onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) => void;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<ExtractResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -18,6 +47,7 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
   const [analysis, setAnalysis] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [storyboarding, setStoryboarding] = useState(false);
+  const [autoProducing, setAutoProducing] = useState(false);
   const [providerUsed, setProviderUsed] = useState("");
 
   async function readFile(file?: File) {
@@ -62,6 +92,40 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
     finally { setStoryboarding(false); }
   }
 
+  async function autoProduceLectureVideo() {
+    if (!result || !onAutoProduceProject) return;
+    setAutoProducing(true); setError("");
+    try {
+      const response = await fetch("/api/video/auto-produce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lectureText: result.text,
+          language: "auto",
+          voice: "auto",
+          autoMedia: true,
+          autoVoice: true
+        })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || "Full lecture video generation failed.");
+      if (!Array.isArray(payload?.scenes) || payload.scenes.length < 2) {
+        throw new Error("The AI did not return enough scenes.");
+      }
+      onAutoProduceProject({
+        projectName: String(payload.projectName || result.filename.replace(/\.[^.]+$/, "")),
+        scenes: payload.scenes as GeneratedScene[],
+        provider: typeof payload.provider === "string" ? payload.provider : "AI",
+        warnings: Array.isArray(payload.warnings) ? payload.warnings : []
+      });
+      setProviderUsed(typeof payload.provider === "string" ? payload.provider : "AI");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Full lecture video generation failed.");
+    } finally {
+      setAutoProducing(false);
+    }
+  }
+
   async function copyText() {
     if (!result) return;
     try {
@@ -89,8 +153,9 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
         <div className="document-reader-actions">
           <div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div>
-          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with AI"}</button>
-          {onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Create timeline from document"}</button>}
+          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding || autoProducing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with AI"}</button>
+          {onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing || autoProducing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Create timeline from document"}</button>}
+          {onAutoProduceProject && <button className="document-analyze-button autopilot-button" onClick={autoProduceLectureVideo} disabled={autoProducing || analyzing || storyboarding}>{autoProducing ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{autoProducing ? "Producing media & voice…" : "Auto-produce full video (Script + Media + Voice)"}</button>}
         </div>
         {providerUsed && <div className="document-reader-hint">AI provider used: {providerUsed}</div>}
         {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
