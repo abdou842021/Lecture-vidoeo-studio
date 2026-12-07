@@ -70,7 +70,7 @@ export default function FreeMediaLibrary({
     <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="media-library-title">
       <section className="media-library-dialog">
         <header className="media-library-header">
-          <div><span>FREE STOCK MEDIA</span><h2 id="media-library-title">Media library</h2><p>Search photos and video clips for the selected scene.</p></div>
+          <div><span>FREE STOCK MEDIA</span><h2 id="media-library-title">Media library</h2><p>Search photos and video clips for the selected scene. English keywords usually return broader results.</p></div>
           <button className="media-library-close" onClick={onClose} aria-label="Close media library"><X size={19} /></button>
         </header>
 
@@ -119,7 +119,7 @@ export default function FreeMediaLibrary({
           <div>
             <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Pexels</a>
             <a href="https://pixabay.com/" target="_blank" rel="noreferrer">Pixabay</a>
-            <a href="https://commons.wikimedia.org/" target="_blank" rel="noreferrer">Wikimedia Commons</a>
+            <a href="https://commons.wikimedia.org/" target="_blank" rel="noreferrer">Wikimedia Commons</a><a href="https://mixkit.co/" target="_blank" rel="noreferrer">Mixkit</a><a href="https://coverr.co/" target="_blank" rel="noreferrer">Coverr</a>
           </div>
         </footer>
       </section>
