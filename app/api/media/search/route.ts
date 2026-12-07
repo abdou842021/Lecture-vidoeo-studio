@@ -123,7 +123,7 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
     const kind: MediaKind = mime.startsWith("video/") ? "video" : "image";
     const clean = (value: any) => String(value?.value || "").replace(/<[^>]*>/g, "").trim();
     return {
-      id: `commons-${page.pageid}`, provider: "Wikimedia Commons", kind,
+      id: `commons-${page.pageid}`, provider: "Wikimedia Commons" as const, kind,
       title: String(page.title || "Wikimedia Commons file").replace(/^File:/, ""),
       thumbnailUrl: info?.thumburl || info?.url, mediaUrl: info?.url,
       sourceUrl: info?.descriptionurl, author: clean(metadata.Artist),
