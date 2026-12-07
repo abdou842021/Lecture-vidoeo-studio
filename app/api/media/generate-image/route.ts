@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
           ? (data.result as { image: string }).image
           : "";
       if (!encoded) throw new Error("Cloudflare returned an unexpected image response.");
-      const base64 = encoded.replace(/^data:image\\/png;base64,/, "");
+      const base64 = encoded.replace(/^data:image\/png;base64,/, "");
       bytes = Buffer.from(base64, "base64");
     } else {
       bytes = await upstream.arrayBuffer();
