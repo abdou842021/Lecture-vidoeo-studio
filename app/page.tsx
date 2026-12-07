@@ -1285,7 +1285,7 @@ export default function Home() {
                   ) : scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
                 </div>
                 <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.layout || scene.kind}{scene.ttsAudioId || scene.ttsAudioUrl ? " · voiced" : ""}</span></div>
-                <MoreHorizontal size={15} className="scene-more" />
+                <GripVertical size={15} className="scene-more" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -1454,7 +1454,7 @@ export default function Home() {
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
                 <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch }))); setNotice("Voice settings applied to all scenes. Existing recordings are preserved; use Regenerate all to apply the new settings to every scene."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
-                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl}><X size={14} />Remove voice</button>
+                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
