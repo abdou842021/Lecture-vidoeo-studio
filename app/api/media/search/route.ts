@@ -6,7 +6,7 @@ export const revalidate = 0;
 type MediaKind = "image" | "video";
 type MediaAsset = {
   id: string;
-  provider: "Pexels" | "Pixabay" | "Wikimedia Commons";
+  provider: "Pexels" | "Pixabay" | "Wikimedia Commons" | "Openverse" | "Unsplash";
   kind: MediaKind;
   title: string;
   thumbnailUrl: string;
@@ -80,7 +80,7 @@ async function searchPixabay(query: string): Promise<MediaAsset[]> {
   const key = process.env.PIXABAY_API_KEY;
   if (!key) return [];
   const [photos, videos] = await Promise.all([
-    getJson(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&image_type=photo&orientation=horizontal&per_page=8&safesearch=true`),
+    getJson(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&image_type=all&orientation=horizontal&per_page=8&safesearch=true`),
     getJson(`https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&per_page=8&safesearch=true`)
   ]);
   const photoAssets: MediaAsset[] = (photos.hits || []).map((photo: any) => ({
@@ -134,6 +134,38 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
   }).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
 
+
+async function searchOpenverse(query: string): Promise<MediaAsset[]> {
+  const params = new URLSearchParams({ q: query, page_size: "12", mature: "false" });
+  const data = await getJson("https://api.openverse.org/v1/images/?" + params.toString(), {
+    "User-Agent": "LectureVideoStudio/1.1 (educational media search)"
+  });
+  return (data.results || []).map((item: any) => ({
+    id: "openverse-" + item.id, provider: "Openverse", kind: "image" as const,
+    title: String(item.title || "Openverse image").replace(/<[^>]*>/g, ""),
+    thumbnailUrl: item.thumbnail || item.url, mediaUrl: item.url,
+    sourceUrl: item.foreign_landing_url || item.detail_url,
+    author: item.creator, license: item.license ? String(item.license).toUpperCase() : "Check source license",
+    licenseUrl: item.license_url, width: item.width, height: item.height
+  })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
+}
+
+async function searchUnsplash(query: string): Promise<MediaAsset[]> {
+  const key = process.env.UNSPLASH_ACCESS_KEY;
+  if (!key) return [];
+  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=landscape", {
+    Authorization: "Client-ID " + key, "Accept-Version": "v1"
+  });
+  return (data.results || []).map((item: any) => ({
+    id: "unsplash-" + item.id, provider: "Unsplash", kind: "image" as const,
+    title: item.alt_description || item.description || "Unsplash photo",
+    thumbnailUrl: item.urls?.small || item.urls?.thumb,
+    mediaUrl: item.urls?.regular || item.urls?.full, sourceUrl: item.links?.html,
+    author: item.user?.name, license: "Unsplash License",
+    licenseUrl: "https://unsplash.com/license", width: item.width, height: item.height
+  })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
+}
+
 export async function GET(request: NextRequest) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (!allowedRequest(ip)) {
@@ -167,7 +199,16 @@ export async function GET(request: NextRequest) {
     providers["Wikimedia Commons"] = "connected";
   } else providers["Wikimedia Commons"] = "Temporarily unavailable";
 
-  const payload = buildPayload(results.slice(0, 40), providers);
+  if (openverse.status === "fulfilled") {
+    results.push(...openverse.value);
+    providers.Openverse = "Free · no API key";
+  } else providers.Openverse = "Temporarily unavailable";
+  if (unsplash.status === "fulfilled") {
+    results.push(...unsplash.value);
+    providers.Unsplash = process.env.UNSPLASH_ACCESS_KEY ? "connected" : "Add UNSPLASH_ACCESS_KEY to enable";
+  } else providers.Unsplash = "Temporarily unavailable";
+
+  const payload = buildPayload(results.slice(0, 60), providers);
   cache.set(cacheKey, { expiresAt: Date.now() + DAY, payload });
   return NextResponse.json(payload, { headers: { "Cache-Control": "private, max-age=300" } });
 }
