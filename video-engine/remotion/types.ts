@@ -11,6 +11,8 @@ export type VideoScene = {
   accent?: string;
   chapterId?: string;
   audioSrc?: string;
+  mediaSrc?: string;
+  mediaType?: "image" | "video";
 };
 
 export type EducationalVideoProps = {
