@@ -1,0 +1,74 @@
+name: Render sample Present Simple lesson
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "examples/present-simple.project.json"
+      - "video-engine/**"
+      - "package.json"
+      - ".github/workflows/sample-video.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Prepare Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Generate English narration
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install edge-tts
+          mkdir -p public output
+          edge-tts --voice en-US-AriaNeural --rate="+0%" --text "The present simple is used for habits, routines, and facts. I study English every day. She works at a school. With he, she, or it, we usually add S or ES to the verb: he plays, she watches. For negatives, use do not or does not. For questions, begin with do or does. Remember: after does, the main verb stays in its base form." --write-media public/present-simple-narration.mp3
+
+      - name: Render the lesson with the project's Remotion engine
+        run: npm run video:render:lecture -- examples/present-simple.project.json output/present-simple.mp4
+
+      - name: Verify MP4 duration and audio track
+        run: |
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_type -of json output/present-simple.mp4 > output/probe.json
+          python - <<'PY'
+          import json
+          data = json.load(open("output/probe.json", encoding="utf-8"))
+          duration = float(data["format"]["duration"])
+          stream_types = {stream["codec_type"] for stream in data.get("streams", [])}
+          assert 35 <= duration <= 50, f"Unexpected video duration: {duration}"
+          assert "video" in stream_types, "MP4 has no video stream"
+          assert "audio" in stream_types, "MP4 has no audio stream"
+          print(f"Verified MP4: {duration:.2f}s; streams={sorted(stream_types)}")
+          PY
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: present-simple-video
+          path: output/present-simple.mp4
+          if-no-files-found: error
+          retention-days: 14
