@@ -778,11 +778,11 @@ export default function Home() {
       const response = await fetch("/api/video/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: sampleText, voice, rate, pitch })
+        body: JSON.stringify({ text: sampleText, voice, rate, pitch, preview: true })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || "Voice preview failed.");
-      const player = new Audio(data.audioUrl);
+      const player = new Audio(data.previewAudioDataUrl);
       await player.play();
       setNotice("Previewing " + data.voice + " · " + Math.round(data.durationSeconds || 0) + "s. This sample is not attached to the scene.");
     } catch (error) {
@@ -1450,7 +1450,7 @@ export default function Home() {
                 <button onClick={() => void previewSelectedVoice()} disabled={voicePreviewBusy || ttsBusy}>{voicePreviewBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Play size={14} />}Preview voice</button>
                 <button onClick={() => void generateSceneVoice()} disabled={ttsBusy || !selected.description.trim()}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}{selected.ttsAudioUrl ? "Regenerate voice" : "Generate voice"}</button>
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
-                <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined }))); setNotice("Voice settings applied to all scenes. Existing voiceovers were cleared so they can be regenerated consistently."); }}><Check size={14} />Apply to all scenes</button>
+                <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch }))); setNotice("Voice settings applied to all scenes. Existing recordings are preserved; use Regenerate all to apply the new settings to every scene."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
                 <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl}><X size={14} />Remove voice</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
