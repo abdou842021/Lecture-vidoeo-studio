@@ -285,5 +285,14 @@ export function cancelRender(id: string) {
 export async function readRenderedVideo(id: string) {
   const job = await getRenderJob(id);
   if (!job || job.status !== "completed") return null;
-  return fs.readFile(job.outputPath);
+  try {
+    return await fs.readFile(job.outputPath);
+  } catch {
+    job.status = "failed";
+    job.message = "The MP4 file is no longer available.";
+    job.error = "The completed render output could not be read from storage.";
+    job.updatedAt = Date.now();
+    await persistJob(job).catch(() => undefined);
+    return null;
+  }
 }
