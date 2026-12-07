@@ -60,3 +60,15 @@ Endpoint: `POST /api/documents/extract` using multipart form field `file`.
 Set `XAI_API_KEY` in the server environment (for example, Render environment variables). Optionally set `XAI_MODEL`; the default is `grok-3-mini`. The analysis endpoint processes extracted text in sequential chunks and synthesizes a lecture summary, structure, learning objectives, key concepts, diagram ideas, and an explanatory video script. The key remains server-side and must never be exposed in browser code.
 
 Endpoint: `POST /api/documents/analyze` with JSON body `{ "text": "..." }`.
+
+
+## Long-form MP4 export
+
+The repository now includes a Remotion-based worker renderer for complete lecture projects. Export the editable project JSON from the editor, then run the renderer on a computer or worker with Node.js 22+, FFmpeg on PATH, and Chromium-compatible Remotion dependencies:
+
+```bash
+npm install
+npm run video:render:lecture -- ./my-lecture.json ./output/full-lecture.mp4
+```
+
+The renderer creates bounded video segments and joins them into one MP4, so total lecture length is not limited to a short browser recording. See [video-engine/remotion/LONG-LECTURE-RENDERING.md](video-engine/remotion/LONG-LECTURE-RENDERING.md) for requirements and media preparation. This is currently a worker/CLI export path, not an in-app cloud render service. Local uploaded files must still be copied to the worker's `public` folder and referenced with `assetUrl` or `audioSrc`.
