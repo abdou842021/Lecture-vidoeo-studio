@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import DocumentReader from "@/components/DocumentReader";
+import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -375,6 +375,16 @@ export default function Home() {
     animation = requestAnimationFrame(frame);
   }
 
+  function applyGeneratedStoryboard(generated: GeneratedScene[]) {
+    if (!window.confirm("Replace the current scene sequence with the AI-generated storyboard? You can undo the change afterward.")) return;
+    const firstId = Math.max(Date.now(), ...scenes.map(scene => scene.id + 1));
+    const next: Scene[] = generated.map((scene, index) => ({ ...scene, id: firstId + index }));
+    commit(next);
+    setActiveScene(next[0].id);
+    setPlaying(false);
+    setNotice(`Generated ${next.length} lecture scenes. Review the wording, timings and visuals before rendering.`);
+  }
+
   function chooseTool(label: string) {
     setActiveTool(label);
     if (label === "Media") mediaRef.current?.click();
@@ -405,7 +415,7 @@ export default function Home() {
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
       <div className="workspace">
         <aside className="left-panel">
-          <DocumentReader />
+          <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} />
           <div className="panel-heading"><span>PROJECT</span><MoreHorizontal size={17} /></div>
           <button className="nav-item selected"><Layers3 size={17} /> Scenes <span className="nav-count">{scenes.length}</span></button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import media</button>
