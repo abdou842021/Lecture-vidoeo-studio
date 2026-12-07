@@ -7,6 +7,7 @@ import {
   OffthreadVideo,
   Sequence,
   interpolate,
+  staticFile,
   useCurrentFrame,
   useVideoConfig
 } from "remotion";
@@ -20,6 +21,12 @@ const BACKGROUNDS: Record<string, { bg: string; ink: string; subInk: string }> =
   light: { bg: "linear-gradient(135deg, #f6f8fc 0%, #e4ecf9 60%, #cfddf4 100%)", ink: "#1b2c47", subInk: "#3f577a" },
   dark: { bg: "linear-gradient(135deg, #161b24 0%, #232b38 60%, #0f141d 100%)", ink: "#f5f7fb", subInk: "#c2ccdc" }
 };
+
+function resolveRemotionSrc(src?: string): string | undefined {
+  if (!src) return undefined;
+  if (/^https?:\/\//i.test(src) || src.startsWith("data:") || src.startsWith("blob:")) return src;
+  return staticFile(src.replace(/^\/+/, ""));
+}
 
 function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
@@ -42,15 +49,16 @@ function fontMultiplier(scale?: VideoScene["fontScale"]): number {
 }
 
 const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain" }> = ({ scene, fit }) => {
-  if (!scene.mediaSrc) return null;
+  const src = resolveRemotionSrc(scene.mediaSrc);
+  if (!src) return null;
   if (scene.mediaType === "video") {
     return (
       <Loop durationInFrames={scene.durationInFrames}>
-        <OffthreadVideo src={scene.mediaSrc} muted style={{ width: "100%", height: "100%", objectFit: fit }} />
+        <OffthreadVideo src={src} muted style={{ width: "100%", height: "100%", objectFit: fit }} />
       </Loop>
     );
   }
-  return <Img src={scene.mediaSrc} style={{ width: "100%", height: "100%", objectFit: fit }} />;
+  return <Img src={src} style={{ width: "100%", height: "100%", objectFit: fit }} />;
 };
 
 const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; portrait: boolean }> = ({
@@ -401,11 +409,12 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
       {scenes.map((scene, index) => {
         const from = cursor;
         cursor += Math.max(1, scene.durationInFrames);
+        const audioSrc = resolveRemotionSrc(scene.audioSrc);
         return (
           <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
             <>
               <SceneVisual scene={scene} index={index} />
-              {scene.audioSrc ? <Audio src={scene.audioSrc} /> : null}
+              {audioSrc ? <Audio src={audioSrc} /> : null}
             </>
           </Sequence>
         );
