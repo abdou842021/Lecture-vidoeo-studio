@@ -10,8 +10,7 @@
       "duration": "00:30",
       "kind": "title",
       "background": "navy",
-      "transition": "fade",
-      "audioSrc": "/present-simple-narration.mp3"
+      "transition": "fade"
     },
     {
       "id": 2,
@@ -33,5 +32,6 @@
       "background": "light",
       "transition": "fade"
     }
-  ]
+  ],
+  "audioFile": "public/present-simple-narration.mp3"
 }
