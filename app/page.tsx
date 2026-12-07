@@ -106,7 +106,7 @@ export default function Home() {
     if (!("speechSynthesis" in window)) { setNotice("This browser does not provide built-in speech synthesis."); return; }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(selected.description);
-    utterance.lang = /[\\u0600-\\u06FF]/.test(selected.description) ? "ar" : "en-US";
+    utterance.lang = /[\u0600-\u06FF]/.test(selected.description) ? "ar" : "en-US";
     utterance.rate = 0.95;
     utterance.onend = () => setIsNarrationSpeaking(false);
     utterance.onerror = () => { setIsNarrationSpeaking(false); setNotice("The browser could not play this narration preview."); };
