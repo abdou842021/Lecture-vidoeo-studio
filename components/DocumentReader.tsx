@@ -17,11 +17,11 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
   const [copied, setCopied] = useState(false);
   const [analysis, setAnalysis] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
-  const [storyboarding, setStoryboarding] = useState(false);
+  const [storyboarding, setStoryboarding] = useState(false);\n  const [providerUsed, setProviderUsed] = useState("");
 
   async function readFile(file?: File) {
     if (!file) return;
-    setBusy(true); setError(""); setResult(null); setAnalysis("");
+    setBusy(true); setError(""); setResult(null); setAnalysis(""); setProviderUsed("");
     try {
       const data = new FormData(); data.append("file", file);
       const response = await fetch("/api/documents/extract", { method: "POST", body: data });
@@ -41,7 +41,7 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || `Lecture analysis failed (HTTP ${response.status}).`);
       if (typeof payload?.analysis !== "string" || !payload.analysis.trim()) throw new Error("The analysis service returned an empty result.");
-      setAnalysis(payload.analysis);
+      setAnalysis(payload.analysis);\n      setProviderUsed(typeof payload.provider === "string" ? payload.provider : "AI");
     } catch (e) { setError(e instanceof Error ? e.message : "Lecture analysis failed."); }
     finally { setAnalyzing(false); }
   }
@@ -54,7 +54,7 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || "Storyboard generation failed.");
       if (!Array.isArray(payload?.scenes) || payload.scenes.length < 3) throw new Error("The AI did not return a usable storyboard.");
-      onCreateStoryboard(payload.scenes as GeneratedScene[]);
+      onCreateStoryboard(payload.scenes as GeneratedScene[]);\n      setProviderUsed(typeof payload.provider === "string" ? payload.provider : "AI");
     } catch (e) { setError(e instanceof Error ? e.message : "Storyboard generation failed."); }
     finally { setStoryboarding(false); }
   }
@@ -86,10 +86,10 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
         {expanded && <pre className="document-reader-text">{result.text}</pre>}
         <div className="document-reader-actions">
           <div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div>
-          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with Grok"}</button>
+          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with AI"}</button>
           {onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Create timeline from document"}</button>}
         </div>
-        {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
+        {providerUsed && <div className="document-reader-hint">AI provider used: {providerUsed}</div>}\n        {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
       </>}
       <LectureBeautifier sourceText={result?.text ?? ""} filename={result?.filename ?? "lecture"} />
     </section>
