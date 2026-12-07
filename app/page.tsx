@@ -63,6 +63,11 @@ export default function Home() {
   const [zoom, setZoom] = useState(68);
   const [assetName, setAssetName] = useState("");
   const [notice, setNotice] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
+  const projectInputRef = useRef<HTMLInputElement>(null);
+  const exportAbortRef = useRef(false);
   const [history, setHistory] = useState<Scene[][]>([]);
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
@@ -75,6 +80,33 @@ export default function Home() {
   const activeIndex = Math.max(0, scenes.findIndex((scene) => scene.id === activeScene));
 
   useEffect(() => { setTransitionKey((value) => value + 1); }, [activeScene]);
+
+  // Restore the last local draft once, then persist every meaningful edit.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("lecture-studio-project-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length) {
+          setScenes(parsed.scenes);
+          setProjectName(typeof parsed.projectName === "string" ? parsed.projectName : "Untitled educational video");
+          setActiveScene(parsed.scenes[0].id);
+        }
+      }
+    } catch { /* Ignore an invalid or unavailable local draft. */ }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem("lecture-studio-project-v1", JSON.stringify({
+        version: 1, projectName, scenes, updatedAt: new Date().toISOString()
+      }));
+    } catch {
+      setNotice("Local autosave is unavailable or storage is full. Export a project backup.");
+    }
+  }, [hydrated, projectName, scenes]);
 
   useEffect(() => {
     if (!playing || scenes.length < 1) return;
@@ -186,6 +218,163 @@ export default function Home() {
     setAssetName(file.name);
     setNotice(`${file.name} attached to the selected scene. The file remains local to this browser session.`);
   }
+
+  function downloadProject() {
+    const payload = { app: "Lecture Studio", version: 1, projectName, scenes, exportedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice("Project backup downloaded. Scene text and timing are included; separately attached media files are not embedded yet.");
+  }
+
+  function importProject(file?: File) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || ""));
+        if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
+        const valid = data.scenes.every((scene: Scene) =>
+          Number.isFinite(scene.id) && typeof scene.title === "string" &&
+          typeof scene.duration === "string" && typeof scene.visualText === "string" &&
+          typeof scene.description === "string" && typeof scene.background === "string" &&
+          typeof scene.transition === "string"
+        );
+        if (!valid) throw new Error("The project file contains invalid scene data.");
+        setScenes(data.scenes);
+        setProjectName(typeof data.projectName === "string" ? data.projectName : file.name.replace(/\\.lecture\\.json$/i, ""));
+        setActiveScene(data.scenes[0].id);
+        setHistory([]);
+        setFuture([]);
+        setNotice("Project imported. Review the scene list and replace any missing media assets.");
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "Could not import this project file.");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function exportVideo() {
+    if (isExporting) { exportAbortRef.current = true; return; }
+    if (typeof MediaRecorder === "undefined") {
+      setNotice("This browser does not support video recording. Try the latest Chrome or Edge.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const context = canvas.getContext("2d");
+    if (!context || typeof canvas.captureStream !== "function") {
+      setNotice("Canvas video export is not supported in this browser.");
+      return;
+    }
+    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
+    if (!mime) { setNotice("No supported WebM video encoder was found in this browser."); return; }
+
+    const stream = canvas.captureStream(30);
+    const recorder = new MediaRecorder(stream, { mimeType: mime });
+    const chunks: BlobPart[] = [];
+    const exportScenes = scenes.map(scene => ({ ...scene, seconds: Math.min(120, durationSeconds(scene.duration)) }));
+    const total = exportScenes.reduce((sum, scene) => sum + scene.seconds, 0);
+    let sceneIndex = 0;
+    let sceneStarted = performance.now();
+    let animation = 0;
+    exportAbortRef.current = false;
+    setIsExporting(true);
+    setExportProgress(0);
+    setNotice("Rendering a silent WebM preview from your scene storyboard…");
+
+    const draw = (scene: typeof exportScenes[number], elapsed: number) => {
+      if (!context) return;
+      const palettes: Record<string, [string, string, string]> = {
+        navy: ["#101d38", "#203e70", "#4169a8"],
+        blue: ["#244a9b", "#467bd0", "#8bb4ee"],
+        light: ["#f6f8fc", "#dfe9f8", "#c9d9f2"],
+        dark: ["#202630", "#343e4c", "#111827"]
+      };
+      const colors = palettes[scene.background] || palettes.navy;
+      const gradient = context.createLinearGradient(0, 0, 1280, 720);
+      gradient.addColorStop(0, colors[0]); gradient.addColorStop(.58, colors[1]); gradient.addColorStop(1, colors[2]);
+      context.fillStyle = gradient; context.fillRect(0, 0, 1280, 720);
+      const light = scene.background === "light";
+      const foreground = light ? "#20334f" : "#ffffff";
+      context.fillStyle = light ? "#4169e1" : "#a9c7ff";
+      context.font = "700 18px Arial"; context.fillText("LECTURE STUDIO  /  LEARNING EXPLAINED", 88, 92);
+      context.fillStyle = foreground;
+      const title = scene.visualText || scene.title;
+      const words = title.split(/\s+/);
+      let line = ""; let y = 290; const maxWidth = 1050;
+      context.font = "700 54px Arial";
+      for (const word of words) {
+        const test = line ? line + " " + word : word;
+        if (context.measureText(test).width > maxWidth && line) {
+          context.fillText(line, 88, y); line = word; y += 68;
+        } else line = test;
+      }
+      if (line) context.fillText(line, 88, y);
+      context.fillStyle = light ? "#425775" : "#d4e2f8";
+      context.font = "28px Arial";
+      const descWords = (scene.description || "").split(/\s+/);
+      line = ""; y += 76;
+      for (const word of descWords) {
+        const test = line ? line + " " + word : word;
+        if (context.measureText(test).width > maxWidth && line) {
+          context.fillText(line, 88, y); line = word; y += 40;
+        } else line = test;
+        if (y > 560) break;
+      }
+      if (line && y <= 560) context.fillText(line, 88, y);
+      context.fillStyle = light ? "#536987" : "#c5d8f5";
+      context.font = "700 16px Arial";
+      context.fillText(`SCENE ${String(sceneIndex + 1).padStart(2, "0")} / ${String(exportScenes.length).padStart(2, "0")}`, 88, 650);
+      context.fillText(projectName.slice(0, 48), 900, 650);
+      if (scene.transition !== "none" && elapsed < .45) {
+        context.fillStyle = `rgba(255,255,255,${Math.max(0, .22 * (1 - elapsed / .45))})`;
+        context.fillRect(0, 0, 1280, 720);
+      }
+    };
+
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    recorder.onerror = () => {
+      cancelAnimationFrame(animation); stream.getTracks().forEach(track => track.stop());
+      setIsExporting(false); setNotice("Video export failed in the browser. Try fewer or shorter scenes.");
+    };
+    recorder.onstop = () => {
+      cancelAnimationFrame(animation);
+      stream.getTracks().forEach(track => track.stop());
+      if (!exportAbortRef.current && chunks.length) {
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.webm`;
+        a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setNotice("WebM video exported. This first browser renderer includes scene text and transitions, but not attached media or narration audio.");
+      } else setNotice("Video export cancelled.");
+      setIsExporting(false); setExportProgress(0);
+    };
+
+    recorder.start(1000);
+    const frame = (now: number) => {
+      if (exportAbortRef.current) { recorder.stop(); return; }
+      const scene = exportScenes[sceneIndex];
+      const elapsed = (now - sceneStarted) / 1000;
+      draw(scene, elapsed);
+      const completed = exportScenes.slice(0, sceneIndex).reduce((sum, item) => sum + item.seconds, 0) + Math.min(elapsed, scene.seconds);
+      setExportProgress(Math.min(100, Math.round(completed / total * 100)));
+      if (elapsed >= scene.seconds) {
+        sceneIndex++;
+        if (sceneIndex >= exportScenes.length) { recorder.stop(); return; }
+        sceneStarted = now;
+      }
+      animation = requestAnimationFrame(frame);
+    };
+    animation = requestAnimationFrame(frame);
+  }
+
   function chooseTool(label: string) {
     setActiveTool(label);
     if (label === "Media") mediaRef.current?.click();
@@ -201,13 +390,15 @@ export default function Home() {
         <div className="brand"><div className="brand-mark"><Clapperboard size={19} /></div><div><strong>Lecture Studio</strong><span>CREATIVE WORKSPACE</span></div></div>
         <div className="top-divider" />
         <button className="project-name" onClick={() => { const next = window.prompt("Project name", projectName); if (next?.trim()) setProjectName(next.trim()); }}>{projectName}<ChevronDown size={14} /></button>
-        <div className="save-state"><span className="save-dot" /> Local editing session</div>
+        <div className="save-state"><span className="save-dot" /> {hydrated ? "Auto-saved locally" : "Loading draft…"}</div>
         <div className="top-actions">
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Select a scene, then use the properties panel or the tool dock to edit it.")}><CircleHelp size={17} /></button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
-          <button className="share-button" onClick={() => setNotice("MP4 rendering is not connected yet. Your editable scene sequence is available in this session.")}>Export video <ChevronDown size={14} /></button>
+          <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
+          <button className="icon-button" title="Download project backup" onClick={downloadProject}><Download size={16}/></button>
+          <button className="share-button" onClick={exportVideo} disabled={isExporting}>{isExporting ? "Cancel export" : "Export WebM"} <ChevronDown size={14} /></button>
         </div>
       </header>
 
@@ -323,6 +514,8 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
+      <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+      {isExporting && <div className="upload-toast" role="status"><span>Rendering WebM · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={() => { exportAbortRef.current = true; }} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {notice && <div className="upload-toast"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
