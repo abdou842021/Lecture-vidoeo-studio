@@ -296,7 +296,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         const stored = await saveTtsAudio(tts.audio, {
           voice: tts.voice,
           durationSeconds: tts.durationSeconds,
-          captions: tts.captions
+          captions: tts.captions,
+          mimeType: tts.mimeType
         });
         scene.ttsAudioId = stored.id;
         scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;

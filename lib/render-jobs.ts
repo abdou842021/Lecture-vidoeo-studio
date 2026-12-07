@@ -229,7 +229,8 @@ export async function startRender(
         if (!ttsItem) {
           throw new Error('The generated voiceover for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate voiceover before exporting.');
         }
-        await saveAsset(scene, ttsItem.buffer, "tts-" + String(scene.id) + ".mp3", "audioSrc");
+        const ttsExt = ttsItem.meta?.mimeType === "audio/wav" ? ".wav" : ".mp3";
+        await saveAsset(scene, ttsItem.buffer, "tts-" + String(scene.id) + ttsExt, "audioSrc");
       }
 
       if (file) {
