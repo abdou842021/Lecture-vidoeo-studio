@@ -36,7 +36,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
       }}
     >
       {scene.mediaSrc ? scene.mediaType === "video" ? (
-        <OffthreadVideo src={scene.mediaSrc} muted style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 }} />
+        <OffthreadVideo src={scene.mediaSrc} muted loop style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 }} />
       ) : (
         <Img src={scene.mediaSrc} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 }} />
       ) : null}
