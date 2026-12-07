@@ -163,7 +163,7 @@ async function searchUnsplash(query: string): Promise<MediaAsset[]> {
     title: item.alt_description || item.description || "Unsplash photo",
     thumbnailUrl: item.urls?.small || item.urls?.thumb,
     mediaUrl: item.urls?.regular || item.urls?.full, sourceUrl: item.links?.html,
-    author: item.user?.name, authorUrl: item.user?.links?.html, downloadLocation: item.links?.download_location,
+    author: item.user?.name, authorUrl: item.user?.links?.html ? item.user.links.html + "?utm_source=lecture_studio&utm_medium=referral" : undefined, downloadLocation: item.links?.download_location,
     license: "Unsplash License", licenseUrl: "https://unsplash.com/license", width: item.width, height: item.height
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
