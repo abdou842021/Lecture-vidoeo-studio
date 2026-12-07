@@ -72,10 +72,20 @@ export async function POST(request: NextRequest) {
 
     const files = new Map<number, File>();
     let uploadBytes = 0;
+    const supportedMimeTypes: Record<string, string[]> = {
+      image: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"],
+      video: ["video/mp4", "video/webm"],
+      audio: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm"]
+    };
     for (const [key, value] of form.entries()) {
-      const match = /^asset-(\d+)$/.exec(key);
+      const match = /^asset-(\\d+)$/.exec(key);
       if (!match || !(value instanceof File)) continue;
-      if (!/^(image|video|audio)\//.test(value.type)) return NextResponse.json({ error: "Unsupported media type for " + value.name }, { status: 400 });
+      const scene = project.scenes.find((item: Record<string, any>) => Number(item.id) === Number(match[1]));
+      if (!scene) continue;
+      const category = scene.kind === "audio" ? "audio" : scene.kind === "video" ? "video" : scene.kind === "image" ? "image" : null;
+      if (!category || !supportedMimeTypes[category].includes(value.type.toLowerCase())) {
+        return NextResponse.json({ error: "Unsupported media format for " + String(scene.title) + ". Use JPEG, PNG, WebP, GIF or AVIF images; MP4 or WebM video; MP3, AAC, WAV, OGG or WebM audio." }, { status: 400 });
+      }
       if (value.size === 0) return NextResponse.json({ error: "An uploaded media file is empty." }, { status: 400 });
       if (value.size > 25 * 1024 * 1024) return NextResponse.json({ error: "Each uploaded media file must be 25 MB or smaller." }, { status: 413 });
       uploadBytes += value.size;
