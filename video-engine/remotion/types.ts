@@ -9,6 +9,8 @@ export type VideoScene = {
   durationInFrames: number;
   visualKind: VisualKind;
   accent?: string;
+  chapterId?: string;
+  audioSrc?: string;
 };
 
 export type EducationalVideoProps = {
