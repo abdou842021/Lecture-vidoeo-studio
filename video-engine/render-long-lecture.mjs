@@ -1,0 +1,129 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { bundle } from "@remotion/bundler";
+import { renderMedia, selectComposition } from "@remotion/renderer";
+
+const FPS = 30;
+const MAX_CHUNK_SECONDS = 300;
+
+function parseDuration(value) {
+  const match = /^(\\d{1,4}):(\\d{2})$/.exec(String(value ?? ""));
+  if (!match || Number(match[2]) > 59) throw new Error("Invalid scene duration: " + value + ". Expected mm:ss.");
+  return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * FPS;
+}
+
+function toVideoScene(scene, index) {
+  const description = String(scene.description ?? "");
+  const bullets = description.split(/[.!?؛。\\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
+  const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
+  const background = String(scene.background ?? "navy");
+  const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
+  return {
+    id: String(scene.id ?? index + 1),
+    title: String(scene.title ?? "Lecture section " + (index + 1)),
+    subtitle: String(scene.visualText ?? ""),
+    bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
+    narration: description,
+    durationInFrames: parseDuration(scene.duration),
+    visualKind: kind,
+    accent: accents[background] ?? accents.navy,
+    chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
+    audioSrc: scene.audioSrc ? String(scene.audioSrc) : undefined
+  };
+}
+
+function splitIntoRenderChunks(scenes) {
+  const maxFrames = MAX_CHUNK_SECONDS * FPS;
+  const chunks = [];
+  let current = [];
+  let frames = 0;
+  for (const scene of scenes) {
+    const nextFrames = Math.max(1, scene.durationInFrames);
+    if (current.length && frames + nextFrames > maxFrames) {
+      chunks.push(current);
+      current = [];
+      frames = 0;
+    }
+    current.push(scene);
+    frames += nextFrames;
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+function run(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: "inherit" });
+    child.once("error", (error) => reject(new Error("Could not start " + command + ": " + error.message)));
+    child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(command + " exited with code " + code)));
+  });
+}
+
+async function main() {
+  const inputPath = process.argv[2];
+  const outputPath = process.argv[3];
+  if (!inputPath || !outputPath) {
+    throw new Error("Usage: npm run video:render:lecture -- <project.json> <final-video.mp4>");
+  }
+
+  const project = JSON.parse(await fs.readFile(path.resolve(inputPath), "utf8"));
+  if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length === 0) {
+    throw new Error("Unsupported project file: expected schemaVersion 1 and at least one scene.");
+  }
+
+  const scenes = project.scenes.map(toVideoScene);
+  const chunks = splitIntoRenderChunks(scenes);
+  const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-studio-render-"));
+  const entryPoint = path.resolve("video-engine/remotion/index.ts");
+  const finalPath = path.resolve(outputPath);
+
+  try {
+    await fs.mkdir(path.dirname(finalPath), { recursive: true });
+    console.log("Bundling Remotion composition...");
+    const serveUrl = await bundle({ entryPoint });
+    const chunkPaths = [];
+
+    for (let index = 0; index < chunks.length; index += 1) {
+      const chunk = chunks[index];
+      const inputProps = { title: project.name ?? "Lecture Studio", scenes: chunk };
+      const composition = await selectComposition({
+        serveUrl,
+        id: "EducationalVideo",
+        inputProps
+      });
+      const chunkPath = path.join(temporaryDirectory, "part-" + String(index + 1).padStart(4, "0") + ".mp4");
+      console.log("Rendering segment " + (index + 1) + "/" + chunks.length + " (" + chunk.length + " scenes)...");
+      await renderMedia({
+        composition,
+        serveUrl,
+        codec: "h264",
+        outputLocation: chunkPath,
+        inputProps,
+        concurrency: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)))
+      });
+      chunkPaths.push(chunkPath);
+    }
+
+    const concatFile = path.join(temporaryDirectory, "segments.txt");
+    const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
+    await fs.writeFile(concatFile, concatLines.join("\\n") + "\\n", "utf8");
+
+    console.log("Joining rendered segments into one continuous MP4...");
+    await run("ffmpeg", [
+      "-y", "-f", "concat", "-safe", "0", "-i", concatFile,
+      "-c", "copy", "-movflags", "+faststart", finalPath
+    ]);
+
+    console.log("Completed: " + finalPath);
+    console.log("Total scenes: " + scenes.length + " | Render segments: " + chunks.length);
+  } finally {
+    await fs.rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});
