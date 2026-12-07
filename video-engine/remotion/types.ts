@@ -1,4 +1,6 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
+export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
+export type AspectRatio = "16:9" | "9:16" | "1:1";
 
 export type CaptionCue = {
   startMs: number;
@@ -14,6 +16,7 @@ export type VideoScene = {
   narration?: string;
   durationInFrames: number;
   visualKind: VisualKind;
+  diagramType?: DiagramStyle;
   background?: "navy" | "blue" | "light" | "dark";
   accent?: string;
   chapterId?: string;
@@ -27,6 +30,7 @@ export type VideoScene = {
 
 export type EducationalVideoProps = {
   title: string;
+  aspectRatio?: AspectRatio;
   scenes: VideoScene[];
 };
 
@@ -49,6 +53,7 @@ export const starterScenes: VideoScene[] = [
     narration: "Explain each stage and how it leads to the next.",
     durationInFrames: 210,
     visualKind: "process",
+    diagramType: "flowchart",
     accent: "#55c7ad"
   },
   {
