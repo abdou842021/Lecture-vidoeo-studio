@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   interpolate,
   useCurrentFrame,
@@ -78,7 +79,7 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
         cursor += Math.max(1, scene.durationInFrames);
         return (
           <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
-            <SceneVisual scene={scene} index={index} />
+            <><SceneVisual scene={scene} index={index} />{scene.audioSrc ? <Audio src={scene.audioSrc} /> : null}</>
           </Sequence>
         );
       })}
