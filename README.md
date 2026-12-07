@@ -72,3 +72,11 @@ npm run video:render:lecture -- ./my-lecture.json ./output/full-lecture.mp4
 ```
 
 The renderer creates bounded video segments and joins them into one MP4, so total lecture length is not limited to a short browser recording. See [video-engine/remotion/LONG-LECTURE-RENDERING.md](video-engine/remotion/LONG-LECTURE-RENDERING.md) for requirements and media preparation. This is currently a worker/CLI export path, not an in-app cloud render service. Local uploaded files must still be copied to the worker's `public` folder and referenced with `assetUrl` or `audioSrc`.
+
+
+## Automatic storyboard and free media
+
+- After extracting a lecture, use **Generate video scenes** to ask Grok for a structured storyboard. It requires the server-side `XAI_API_KEY` environment variable.
+- The **Free media library** searches Wikimedia Commons without a key. Optional Pexels and Pixabay integrations can be enabled with server-side `PEXELS_API_KEY` and `PIXABAY_API_KEY` variables.
+- Each selected stock asset keeps its provider, source page, author and license metadata in the scene project. Review the source license before publication.
+- The automatic storyboard proposes scene structure and explanatory notes; it does not yet generate narration audio or automatically upload local files to a render worker.
