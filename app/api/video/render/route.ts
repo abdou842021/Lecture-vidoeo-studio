@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       audio: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm"]
     };
     for (const [key, value] of form.entries()) {
-      const match = /^asset-(\\d+)$/.exec(key);
+      const match = /^asset-(\d+)$/.exec(key);
       if (!match || !(value instanceof File)) continue;
       const scene: Record<string, any> | undefined = (project.scenes as Array<Record<string, any>>).find((item) => Number(item.id) === Number(match[1]));
       if (!scene) continue;
