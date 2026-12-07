@@ -182,8 +182,8 @@ export async function GET(request: NextRequest) {
   }
 
   const providers: Record<string, string> = {};
-  const [pexels, pixabay, commons] = await Promise.allSettled([
-    searchPexels(query), searchPixabay(query), searchCommons(query)
+  const [pexels, pixabay, commons, openverse, unsplash] = await Promise.allSettled([
+    searchPexels(query), searchPixabay(query), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
   ]);
   const results: MediaAsset[] = [];
   if (pexels.status === "fulfilled") {
