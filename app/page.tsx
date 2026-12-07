@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader from "@/components/DocumentReader";
+import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -22,6 +23,10 @@ type Scene = {
   description: string;
   visualText: string;
   assetName?: string;
+  assetUrl?: string;
+  assetSourceUrl?: string;
+  assetProvider?: string;
+  assetLicense?: string;
   background: string;
   transition: TransitionKind;
 };
@@ -60,6 +65,7 @@ export default function Home() {
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [showBeautifier, setShowBeautifier] = useState(false);
+  const [showMediaLibrary, setShowMediaLibrary] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [assetName, setAssetName] = useState("");
   const [notice, setNotice] = useState("");
@@ -182,7 +188,7 @@ export default function Home() {
   }
   function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
-    updateSelected({ assetName: file.name, kind, visualText: file.name });
+    updateSelected({ assetName: file.name, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, kind, visualText: file.name });
     setAssetName(file.name);
     setNotice(`${file.name} attached to the selected scene. The file remains local to this browser session.`);
   }
@@ -218,7 +224,7 @@ export default function Home() {
           <div className="panel-heading"><span>PROJECT</span><MoreHorizontal size={17} /></div>
           <button className="nav-item selected"><Layers3 size={17} /> Scenes <span className="nav-count">{scenes.length}</span></button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import media</button>
-          <button className="nav-item" onClick={() => setNotice("Media library is a local-session collection. Attach files from the Media tool.")}><Library size={17} /> Media library</button>
+          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free media library</button>
           <div className="panel-separator" />
           <div className="panel-heading"><span>SCENE SEQUENCE</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
@@ -247,6 +253,8 @@ export default function Home() {
           <div className="canvas-stage">
             <div key={`${selected?.id}-${transitionKey}`} className={`video-canvas canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})` }}>
               <div className="canvas-glow" />
+              {selected?.assetUrl && (selected.kind === "video" ? <video className="canvas-media-layer" src={selected.assetUrl} autoPlay muted loop playsInline /> : <img className="canvas-media-layer" src={selected.assetUrl} alt={selected.assetName || "Selected media"} />)}
+              <div className="canvas-media-shade" />
               <div className="canvas-content">
                 <div className="eyebrow"><span /> LEARNING • EXPLAINED</div>
                 <h1>{selected?.visualText || selected?.title}</h1>
@@ -287,7 +295,7 @@ export default function Home() {
               <div className="section-label">ON-SCREEN CONTENT</div>
               <label className="field-label">Title / visual text</label><textarea className="notes-field" rows={3} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Description / narration notes</label><textarea className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => updateSelected({ assetName: undefined })} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}{selected.assetProvider ? ` · ${selected.assetProvider}` : ""}</span>{selected.assetSourceUrl && <a href={selected.assetSourceUrl} target="_blank" rel="noreferrer" aria-label="Open media source"><FolderOpen size={13} /></a>}<button onClick={() => updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined })} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
             <div className="inspector-section">
               <div className="section-label">SCENE ACTIONS</div>
@@ -325,6 +333,7 @@ export default function Home() {
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
+      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={(asset: FreeMediaAsset) => { updateSelected({ kind: asset.kind, assetName: asset.title, assetUrl: asset.mediaUrl, assetSourceUrl: asset.sourceUrl, assetProvider: asset.provider, assetLicense: asset.license, visualText: asset.title }); setNotice(`${asset.provider} media attached to this scene. Review its license before publishing.`); setShowMediaLibrary(false); }} />}
       {notice && <div className="upload-toast"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
       </>}
     </main>
