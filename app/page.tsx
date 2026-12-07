@@ -195,6 +195,8 @@ export default function Home() {
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJobId, setExportJobId] = useState("");
   const [selectedVoice, setSelectedVoice] = useState("auto");
+  const [selectedRate, setSelectedRate] = useState("+0%");
+  const [selectedPitch, setSelectedPitch] = useState("+0Hz");
   const [ttsBusy, setTtsBusy] = useState(false);
   const [aiImageBusy, setAiImageBusy] = useState(false);
   const [directorPrompt, setDirectorPrompt] = useState("");
@@ -767,7 +769,7 @@ export default function Home() {
       const res = await fetch("/api/video/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: target.description, voice: selectedVoice })
+        body: JSON.stringify({ text: target.description, voice: selectedVoice, rate: selectedRate, pitch: selectedPitch })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
@@ -801,7 +803,7 @@ export default function Home() {
         const res = await fetch("/api/video/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: scene.description, voice: selectedVoice })
+          body: JSON.stringify({ text: scene.description, voice: selectedVoice, rate: selectedRate, pitch: selectedPitch })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
@@ -1391,6 +1393,18 @@ export default function Home() {
               <select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
+              <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                <label>Speech speed
+                  <select className="studio-select" value={selectedRate} onChange={(e) => setSelectedRate(e.target.value)}>
+                    <option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option>
+                  </select>
+                </label>
+                <label>Voice pitch
+                  <select className="studio-select" value={selectedPitch} onChange={(e) => setSelectedPitch(e.target.value)}>
+                    <option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option>
+                  </select>
+                </label>
+              </div>
               <div className="scene-action-grid" style={{ marginTop: 8 }}>
                 <button onClick={() => void generateSceneVoice()} disabled={ttsBusy}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}Generate voice</button>
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Play size={14} />Listen</button>
