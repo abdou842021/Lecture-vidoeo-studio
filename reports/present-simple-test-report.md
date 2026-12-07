@@ -35,9 +35,10 @@ A real 42-second English lesson was rendered with the repository's Remotion comp
 
 ## Build and test evidence
 
-- [Build check #147](https://github.com/abdou842021/Lecture-vidoeo-studio/actions/runs/47777659997): passed, including `npm install`, `node --check` and `npm run build`.
+- [Build check #155](https://github.com/abdou842021/Lecture-vidoeo-studio/actions/runs/47778284973): passed on the latest media-validation commit, including `npm install`, dependency audit, `node --check` and `npm run build`.
+- Earlier [Build check #147](https://github.com/abdou842021/Lecture-vidoeo-studio/actions/runs/47777659997) also passed before the final media-type hardening.
 - [Sample render #17](https://github.com/abdou842021/Lecture-vidoeo-studio/actions/runs/47777504521): passed, including Remotion render, FFmpeg audio mux, FFprobe verification and artifact upload.
-- The subsequent strict media-type validation change has its own build workflow running; its result must be checked before treating that last change as verified.
+- The strict media-type validation and corrected upload-ID matching both passed the latest production build.
 
 ## Remaining limitations — do not mistake these for completed features
 
