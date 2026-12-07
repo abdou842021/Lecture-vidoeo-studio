@@ -15,4 +15,5 @@ jobs:
         with:
           node-version: 22.12
       - run: npm install
+      - run: node --check video-engine/render-long-lecture.mjs
       - run: npm run build
