@@ -1,0 +1,83 @@
+{
+  "app": "Lecture Studio",
+  "schemaVersion": 1,
+  "name": "Present Continuous — Complete English Lesson",
+  "aspectRatio": "16:9",
+  "showCaptions": true,
+  "scenes": [
+    {
+      "id": 1,
+      "title": "Introduction",
+      "duration": "00:10",
+      "kind": "title",
+      "visualText": "Present Continuous Tense",
+      "description": "Welcome to our English grammar lesson on the Present Continuous tense. Today we will learn when to use it, how to form sentences, negatives, and questions.",
+      "background": "navy",
+      "transition": "fade"
+    },
+    {
+      "id": 2,
+      "title": "When Do We Use It?",
+      "duration": "00:12",
+      "kind": "diagram",
+      "diagramType": "cards",
+      "visualText": "Actions happening right now",
+      "description": "Use the Present Continuous for actions happening right now at the moment of speaking, temporary situations around now, and planned near-future arrangements.",
+      "background": "blue",
+      "transition": "slide"
+    },
+    {
+      "id": 3,
+      "title": "Sentence Structure",
+      "duration": "00:12",
+      "kind": "diagram",
+      "diagramType": "flowchart",
+      "visualText": "Subject + am / is / are + Verb-ing",
+      "description": "Form the affirmative with the subject, followed by am, is, or are, plus the base verb ending in i-n-g. Use am with I, is with he, she, or it, and are with you, we, or they.",
+      "background": "navy",
+      "transition": "zoom"
+    },
+    {
+      "id": 4,
+      "title": "Everyday Examples",
+      "duration": "00:11",
+      "kind": "text",
+      "visualText": "I am studying · She is reading · They are playing",
+      "description": "For example: I am studying English right now. She is reading a book in the library. They are playing football in the park.",
+      "background": "light",
+      "transition": "fade"
+    },
+    {
+      "id": 5,
+      "title": "Negative Form",
+      "duration": "00:10",
+      "kind": "diagram",
+      "diagramType": "comparison",
+      "visualText": "Subject + am / is / are + NOT + Verb-ing",
+      "description": "To make a negative sentence, simply add not after am, is, or are. For example: I am not sleeping. He is not watching television.",
+      "background": "dark",
+      "transition": "wipe"
+    },
+    {
+      "id": 6,
+      "title": "Question Form",
+      "duration": "00:11",
+      "kind": "diagram",
+      "diagramType": "timeline",
+      "visualText": "Am / Is / Are + Subject + Verb-ing?",
+      "description": "To ask a question, move am, is, or are before the subject. Are you listening carefully? Is she working on the project today?",
+      "background": "blue",
+      "transition": "slide"
+    },
+    {
+      "id": 7,
+      "title": "Conclusion & Review",
+      "duration": "00:10",
+      "kind": "text",
+      "visualText": "Practice: What are you doing right now?",
+      "description": "Remember the formula: am, is, or are plus verb-ing. Try writing three sentences describing what is happening around you right now.",
+      "background": "navy",
+      "transition": "fade"
+    }
+  ]
+}

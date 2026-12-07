@@ -67,10 +67,14 @@ function durationSeconds(value: unknown) {
 }
 
 export function validateProjectPayload(project: Record<string, any>) {
-  // Never allow a browser-supplied filesystem path to be passed to FFmpeg.
+  // Never allow browser-supplied filesystem paths to be passed to FFmpeg.
   delete project.audioFile;
+  delete project.backgroundMusicPath;
   if (typeof project.name === "string" && project.name.length > 200) {
     throw new Error("Project name is too long.");
+  }
+  if (project.aspectRatio !== undefined && !["16:9", "9:16", "1:1"].includes(String(project.aspectRatio))) {
+    throw new Error("Unsupported aspect ratio. Use 16:9, 9:16, or 1:1.");
   }
   if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
     throw new Error("The project must contain between 1 and 120 scenes and use schemaVersion 1.");
@@ -79,6 +83,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   let totalSeconds = 0;
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark"];
 
@@ -90,7 +95,9 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (!allowedKinds.includes(scene.kind) || !allowedTransitions.includes(scene.transition) || !allowedBackgrounds.includes(scene.background)) {
       throw new Error("A scene contains an unsupported type, transition, or background.");
     }
-    // Audio may only enter this renderer as an uploaded file or validated server-generated ttsAudioId.
+    if (scene.diagramType !== undefined && !allowedDiagramTypes.includes(String(scene.diagramType))) {
+      throw new Error("A scene contains an unsupported diagram type.");
+    }
     delete scene.audioSrc;
 
     const seconds = durationSeconds(scene?.duration);
@@ -136,7 +143,8 @@ export function validateProjectPayload(project: Record<string, any>) {
 export async function startRender(
   project: Record<string, any>,
   files: Map<number, File>,
-  audioFiles: Map<number, File> = new Map()
+  audioFiles: Map<number, File> = new Map(),
+  backgroundMusicFile?: File
 ) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
@@ -181,6 +189,18 @@ export async function startRender(
       await fs.writeFile(path.join(assetDir, filename), bytes, { flag: "wx" });
       scene[targetField] = "/render-assets/" + id + "/" + filename;
     };
+
+    if (backgroundMusicFile) {
+      const bytes = Buffer.from(await backgroundMusicFile.arrayBuffer());
+      totalAssetBytes += bytes.byteLength;
+      if (bytes.byteLength > 25 * 1024 * 1024 || totalAssetBytes > 50 * 1024 * 1024) {
+        throw new Error("Background music exceeds the upload limit.");
+      }
+      const ext = path.extname(backgroundMusicFile.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".mp3";
+      const musicPath = path.join(jobDir, "bgm" + ext);
+      await fs.writeFile(musicPath, bytes, { flag: "wx" });
+      project.backgroundMusicPath = musicPath;
+    }
 
     for (const scene of scenes) {
       const file = files.get(Number(scene.id));
@@ -298,6 +318,7 @@ export async function startRender(
         if (line.includes("Bundling Remotion")) job.message = "Preparing video scenes…";
         else if (line.includes("Rendering segment")) job.message = line.trim();
         else if (line.includes("Joining rendered segments")) job.message = "Joining video segments…";
+        else if (line.includes("Mixing background music")) job.message = "Mixing background music…";
         job.updatedAt = Date.now();
       }
       if (Date.now() - lastPersistAt > 1000) {

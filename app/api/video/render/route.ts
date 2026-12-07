@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
 
     const files = new Map<number, File>();
     const audioFiles = new Map<number, File>();
+    let backgroundMusicFile: File | undefined;
     let uploadBytes = 0;
     const supportedMimeTypes: Record<string, string[]> = {
       image: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"],
@@ -39,6 +40,19 @@ export async function POST(request: NextRequest) {
     };
 
     for (const [key, value] of form.entries()) {
+      if (key === "project-music" && value instanceof File) {
+        if (!supportedMimeTypes.audio.includes(value.type.toLowerCase())) {
+          return NextResponse.json({ error: "Unsupported background music audio format." }, { status: 400 });
+        }
+        if (value.size === 0 || value.size > 25 * 1024 * 1024) {
+          return NextResponse.json({ error: "Background music file must be between 1 byte and 25 MB." }, { status: 413 });
+        }
+        uploadBytes += value.size;
+        if (uploadBytes > 50 * 1024 * 1024) return NextResponse.json({ error: "The total media upload limit is 50 MB per video." }, { status: 413 });
+        backgroundMusicFile = value;
+        continue;
+      }
+
       const audioMatch = /^asset-audio-(\d+)$/.exec(key);
       if (audioMatch && value instanceof File) {
         const sceneId = Number(audioMatch[1]);
@@ -77,7 +91,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const job = await startRender(project, files, audioFiles);
+    const job = await startRender(project, files, audioFiles, backgroundMusicFile);
     return NextResponse.json(publicJob(job), { status: 202 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not start the render job." }, { status: 400 });
