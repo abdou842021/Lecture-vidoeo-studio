@@ -5,7 +5,7 @@ import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from 
 
 export type FreeMediaAsset = {
   id: string;
-  provider: "Pexels" | "Pixabay" | "Wikimedia Commons";
+  provider: "Pexels" | "Pixabay" | "Wikimedia Commons" | "Openverse" | "Unsplash";
   kind: "image" | "video";
   title: string;
   thumbnailUrl: string;
@@ -36,14 +36,15 @@ export default function FreeMediaLibrary({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
+  const [provider, setProvider] = useState("all");
   const [results, setResults] = useState<FreeMediaAsset[]>([]);
   const [providers, setProviders] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const visibleResults = useMemo(
-    () => results.filter((asset) => kind === "all" || asset.kind === kind),
-    [results, kind]
+    () => results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)),
+    [results, kind, provider]
   );
 
   async function search(event: FormEvent) {
@@ -72,7 +73,7 @@ export default function FreeMediaLibrary({
     <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="media-library-title">
       <section className="media-library-dialog">
         <header className="media-library-header">
-          <div><span>FREE STOCK MEDIA</span><h2 id="media-library-title">Media library</h2><p>Search photos and video clips for the selected scene. English keywords usually return broader results.</p></div>
+          <div><span>FREE STOCK MEDIA</span><h2 id="media-library-title">Media library</h2><p>Search stock photos, illustrations, diagrams and video clips across multiple free libraries.</p></div>
           <button className="media-library-close" onClick={onClose} aria-label="Close media library"><X size={19} /></button>
         </header>
 
@@ -88,7 +89,7 @@ export default function FreeMediaLibrary({
             <button type="button" className={kind === "image" ? "active" : ""} onClick={() => setKind("image")}><ImageIcon size={13} /> Photos</button>
             <button type="button" className={kind === "video" ? "active" : ""} onClick={() => setKind("video")}><Film size={13} /> Videos</button>
           </div>
-          <span>{visibleResults.length} results</span>
+          <div className="media-filter-row"><label htmlFor="media-provider-filter">Source</label><select id="media-provider-filter" value={provider} onChange={(event) => setProvider(event.target.value)}><option value="all">All sources</option><option value="Pixabay">Pixabay</option><option value="Pexels">Pexels</option><option value="Wikimedia Commons">Wikimedia Commons</option><option value="Openverse">Openverse</option><option value="Unsplash">Unsplash</option></select><span>{visibleResults.length} results</span></div>
         </div>
 
         <div className="media-provider-status">
@@ -117,7 +118,7 @@ export default function FreeMediaLibrary({
         </div>
 
         <footer className="media-library-footer">
-          <span>Always review the source page and license before publishing. Attribution is retained with the scene.</span>
+          <span>Review each source page and license before publishing. Attribution and license details are retained with the scene.</span>
           <div>
             <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Pexels</a>
             <a href="https://pixabay.com/" target="_blank" rel="noreferrer">Pixabay</a>
