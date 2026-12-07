@@ -18,6 +18,8 @@ type MediaAsset = {
   width?: number;
   height?: number;
   duration?: number;
+  authorUrl?: string;
+  downloadLocation?: string;
 };
 
 type SearchCache = { expiresAt: number; payload: ReturnType<typeof buildPayload> };
@@ -153,7 +155,7 @@ async function searchOpenverse(query: string): Promise<MediaAsset[]> {
 async function searchUnsplash(query: string): Promise<MediaAsset[]> {
   const key = process.env.UNSPLASH_ACCESS_KEY;
   if (!key) return [];
-  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=landscape", {
+  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=landscape&content_filter=high", {
     Authorization: "Client-ID " + key, "Accept-Version": "v1"
   });
   return (data.results || []).map((item: any) => ({
@@ -161,8 +163,8 @@ async function searchUnsplash(query: string): Promise<MediaAsset[]> {
     title: item.alt_description || item.description || "Unsplash photo",
     thumbnailUrl: item.urls?.small || item.urls?.thumb,
     mediaUrl: item.urls?.regular || item.urls?.full, sourceUrl: item.links?.html,
-    author: item.user?.name, license: "Unsplash License",
-    licenseUrl: "https://unsplash.com/license", width: item.width, height: item.height
+    author: item.user?.name, authorUrl: item.user?.links?.html, downloadLocation: item.links?.download_location,
+    license: "Unsplash License", licenseUrl: "https://unsplash.com/license", width: item.width, height: item.height
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
 
