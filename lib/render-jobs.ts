@@ -1,0 +1,159 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
+export type RenderJob = {
+  id: string;
+  status: RenderStatus;
+  progress: number;
+  message: string;
+  createdAt: number;
+  updatedAt: number;
+  outputPath: string;
+  error?: string;
+  child?: ChildProcess;
+};
+
+type Store = { jobs: Map<string, RenderJob>; activeJobId: string | null; requests: Map<string, number[]> };
+declare global { var __lectureStudioRenderStore: Store | undefined; }
+
+function store(): Store {
+  if (!globalThis.__lectureStudioRenderStore) {
+    globalThis.__lectureStudioRenderStore = { jobs: new Map(), activeJobId: null, requests: new Map() };
+  }
+  return globalThis.__lectureStudioRenderStore;
+}
+
+export function publicJob(job: RenderJob) {
+  return { id: job.id, status: job.status, progress: job.progress, message: job.message, createdAt: job.createdAt, updatedAt: job.updatedAt, error: job.error };
+}
+
+export function mayStartRender(ip: string) {
+  const state = store();
+  const now = Date.now();
+  const recent = (state.requests.get(ip) ?? []).filter((time) => now - time < 60 * 60 * 1000);
+  if (recent.length >= 3) return false;
+  recent.push(now);
+  state.requests.set(ip, recent);
+  return true;
+}
+
+export function activeRenderExists() { return store().activeJobId !== null; }
+
+export async function startRender(project: Record<string, any>, files: Map<number, File>) {
+  const state = store();
+  if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
+
+  const id = randomUUID();
+  const root = process.env.RENDER_DATA_DIR || path.join(os.tmpdir(), "lecture-studio-renders");
+  const jobDir = path.join(root, id);
+  const outputPath = path.join(jobDir, "final-video.mp4");
+  const assetDir = path.join(process.cwd(), "public", "render-assets", id);
+  await fs.mkdir(jobDir, { recursive: true });
+  await fs.mkdir(assetDir, { recursive: true });
+
+  try {
+    const scenes = project.scenes as Array<Record<string, any>>;
+    for (const scene of scenes) {
+      const file = files.get(Number(scene.id));
+      if (file) {
+        const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || (file.type.startsWith("audio/") ? ".mp3" : file.type.startsWith("video/") ? ".mp4" : ".jpg");
+        const filename = "scene-" + String(scene.id) + ext;
+        const bytes = Buffer.from(await file.arrayBuffer());
+        await fs.writeFile(path.join(assetDir, filename), bytes, { flag: "wx" });
+        scene.assetUrl = "/render-assets/" + id + "/" + filename;
+        scene.assetName = file.name;
+      } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("blob:")) {
+        throw new Error('The local file for scene "' + String(scene.title ?? scene.id) + '" is no longer available. Reattach it before exporting.');
+      }
+    }
+
+    const projectPath = path.join(jobDir, "project.json");
+    await fs.writeFile(projectPath, JSON.stringify(project), "utf8");
+    const job: RenderJob = {
+      id, status: "queued", progress: 1, message: "Preparing the Remotion render…",
+      createdAt: Date.now(), updatedAt: Date.now(), outputPath
+    };
+    state.jobs.set(id, job);
+    state.activeJobId = id;
+
+    const scriptPath = path.join(process.cwd(), "video-engine", "render-long-lecture.mjs");
+    const child = spawn(process.execPath, [scriptPath, projectPath, outputPath], {
+      cwd: process.cwd(),
+      env: { ...process.env, RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY || "1" },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    job.child = child;
+    job.status = "rendering";
+    job.message = "Rendering MP4 with Remotion…";
+    job.updatedAt = Date.now();
+
+    let stdoutBuffer = "";
+    const consume = (chunk: Buffer) => {
+      stdoutBuffer += chunk.toString();
+      const lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const match = /PROGRESS:\s*(\d{1,3})/.exec(line);
+        if (match) job.progress = Math.max(job.progress, Math.min(95, Number(match[1])));
+        if (line.includes("Bundling Remotion")) job.message = "Preparing video scenes…";
+        else if (line.includes("Rendering segment")) job.message = line.trim();
+        else if (line.includes("Joining rendered segments")) job.message = "Joining video segments…";
+        job.updatedAt = Date.now();
+      }
+    };
+    child.stdout?.on("data", consume);
+    child.stderr?.on("data", consume);
+    child.once("error", async (error) => {
+      job.status = "failed";
+      job.error = error.message;
+      job.message = "The render worker could not start.";
+      job.updatedAt = Date.now();
+      state.activeJobId = null;
+      await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
+    });
+    child.once("close", async (code, signal) => {
+      job.child = undefined;
+      state.activeJobId = null;
+      await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
+      if (job.status === "cancelled") return;
+      if (code === 0) {
+        job.status = "completed";
+        job.progress = 100;
+        job.message = "MP4 is ready to download.";
+      } else {
+        job.status = "failed";
+        job.error = "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
+        job.message = "Video rendering failed.";
+      }
+      job.updatedAt = Date.now();
+    });
+    return job;
+  } catch (error) {
+    await fs.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
+    await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function getRenderJob(id: string) { return store().jobs.get(id); }
+
+export function cancelRender(id: string) {
+  const job = store().jobs.get(id);
+  if (!job || job.status !== "rendering") return false;
+  job.status = "cancelled";
+  job.message = "Render cancelled.";
+  job.updatedAt = Date.now();
+  job.child?.kill("SIGTERM");
+  store().activeJobId = null;
+  return true;
+}
+
+export async function readRenderedVideo(id: string) {
+  const job = getRenderJob(id);
+  if (!job || job.status !== "completed") return null;
+  return fs.readFile(job.outputPath);
+}
