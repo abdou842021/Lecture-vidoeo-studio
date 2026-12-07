@@ -1,0 +1,45 @@
+name: End-to-End Video & Audio Verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22.12
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare Remotion Chromium
+        run: npx remotion browser ensure
+
+      - name: Run real TTS, media & Present Continuous MP4 E2E verification
+        run: node scripts/verify-e2e.mjs
+
+      - name: Upload verified Present Continuous MP4
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: present-continuous-verified-video
+          path: output/present-continuous-e2e.mp4
+          if-no-files-found: error
+          retention-days: 14
