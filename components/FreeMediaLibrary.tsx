@@ -124,7 +124,7 @@ export default function FreeMediaLibrary({
               </div>
               <div className="media-result-info">
                 <strong title={asset.title}>{asset.title}</strong>
-                <small>{asset.provider}{asset.author ? ` · ${asset.author}` : ""}</small>
+                <small>{asset.provider}{asset.author ? <> · {asset.authorUrl ? <a href={asset.authorUrl} target="_blank" rel="noreferrer">{asset.author}</a> : asset.author}</> : ""}</small>
                 <small>{asset.license || "Review source license"}</small>
                 <div>
                   <button type="button" onClick={() => selectAsset(asset)}>Add to scene</button>
@@ -136,7 +136,7 @@ export default function FreeMediaLibrary({
         </div>
 
         <footer className="media-library-footer">
-          <span>Review each source page and license before publishing. Attribution and license details are retained with the scene.</span>
+          <span>Review each source page and license before publishing. Unsplash selections are attribution-linked and registered with its API. Pixabay image URLs are temporary previews: download a local copy before publishing; permanent hotlinking is not permitted.</span>
           <div>
             <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Pexels</a>
             <a href="https://pixabay.com/" target="_blank" rel="noreferrer">Pixabay</a>
