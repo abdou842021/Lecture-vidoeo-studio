@@ -4,7 +4,7 @@ A private-workspace-oriented educational video editor prototype.
 
 ## Current status
 
-This first commit establishes the responsive editor interface and its client-side editing interactions:
+The repository now includes a responsive scene editor and an asynchronous Remotion + FFmpeg MP4 export path:
 - Scene list and scene selection
 - Editable scene title, duration, and narration notes
 - Add-scene workflow
@@ -71,7 +71,7 @@ npm install
 npm run video:render:lecture -- ./my-lecture.json ./output/full-lecture.mp4
 ```
 
-The renderer creates bounded video segments and joins them into one MP4, so total lecture length is not limited to a short browser recording. See [video-engine/remotion/LONG-LECTURE-RENDERING.md](video-engine/remotion/LONG-LECTURE-RENDERING.md) for requirements and media preparation. This is currently a worker/CLI export path, not an in-app cloud render service. Local uploaded files must still be copied to the worker's `public` folder and referenced with `assetUrl` or `audioSrc`.
+The renderer creates bounded video segments and joins them into one MP4, so total lecture length is not limited to a short browser recording. See [video-engine/remotion/LONG-LECTURE-RENDERING.md](video-engine/remotion/LONG-LECTURE-RENDERING.md) for requirements and media preparation. The editor now submits MP4 render jobs to its Node server, reports progress, supports cancellation, uploads local scene media, and downloads the resulting MP4. The server runs the Remotion renderer as a child process. It permits one active render at a time, limits projects to 120 scenes / 120 minutes, and caps uploads at 25 MB per file and 50 MB total. The current job registry is in process memory: a server restart or sleep can interrupt an active job and invalidate its download link. Configure `RENDER_DATA_DIR` to a writable persistent disk path to retain output files between routine process restarts, but a production-grade multi-instance queue and durable job database are still required for reliable long-running exports.
 
 
 ## Automatic storyboard and free media
@@ -80,3 +80,23 @@ The renderer creates bounded video segments and joins them into one MP4, so tota
 - The **Free media library** searches Wikimedia Commons without a key. Optional Pexels and Pixabay integrations can be enabled with server-side `PEXELS_API_KEY` and `PIXABAY_API_KEY` variables.
 - Each selected stock asset keeps its provider, source page, author and license metadata in the scene project. Review the source license before publication.
 - The automatic storyboard proposes scene structure and explanatory notes; it does not yet generate narration audio or automatically upload local files to a render worker.
+
+
+## In-app MP4 rendering on Render
+
+The editor's **Export MP4** action uses these endpoints:
+
+- `POST /api/video/render` — validates the project, stages uploaded assets, and starts a render.
+- `GET /api/video/render/:id` — reports status and progress.
+- `POST /api/video/render/:id/cancel` — stops the active render process.
+- `GET /api/video/render/:id/download` — streams the finished MP4.
+
+For a Render native Node service, install FFmpeg using the root-level `apt.txt` file. Set the build command to:
+
+```bash
+npm install && npx remotion browser ensure && npm run build
+```
+
+Use `npm start` as the start command. If a persistent disk is available, mount it and set `RENDER_DATA_DIR` to its mount path. The default output location is the instance temporary directory and is not durable.
+
+**Operational boundary:** the render process currently runs on the same Node service as the web app. Long 1080p renders can consume substantial CPU, memory and disk. Free instances may sleep or restart, and in-memory job status is not shared across instances. A separate always-on worker, durable queue, persistent job store and object storage are the next infrastructure step; these require deployment resources and credentials that are not present in this repository.
