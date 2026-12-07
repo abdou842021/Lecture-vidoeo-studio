@@ -38,6 +38,11 @@ export function mayStartRender(ip: string) {
   if (recent.length >= 3) return false;
   recent.push(now);
   state.requests.set(ip, recent);
+  if (state.requests.size > 1000) {
+    for (const [key, times] of state.requests) {
+      if (!times.some((time) => now - time < 60 * 60 * 1000)) state.requests.delete(key);
+    }
+  }
   return true;
 }
 
@@ -46,6 +51,13 @@ export function activeRenderExists() { return store().activeJobId !== null; }
 export async function startRender(project: Record<string, any>, files: Map<number, File>) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
+  const now = Date.now();
+  for (const [oldId, oldJob] of state.jobs) {
+    if (!oldJob.child && now - oldJob.updatedAt > 6 * 60 * 60 * 1000) {
+      state.jobs.delete(oldId);
+      await fs.rm(path.dirname(oldJob.outputPath), { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
 
   const id = randomUUID();
   const root = process.env.RENDER_DATA_DIR || path.join(os.tmpdir(), "lecture-studio-renders");
