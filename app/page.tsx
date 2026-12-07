@@ -15,6 +15,8 @@ import {
 
 type SceneKind = "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
+type EditorMode = "automatic" | "assisted" | "manual";
+type StudioProject = { schemaVersion: 1; name: string; mode: EditorMode; scenes: Scene[]; exportedAt: string };
 type Scene = {
   id: number;
   title: string;
@@ -65,6 +67,8 @@ export default function Home() {
   const [playing, setPlaying] = useState(false);
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
+  const [mode, setMode] = useState<EditorMode>("assisted");
+  const [projectLoaded, setProjectLoaded] = useState(false);
   const [showBeautifier, setShowBeautifier] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
   const [zoom, setZoom] = useState(68);
@@ -73,6 +77,7 @@ export default function Home() {
   const [history, setHistory] = useState<Scene[][]>([]);
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
+  const projectFileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,6 +89,35 @@ export default function Home() {
   useEffect(() => { setTransitionKey((value) => value + 1); }, [activeScene]);
 
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("lecture-studio-project-v1");
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<StudioProject>;
+        if (saved.schemaVersion === 1 && Array.isArray(saved.scenes) && saved.scenes.length) {
+          setScenes(saved.scenes);
+          if (typeof saved.name === "string") setProjectName(saved.name);
+          if (saved.mode === "automatic" || saved.mode === "assisted" || saved.mode === "manual") setMode(saved.mode);
+          setActiveScene(saved.scenes[0].id);
+        }
+      }
+    } catch {
+      setNotice("The previous local draft could not be read. A fresh project is open.");
+    } finally {
+      setProjectLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!projectLoaded) return;
+    try {
+      const payload: StudioProject = { schemaVersion: 1, name: projectName, mode, scenes, exportedAt: new Date().toISOString() };
+      window.localStorage.setItem("lecture-studio-project-v1", JSON.stringify(payload));
+    } catch {
+      setNotice("Browser storage is full. Export the project file to keep a backup.");
+    }
+  }, [projectLoaded, projectName, mode, scenes]);
+
+  useEffect(() => {
     if (!playing || scenes.length < 1) return;
     const current = scenes.findIndex((scene) => scene.id === activeScene);
     const wait = Math.max(1, durationSeconds(scenes[Math.max(0, current)]?.duration || "00:15")) * 1000;
@@ -93,6 +127,34 @@ export default function Home() {
     }, wait);
     return () => window.clearTimeout(timer);
   }, [playing, activeScene, scenes]);
+
+  function exportProject() {
+    const payload: StudioProject = { schemaVersion: 1, name: projectName, mode, scenes, exportedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${projectName.trim().replace(/[^a-z0-9-_]+/gi, "-") || "lecture-studio-project"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice("Editable project backup exported as JSON. This is not an MP4 video.");
+  }
+  async function importProject(file?: File) {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as Partial<StudioProject>;
+      if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.scenes) || !parsed.scenes.length) throw new Error("Unsupported project file.");
+      const valid = parsed.scenes.every((scene) => scene && typeof scene.id === "number" && typeof scene.title === "string" && typeof scene.duration === "string");
+      if (!valid) throw new Error("The project file contains invalid scene data.");
+      commit(parsed.scenes as Scene[]);
+      if (typeof parsed.name === "string") setProjectName(parsed.name);
+      if (parsed.mode === "automatic" || parsed.mode === "assisted" || parsed.mode === "manual") setMode(parsed.mode);
+      setActiveScene(parsed.scenes[0].id);
+      setNotice("Project imported. Changes are saved in this browser.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not import this project.");
+    }
+  }
 
   function commit(next: Scene[]) {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
@@ -208,17 +270,27 @@ export default function Home() {
         <div className="brand"><div className="brand-mark"><Clapperboard size={19} /></div><div><strong>Lecture Studio</strong><span>CREATIVE WORKSPACE</span></div></div>
         <div className="top-divider" />
         <button className="project-name" onClick={() => { const next = window.prompt("Project name", projectName); if (next?.trim()) setProjectName(next.trim()); }}>{projectName}<ChevronDown size={14} /></button>
-        <div className="save-state"><span className="save-dot" /> Local editing session</div>
+        <div className="save-state"><span className="save-dot" /> Autosaved in this browser</div>
         <div className="top-actions">
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Select a scene, then use the properties panel or the tool dock to edit it.")}><CircleHelp size={17} /></button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
-          <button className="share-button" onClick={() => setNotice("MP4 rendering is not connected yet. Your editable scene sequence is available in this session.")}>Export video <ChevronDown size={14} /></button>
+          <button className="icon-button" title="Import project backup" onClick={() => projectFileRef.current?.click()}><FolderOpen size={17} /></button>
+          <button className="share-button" onClick={exportProject}>Save project <ChevronDown size={14} /></button>
         </div>
       </header>
 
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
+      <div className="mode-toolbar">
+        <div className="mode-label"><Sparkles size={15} /><span>PRODUCTION MODE</span></div>
+        <div className="mode-options">
+          <button className={mode === "automatic" ? "active" : ""} onClick={() => setMode("automatic")}>Automatic</button>
+          <button className={mode === "assisted" ? "active" : ""} onClick={() => setMode("assisted")}>AI-assisted</button>
+          <button className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Manual editing</button>
+        </div>
+        <span className="mode-explanation">{mode === "automatic" ? "Target workflow: generate a complete draft automatically; generation service is not connected yet." : mode === "assisted" ? "Review and approve each AI-generated script, scene and visual before use." : "Edit scenes and timing directly. AI generation is optional."}</span>
+      </div>
       <div className="workspace">
         <aside className="left-panel">
           <DocumentReader />
@@ -332,6 +404,7 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
+      <input ref={projectFileRef} type="file" accept="application/json,.json" hidden onChange={(event) => { void importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {showMediaLibrary && <FreeMediaLibrary initialQuery={selected?.visualText || selected?.title || ""} onClose={() => setShowMediaLibrary(false)} onSelect={(asset: FreeMediaAsset) => { updateSelected({ kind: asset.kind, assetName: asset.title, assetUrl: asset.mediaUrl, assetSourceUrl: asset.sourceUrl, assetProvider: asset.provider, assetLicense: asset.license, assetLicenseUrl: asset.licenseUrl, visualText: asset.title }); setNotice(`${asset.provider} media attached to this scene. Review its license before publishing.`); setShowMediaLibrary(false); }} />}
