@@ -70,6 +70,8 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
         "image/avif": ".avif", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov"
       };
+      if (kind === "image" && !type.startsWith("image/")) throw new Error("The selected image URL did not return an image file.");
+      if (kind === "video" && !type.startsWith("video/") && type !== "application/octet-stream") throw new Error("The selected video URL did not return a video file.");
       if (known[type]) return known[type];
       if (kind === "video" && type === "application/octet-stream") return ".mp4";
       throw new Error("The selected media format is not supported for rendering (" + type + ").");
@@ -114,7 +116,21 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         const ext = extensionFor(contentType, String(scene.kind));
         const declaredSize = Number(response.headers.get("content-length") || 0);
         if (declaredSize > 25 * 1024 * 1024) throw new Error("A selected stock-media file exceeds the 25 MB per-file limit.");
-        const bytes = Buffer.from(await response.arrayBuffer());
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error("The media provider returned an empty response.");
+        const parts: Uint8Array[] = [];
+        let downloaded = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          downloaded += part.value.byteLength;
+          if (downloaded > 25 * 1024 * 1024) {
+            await reader.cancel();
+            throw new Error("A selected stock-media file exceeds the 25 MB per-file limit.");
+          }
+          parts.push(part.value);
+        }
+        const bytes = Buffer.concat(parts.map((part) => Buffer.from(part)));
         await saveAsset(scene, bytes, "scene-" + String(scene.id) + ext);
       }
     }
@@ -141,11 +157,13 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
     job.updatedAt = Date.now();
 
     let stdoutBuffer = "";
+    let logTail = "";
     const consume = (chunk: Buffer) => {
       stdoutBuffer += chunk.toString();
       const lines = stdoutBuffer.split(/\r?\n/);
       stdoutBuffer = lines.pop() ?? "";
       for (const line of lines) {
+        logTail = (logTail + line + "\\n").slice(-4000);
         const match = /PROGRESS:\s*(\d{1,3})/.exec(line);
         if (match) job.progress = Math.max(job.progress, Math.min(95, Number(match[1])));
         if (line.includes("Bundling Remotion")) job.message = "Preparing video scenes…";
@@ -175,13 +193,14 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
         job.message = "MP4 is ready to download.";
       } else {
         job.status = "failed";
-        job.error = "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
+        job.error = (logTail.trim() ? logTail.trim() + "\\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
         job.message = "Video rendering failed.";
       }
       job.updatedAt = Date.now();
     });
     return job;
   } catch (error) {
+    if (state.activeJobId === id) state.activeJobId = null;
     await fs.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
     await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
