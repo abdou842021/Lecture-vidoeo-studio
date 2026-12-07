@@ -62,7 +62,7 @@ Set `XAI_API_KEY` in the server environment (for example, Render environment var
 Endpoint: `POST /api/documents/analyze` with JSON body `{ "text": "..." }`.
 
 
-## Long-form MP4 export
+## Sample render test\n\nA three-scene Present Simple lesson is included at `examples/present-simple.project.json`. The `Render sample Present Simple lesson` GitHub Actions workflow generates an English voiceover, renders an MP4 through Remotion + FFmpeg, verifies its duration and audio/video streams, and uploads a temporary artifact. See [the test report](reports/present-simple-test-report.md) for verified results and remaining integration gaps.\n\n## Long-form MP4 export
 
 The repository now includes a Remotion-based worker renderer for complete lecture projects. Export the editable project JSON from the editor, then run the renderer on a computer or worker with Node.js 22+, FFmpeg on PATH, and Chromium-compatible Remotion dependencies:
 
