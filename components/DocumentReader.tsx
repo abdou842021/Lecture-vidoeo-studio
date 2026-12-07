@@ -17,7 +17,8 @@ export default function DocumentReader({ onCreateStoryboard }: { onCreateStorybo
   const [copied, setCopied] = useState(false);
   const [analysis, setAnalysis] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
-  const [storyboarding, setStoryboarding] = useState(false);\n  const [providerUsed, setProviderUsed] = useState("");
+  const [storyboarding, setStoryboarding] = useState(false);
+  const [providerUsed, setProviderUsed] = useState("");
 
   async function readFile(file?: File) {
     if (!file) return;
