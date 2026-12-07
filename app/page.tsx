@@ -75,6 +75,7 @@ export default function Home() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJobId, setExportJobId] = useState("");
+  const [isNarrationSpeaking, setIsNarrationSpeaking] = useState(false);
   const [localMediaFiles, setLocalMediaFiles] = useState<Record<number, File>>({});
   const projectInputRef = useRef<HTMLInputElement>(null);
   const [history, setHistory] = useState<Scene[][]>([]);
@@ -90,6 +91,33 @@ export default function Home() {
   const activeIndex = Math.max(0, scenes.findIndex((scene) => scene.id === activeScene));
 
   useEffect(() => { setTransitionKey((value) => value + 1); }, [activeScene]);
+
+  useEffect(() => {
+    return () => { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); };
+  }, []);
+
+  useEffect(() => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setIsNarrationSpeaking(false);
+  }, [activeScene]);
+
+  function previewNarration() {
+    if (!selected?.description?.trim()) { setNotice("Add narration text to this scene first."); return; }
+    if (!("speechSynthesis" in window)) { setNotice("This browser does not provide built-in speech synthesis."); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(selected.description);
+    utterance.lang = /[\u0600-\u06FF]/.test(selected.description) ? "ar" : "en-US";
+    utterance.rate = 0.95;
+    utterance.onend = () => setIsNarrationSpeaking(false);
+    utterance.onerror = () => { setIsNarrationSpeaking(false); setNotice("The browser could not play this narration preview."); };
+    window.speechSynthesis.speak(utterance);
+    setIsNarrationSpeaking(true);
+  }
+
+  function stopNarrationPreview() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setIsNarrationSpeaking(false);
+  }
 
   // Restore the last local draft once, then persist every meaningful edit.
   useEffect(() => {
@@ -494,6 +522,7 @@ export default function Home() {
               <div className="section-label">ON-SCREEN CONTENT</div>
               <label className="field-label">Title / visual text</label><textarea className="notes-field" rows={3} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Description / narration notes</label><textarea className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
+              <div className="scene-action-grid"><button onClick={isNarrationSpeaking ? stopNarrationPreview : previewNarration}><Volume2 size={14} />{isNarrationSpeaking ? "Stop voice preview" : "Preview voice · browser only"}</button></div>
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
             <div className="inspector-section">

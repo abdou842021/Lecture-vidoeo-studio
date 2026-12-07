@@ -13,6 +13,7 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
   const [error, setError] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [provider, setProvider] = useState("");
 
   async function beautify() {
     if (sourceText.trim().length < 80) return;
@@ -27,6 +28,7 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
       if (!response.ok) throw new Error(payload?.error || `Could not improve this lecture (HTTP ${response.status}).`);
       if (typeof payload?.improved !== "string" || !payload.improved.trim()) throw new Error("The AI returned an empty document.");
       setDraft(payload.improved);
+      setProvider(typeof payload.provider === "string" ? payload.provider : "AI");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not improve this lecture.");
     } finally { setBusy(false); }
@@ -85,7 +87,7 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
       {sourceText.trim().length < 80 && <p className="beautifier-empty">Upload a PDF, DOCX, or TXT lecture above to activate this workspace.</p>}
       {draft && <>
         <div className="beautifier-result-head">
-          <div><strong>Improved document</strong><span>{draft.length.toLocaleString()} characters · Editable draft</span></div>
+          <div><strong>Improved document</strong><span>{draft.length.toLocaleString()} characters · Editable draft · {provider || "AI"}</span></div>
           <div className="beautifier-actions">
             <button onClick={copyDraft}><Copy size={13} />{copied ? "Copied" : "Copy"}</button>
             <button onClick={downloadDraft}><Download size={13} />Download .md</button>
