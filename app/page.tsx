@@ -74,8 +74,9 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [exportJobId, setExportJobId] = useState("");
+  const [localMediaFiles, setLocalMediaFiles] = useState<Record<number, File>>({});
   const projectInputRef = useRef<HTMLInputElement>(null);
-  const exportAbortRef = useRef(false);
   const [history, setHistory] = useState<Scene[][]>([]);
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
@@ -96,7 +97,7 @@ export default function Home() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length) {
-          setScenes(parsed.scenes);
+          setScenes(parsed.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
           setProjectName(typeof parsed.projectName === "string" ? parsed.projectName : "Untitled educational video");
           setActiveScene(parsed.scenes[0].id);
         }
@@ -222,13 +223,16 @@ export default function Home() {
   }
   function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
-    updateSelected({ assetName: file.name, kind, visualText: file.name });
+    const previewUrl = URL.createObjectURL(file);
+    setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
+    updateSelected({ assetName: file.name, assetUrl: previewUrl, kind, visualText: file.name });
     setAssetName(file.name);
     setNotice(`${file.name} attached to the selected scene. The file remains local to this browser session.`);
   }
 
   function downloadProject() {
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, mode: "assisted", scenes, exportedAt: new Date().toISOString() };
+    const portableScenes = scenes.map(scene => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene);
+    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -253,7 +257,8 @@ export default function Home() {
           typeof scene.transition === "string"
         );
         if (!valid) throw new Error("The project file contains invalid scene data.");
-        setScenes(data.scenes);
+        setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
+        setLocalMediaFiles({});
         setProjectName(typeof data.name === "string" ? data.name : typeof data.projectName === "string" ? data.projectName : file.name.replace(/\\.lecture\\.json$/i, ""));
         setActiveScene(data.scenes[0].id);
         setHistory([]);
@@ -266,121 +271,89 @@ export default function Home() {
     reader.readAsText(file);
   }
 
-  function exportVideo() {
-    if (isExporting) { exportAbortRef.current = true; return; }
-    if (typeof MediaRecorder === "undefined") {
-      setNotice("This browser does not support video recording. Try the latest Chrome or Edge.");
+  async function exportVideo() {
+    if (isExporting) {
+      if (exportJobId) {
+        try {
+          await fetch(`/api/video/render/${exportJobId}/cancel`, { method: "POST" });
+          setNotice("Cancellation requested. The render worker is stopping safely…");
+        } catch {
+          setNotice("Could not send the cancellation request. The render may still be running.");
+        }
+      }
       return;
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = 1280;
-    canvas.height = 720;
-    const context = canvas.getContext("2d");
-    if (!context || typeof canvas.captureStream !== "function") {
-      setNotice("Canvas video export is not supported in this browser.");
-      return;
-    }
-    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
-    if (!mime) { setNotice("No supported WebM video encoder was found in this browser."); return; }
 
-    const stream = canvas.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType: mime });
-    const chunks: BlobPart[] = [];
-    const exportScenes = scenes.map(scene => ({ ...scene, seconds: Math.min(120, durationSeconds(scene.duration)) }));
-    const total = exportScenes.reduce((sum, scene) => sum + scene.seconds, 0);
-    let sceneIndex = 0;
-    let sceneStarted = performance.now();
-    let animation = 0;
-    exportAbortRef.current = false;
+    const invalidScene = scenes.find(scene => !/^\d{1,4}:\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59);
+    if (invalidScene) {
+      setNotice(`Correct the duration of “${invalidScene.title}” before exporting.`);
+      return;
+    }
+
     setIsExporting(true);
-    setExportProgress(0);
-    setNotice("Rendering a silent WebM preview from your scene storyboard…");
+    setExportProgress(1);
+    setNotice("Uploading the project and preparing an MP4 render…");
+    try {
+      const portableScenes = scenes.map(scene => ({
+        ...scene,
+        assetUrl: scene.assetUrl?.startsWith("blob:") ? undefined : scene.assetUrl
+      }));
+      const form = new FormData();
+      form.append("project", JSON.stringify({
+        app: "Lecture Studio",
+        schemaVersion: 1,
+        name: projectName,
+        mode: "assisted",
+        scenes: portableScenes
+      }));
+      for (const [sceneId, file] of Object.entries(localMediaFiles)) {
+        if (scenes.some(scene => scene.id === Number(sceneId))) {
+          form.append(`asset-${sceneId}`, file, file.name);
+        }
+      }
 
-    const draw = (scene: typeof exportScenes[number], elapsed: number) => {
-      if (!context) return;
-      const palettes: Record<string, [string, string, string]> = {
-        navy: ["#101d38", "#203e70", "#4169a8"],
-        blue: ["#244a9b", "#467bd0", "#8bb4ee"],
-        light: ["#f6f8fc", "#dfe9f8", "#c9d9f2"],
-        dark: ["#202630", "#343e4c", "#111827"]
-      };
-      const colors = palettes[scene.background] || palettes.navy;
-      const gradient = context.createLinearGradient(0, 0, 1280, 720);
-      gradient.addColorStop(0, colors[0]); gradient.addColorStop(.58, colors[1]); gradient.addColorStop(1, colors[2]);
-      context.fillStyle = gradient; context.fillRect(0, 0, 1280, 720);
-      const light = scene.background === "light";
-      const foreground = light ? "#20334f" : "#ffffff";
-      context.fillStyle = light ? "#4169e1" : "#a9c7ff";
-      context.font = "700 18px Arial"; context.fillText("LECTURE STUDIO  /  LEARNING EXPLAINED", 88, 92);
-      context.fillStyle = foreground;
-      const title = scene.visualText || scene.title;
-      const words = title.split(/\s+/);
-      let line = ""; let y = 290; const maxWidth = 1050;
-      context.font = "700 54px Arial";
-      for (const word of words) {
-        const test = line ? line + " " + word : word;
-        if (context.measureText(test).width > maxWidth && line) {
-          context.fillText(line, 88, y); line = word; y += 68;
-        } else line = test;
-      }
-      if (line) context.fillText(line, 88, y);
-      context.fillStyle = light ? "#425775" : "#d4e2f8";
-      context.font = "28px Arial";
-      const descWords = (scene.description || "").split(/\s+/);
-      line = ""; y += 76;
-      for (const word of descWords) {
-        const test = line ? line + " " + word : word;
-        if (context.measureText(test).width > maxWidth && line) {
-          context.fillText(line, 88, y); line = word; y += 40;
-        } else line = test;
-        if (y > 560) break;
-      }
-      if (line && y <= 560) context.fillText(line, 88, y);
-      context.fillStyle = light ? "#536987" : "#c5d8f5";
-      context.font = "700 16px Arial";
-      context.fillText(`SCENE ${String(sceneIndex + 1).padStart(2, "0")} / ${String(exportScenes.length).padStart(2, "0")}`, 88, 650);
-      context.fillText(projectName.slice(0, 48), 900, 650);
-      if (scene.transition !== "none" && elapsed < .45) {
-        context.fillStyle = `rgba(255,255,255,${Math.max(0, .22 * (1 - elapsed / .45))})`;
-        context.fillRect(0, 0, 1280, 720);
-      }
-    };
+      const started = await fetch("/api/video/render", { method: "POST", body: form });
+      const initial = await started.json();
+      if (!started.ok) throw new Error(initial.error || "The MP4 render could not be started.");
+      setExportJobId(initial.id);
 
-    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    recorder.onerror = () => {
-      cancelAnimationFrame(animation); stream.getTracks().forEach(track => track.stop());
-      setIsExporting(false); setNotice("Video export failed in the browser. Try fewer or shorter scenes.");
-    };
-    recorder.onstop = () => {
-      cancelAnimationFrame(animation);
-      stream.getTracks().forEach(track => track.stop());
-      if (!exportAbortRef.current && chunks.length) {
-        const blob = new Blob(chunks, { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url; a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.webm`;
-        a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-        setNotice("WebM video exported. This first browser renderer includes scene text and transitions, but not attached media or narration audio.");
-      } else setNotice("Video export cancelled.");
-      setIsExporting(false); setExportProgress(0);
-    };
+      while (true) {
+        await new Promise(resolve => window.setTimeout(resolve, 1400));
+        const statusResponse = await fetch(`/api/video/render/${initial.id}`, { cache: "no-store" });
+        const status = await statusResponse.json();
+        if (!statusResponse.ok) throw new Error(status.error || "Could not read render progress.");
+        setExportProgress(Number(status.progress) || 0);
+        setNotice(status.message || "Rendering MP4…");
 
-    recorder.start(1000);
-    const frame = (now: number) => {
-      if (exportAbortRef.current) { recorder.stop(); return; }
-      const scene = exportScenes[sceneIndex];
-      const elapsed = (now - sceneStarted) / 1000;
-      draw(scene, elapsed);
-      const completed = exportScenes.slice(0, sceneIndex).reduce((sum, item) => sum + item.seconds, 0) + Math.min(elapsed, scene.seconds);
-      setExportProgress(Math.min(100, Math.round(completed / total * 100)));
-      if (elapsed >= scene.seconds) {
-        sceneIndex++;
-        if (sceneIndex >= exportScenes.length) { recorder.stop(); return; }
-        sceneStarted = now;
+        if (status.status === "completed") {
+          const videoResponse = await fetch(status.downloadUrl);
+          if (!videoResponse.ok) {
+            const failure = await videoResponse.json().catch(() => ({}));
+            throw new Error(failure.error || "The MP4 is ready, but its download failed.");
+          }
+          const blob = await videoResponse.blob();
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.mp4`;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+          setNotice("MP4 exported successfully with the Remotion rendering engine.");
+          break;
+        }
+        if (status.status === "failed" || status.status === "cancelled") {
+          throw new Error(status.error || status.message || "The video render did not complete.");
+        }
       }
-      animation = requestAnimationFrame(frame);
-    };
-    animation = requestAnimationFrame(frame);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Video export failed.");
+    } finally {
+      setIsExporting(false);
+      setExportProgress(0);
+      setExportJobId("");
+    }
   }
 
   function applyGeneratedStoryboard(generated: GeneratedScene[]) {
@@ -395,6 +368,9 @@ export default function Home() {
 
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
+    const previousUrl = selected.assetUrl;
+    if (previousUrl?.startsWith("blob:")) URL.revokeObjectURL(previousUrl);
+    setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; });
     updateSelected({
       kind: asset.kind,
       assetName: asset.title,
@@ -432,7 +408,7 @@ export default function Home() {
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
           <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
           <button className="icon-button" title="Download project backup" onClick={downloadProject}><Download size={16}/></button>
-          <button className="share-button" onClick={exportVideo}>{isExporting ? "Cancel export" : "Export WebM"} <ChevronDown size={14} /></button>
+          <button className="share-button" onClick={exportVideo}>{isExporting ? "Cancel export" : "Export MP4"} <ChevronDown size={14} /></button>
         </div>
       </header>
 
@@ -514,7 +490,7 @@ export default function Home() {
               <div className="section-label">ON-SCREEN CONTENT</div>
               <label className="field-label">Title / visual text</label><textarea className="notes-field" rows={3} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Description / narration notes</label><textarea className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined })} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
             <div className="inspector-section">
               <div className="section-label">SCENE ACTIONS</div>
@@ -551,7 +527,7 @@ export default function Home() {
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-      {isExporting && <div className="upload-toast" role="status"><span>Rendering WebM · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={() => { exportAbortRef.current = true; }} aria-label="Cancel export"><X size={15}/></button></div>}
+      {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={selected?.title || ""} />}
