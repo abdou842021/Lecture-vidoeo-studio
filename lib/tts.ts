@@ -58,7 +58,6 @@ function generateSecMsGec(): string {
   const unixSec = Math.floor(Date.now() / 1000);
   const winSec = unixSec + WIN_EPOCH_OFFSET_SEC;
   const roundedWinSec = winSec - (winSec % 300);
-  // Multiply by 10,000,000 (100-ns ticks) via string suffix to preserve precision in JS numbers.
   const ticksStr = `${roundedWinSec}0000000${TRUSTED_CLIENT_TOKEN}`;
   return createHash("sha256").update(ticksStr, "ascii").digest("hex").toUpperCase();
 }
@@ -371,28 +370,6 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string): P
   });
 }
 
-async function synthesizeViaEdgeCli(text: string, voice: string, rate: string): Promise<Buffer> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-tts-cli-"));
-  const outMp3 = path.join(dir, "speech.mp3");
-  const args = ["--voice", voice, `--rate=${rate}`, "--text", text, "--write-media", outMp3];
-  try {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        execFile("edge-tts", args, { timeout: 25_000 }, (err) => (err ? reject(err) : resolve()));
-      });
-    } catch {
-      await new Promise<void>((resolve, reject) => {
-        execFile("python3", ["-m", "edge_tts", ...args], { timeout: 25_000 }, (err) => (err ? reject(err) : resolve()));
-      });
-    }
-    const buf = await fs.readFile(outMp3);
-    if (!buf.byteLength) throw new Error("edge-tts produced an empty audio file.");
-    return buf;
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
-}
-
 export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
@@ -402,32 +379,14 @@ export async function synthesizeSpeech(options: {
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
-  engine: "edge-ws" | "edge-cli";
+  engine: "edge-ws";
 }> {
   const text = options.text.replace(/\s+/g, " ").trim().slice(0, 3000);
   if (!text) throw new Error("Narration text is empty.");
   const voice = resolveVoice(text, options.voice);
   const rate = normalizeRate(options.rate);
 
-  let audio: Buffer;
-  let timings: WordTiming[] = [];
-  let engine: "edge-ws" | "edge-cli" = "edge-ws";
-
-  try {
-    const wsRes = await synthesizeViaEdgeWs(text, voice, rate);
-    audio = wsRes.audio;
-    timings = wsRes.timings;
-  } catch (wsError) {
-    try {
-      audio = await synthesizeViaEdgeCli(text, voice, rate);
-      engine = "edge-cli";
-    } catch {
-      throw new Error(
-        `Neural TTS synthesis failed: ${wsError instanceof Error ? wsError.message : "unknown error"}`
-      );
-    }
-  }
-
+  const { audio, timings } = await synthesizeViaEdgeWs(text, voice, rate);
   const probed = await probeMp3DurationSeconds(audio);
   const lastTimingSec = timings.length ? timings[timings.length - 1].endMs / 1000 : 0;
   const bitrateEstimateSec = audio.byteLength / 6000;
@@ -436,5 +395,5 @@ export async function synthesizeSpeech(options: {
   );
   const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000);
 
-  return { audio, voice, durationSeconds, captions, engine };
+  return { audio, voice, durationSeconds, captions, engine: "edge-ws" };
 }
