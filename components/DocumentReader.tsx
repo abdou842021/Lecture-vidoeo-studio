@@ -1,7 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Clapperboard, Sparkles } from "lucide-react";
+import {
+  FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle,
+  ChevronDown, ChevronUp, Clapperboard, Sparkles, ArrowUp, ArrowDown, Trash2, Merge, PenLine
+} from "lucide-react";
 import LectureBeautifier from "@/components/LectureBeautifier";
 
 export type GeneratedScene = {
@@ -9,6 +12,7 @@ export type GeneratedScene = {
   title: string;
   duration: string;
   kind: "title" | "text" | "diagram" | "image" | "video" | "caption";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
   description: string;
   visualText: string;
   background: string;
@@ -29,7 +33,37 @@ export type GeneratedScene = {
   captions?: { startMs: number; endMs: number; text: string }[];
 };
 
-type ExtractResult = { filename: string; format: string; pages?: number; words: number; characters: number; text: string; warnings: string[] };
+type ExtractResult = {
+  id: string;
+  filename: string;
+  format: string;
+  pages?: number;
+  words: number;
+  characters: number;
+  text: string;
+  warnings: string[];
+};
+
+function mergeDocuments(docs: ExtractResult[], cleanDuplicates: boolean): string {
+  if (!cleanDuplicates) {
+    return docs.map((d, i) => `=== Lecture ${i + 1}: ${d.filename} ===\n\n${d.text}`).join("\n\n");
+  }
+  const seen = new Set<string>();
+  const sections: string[] = [];
+  for (let i = 0; i < docs.length; i += 1) {
+    const doc = docs[i];
+    const lines = doc.text.split("\n");
+    const kept: string[] = [];
+    for (const line of lines) {
+      const normalized = line.trim().toLowerCase();
+      if (normalized.length > 24 && seen.has(normalized)) continue;
+      if (normalized.length > 24) seen.add(normalized);
+      kept.push(line);
+    }
+    sections.push(`=== Lecture ${i + 1}: ${doc.filename} ===\n\n${kept.join("\n").trim()}`);
+  }
+  return sections.join("\n\n");
+}
 
 export default function DocumentReader({
   onCreateStoryboard,
@@ -39,7 +73,10 @@ export default function DocumentReader({
   onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [result, setResult] = useState<ExtractResult | null>(null);
+  const [inputMode, setInputMode] = useState<"upload" | "script">("upload");
+  const [docs, setDocs] = useState<ExtractResult[]>([]);
+  const [editableText, setEditableText] = useState("");
+  const [activeFilename, setActiveFilename] = useState("lecture");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(true);
@@ -50,25 +87,67 @@ export default function DocumentReader({
   const [autoProducing, setAutoProducing] = useState(false);
   const [providerUsed, setProviderUsed] = useState("");
 
-  async function readFile(file?: File) {
-    if (!file) return;
-    setBusy(true); setError(""); setResult(null); setAnalysis(""); setProviderUsed("");
+  async function readFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    setError("");
+    setAnalysis("");
+    setProviderUsed("");
+    const newlyExtracted: ExtractResult[] = [];
     try {
-      const data = new FormData(); data.append("file", file);
-      const response = await fetch("/api/documents/extract", { method: "POST", body: data });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error || `تعذّرت قراءة الملف (HTTP ${response.status}).`);
-      if (!payload || typeof payload.text !== "string" || !payload.text.trim()) throw new Error("لم يُعثر على نص قابل للقراءة في الملف.");
-      setResult(payload as ExtractResult); setExpanded(true);
-    } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع أثناء قراءة الملف."); }
-    finally { setBusy(false); if (inputRef.current) inputRef.current.value = ""; }
+      for (let i = 0; i < fileList.length; i += 1) {
+        const file = fileList[i];
+        const data = new FormData();
+        data.append("file", file);
+        const response = await fetch("/api/documents/extract", { method: "POST", body: data });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(payload?.error || `Could not read ${file.name} (HTTP ${response.status}).`);
+        if (!payload || typeof payload.text !== "string" || !payload.text.trim()) {
+          throw new Error(`No readable text found in ${file.name}.`);
+        }
+        newlyExtracted.push({ ...(payload as Omit<ExtractResult, "id">), id: `${Date.now()}-${i}` });
+      }
+      const nextDocs = [...docs, ...newlyExtracted];
+      setDocs(nextDocs);
+      setActiveFilename(nextDocs.length === 1 ? nextDocs[0].filename : `merged-${nextDocs.length}-lectures`);
+      setEditableText(nextDocs.length === 1 ? nextDocs[0].text : mergeDocuments(nextDocs, false));
+      setExpanded(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unexpected error while reading files.");
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  function moveDoc(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= docs.length) return;
+    const next = [...docs];
+    [next[index], next[target]] = [next[target], next[index]];
+    setDocs(next);
+    setEditableText(mergeDocuments(next, false));
+  }
+
+  function removeDoc(id: string) {
+    const next = docs.filter((d) => d.id !== id);
+    setDocs(next);
+    setEditableText(next.length ? mergeDocuments(next, false) : "");
+  }
+
+  function applyMerge(cleanDuplicates: boolean) {
+    if (!docs.length) return;
+    setEditableText(mergeDocuments(docs, cleanDuplicates));
   }
 
   async function analyzeLecture() {
-    if (!result) return;
+    if (editableText.trim().length < 100) {
+      setError("Enter or extract at least 100 characters first.");
+      return;
+    }
     setAnalyzing(true); setError(""); setAnalysis("");
     try {
-      const response = await fetch("/api/documents/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });
+      const response = await fetch("/api/documents/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: editableText }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || `Lecture analysis failed (HTTP ${response.status}).`);
       if (typeof payload?.analysis !== "string" || !payload.analysis.trim()) throw new Error("The analysis service returned an empty result.");
@@ -79,10 +158,13 @@ export default function DocumentReader({
   }
 
   async function generateStoryboard() {
-    if (!result || !onCreateStoryboard) return;
+    if (!onCreateStoryboard || editableText.trim().length < 250) {
+      setError("Provide at least 250 characters to generate a storyboard.");
+      return;
+    }
     setStoryboarding(true); setError("");
     try {
-      const response = await fetch("/api/video/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text }) });
+      const response = await fetch("/api/video/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: editableText }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || "Storyboard generation failed.");
       if (!Array.isArray(payload?.scenes) || payload.scenes.length < 3) throw new Error("The AI did not return a usable storyboard.");
@@ -93,14 +175,17 @@ export default function DocumentReader({
   }
 
   async function autoProduceLectureVideo() {
-    if (!result || !onAutoProduceProject) return;
+    if (!onAutoProduceProject || editableText.trim().length < 40) {
+      setError("Provide at least 40 characters of lecture or script text first.");
+      return;
+    }
     setAutoProducing(true); setError("");
     try {
       const response = await fetch("/api/video/auto-produce", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lectureText: result.text,
+          lectureText: editableText,
           language: "auto",
           voice: "auto",
           autoMedia: true,
@@ -113,7 +198,7 @@ export default function DocumentReader({
         throw new Error("The AI did not return enough scenes.");
       }
       onAutoProduceProject({
-        projectName: String(payload.projectName || result.filename.replace(/\.[^.]+$/, "")),
+        projectName: String(payload.projectName || activeFilename.replace(/\.[^.]+$/, "")),
         scenes: payload.scenes as GeneratedScene[],
         provider: typeof payload.provider === "string" ? payload.provider : "AI",
         warnings: Array.isArray(payload.warnings) ? payload.warnings : []
@@ -127,40 +212,125 @@ export default function DocumentReader({
   }
 
   async function copyText() {
-    if (!result) return;
+    if (!editableText) return;
     try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser. Select the text and copy it manually.");
-      await navigator.clipboard.writeText(result.text); setCopied(true); window.setTimeout(() => setCopied(false), 1800);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not copy the extracted text."); }
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+      await navigator.clipboard.writeText(editableText); setCopied(true); window.setTimeout(() => setCopied(false), 1800);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not copy text."); }
   }
 
+  const isRtl = /[\u0600-\u06FF]/.test(editableText);
+  const hasText = editableText.trim().length > 0;
+
   return (
-    <section className="document-reader" aria-label="Document reader">
+    <section className="document-reader" aria-label="Lecture & script intake">
       <div className="document-reader-head">
         <div className="document-reader-icon"><FileText size={19} /></div>
-        <div className="document-reader-title"><strong>Lecture document reader</strong><span>PDF · DOCX · PPTX · TXT · text extraction</span></div>
-        <button className="document-upload-button" onClick={() => inputRef.current?.click()} disabled={busy}>
-          {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}{busy ? "Reading document…" : "Upload document"}
-        </button>
-        <input ref={inputRef} type="file" accept=".pdf,.docx,.pptx,.txt" hidden onChange={e => readFile(e.target.files?.[0])} />
-      </div>
-      <p className="document-reader-hint">Extracts selectable text from PDF pages, Word paragraphs and PowerPoint slides in reading order. Original files are processed for extraction and are not stored by this endpoint.</p>
-      {error && <div className="document-reader-error"><AlertCircle size={16} />{error}</div>}
-      {result && <>
-        <div className="document-reader-stats"><span><b>{result.format.toUpperCase()}</b> · {result.filename}</span>{result.pages !== undefined && <span>{result.format === "pptx" ? "slides" : "pages"}: {result.pages}</span>}<span>{result.words.toLocaleString()} words</span><span>{result.characters.toLocaleString()} characters</span></div>
-        {result.warnings.map((warning, i) => <div className="document-reader-warning" key={i}><AlertCircle size={15} />{warning}</div>)}
-        <div className="document-reader-preview-head"><strong>Extracted lecture text</strong><div><button onClick={copyText}><Copy size={14} />{copied ? "Copied" : "Copy text"}</button><button onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{expanded ? "Collapse" : "Expand"}</button></div></div>
-        {expanded && <pre className="document-reader-text">{result.text}</pre>}
-        <div className="document-reader-actions">
-          <div className="document-reader-ready"><CheckCircle2 size={15} />Text extraction complete</div>
-          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding || autoProducing}>{analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}{analyzing ? "Analyzing lecture…" : "Understand & structure with AI"}</button>
-          {onCreateStoryboard && <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing || autoProducing}>{storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}{storyboarding ? "Building storyboard…" : "Create timeline from document"}</button>}
-          {onAutoProduceProject && <button className="document-analyze-button autopilot-button" onClick={autoProduceLectureVideo} disabled={autoProducing || analyzing || storyboarding}>{autoProducing ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{autoProducing ? "Producing media & voice…" : "Auto-produce full video (Script + Media + Voice)"}</button>}
+        <div className="document-reader-title">
+          <strong>Lecture & script workspace</strong>
+          <span>PDF · DOCX · PPTX · TXT · Image OCR · Multi-merge</span>
         </div>
-        {providerUsed && <div className="document-reader-hint">AI provider used: {providerUsed}</div>}
-        {analysis && <section className="document-analysis"><div className="document-analysis-title">Lecture understanding · AI analysis</div><pre>{analysis}</pre></section>}
-      </>}
-      <LectureBeautifier sourceText={result?.text ?? ""} filename={result?.filename ?? "lecture"} />
+        <button className="document-upload-button" onClick={() => inputRef.current?.click()} disabled={busy}>
+          {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}
+          {busy ? "Reading…" : docs.length ? "Add lectures" : "Upload lectures"}
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept=".pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp"
+          hidden
+          onChange={e => void readFiles(e.target.files)}
+        />
+      </div>
+
+      <div className="reader-mode-tabs">
+        <button type="button" className={inputMode === "upload" ? "active" : ""} onClick={() => setInputMode("upload")}>
+          <Upload size={12} /> Files & merge ({docs.length})
+        </button>
+        <button type="button" className={inputMode === "script" ? "active" : ""} onClick={() => { setInputMode("script"); setExpanded(true); }}>
+          <PenLine size={12} /> Write / paste script
+        </button>
+      </div>
+
+      {error && <div className="document-reader-error"><AlertCircle size={16} />{error}</div>}
+
+      {inputMode === "upload" && docs.length > 0 && (
+        <div className="merge-queue">
+          {docs.map((doc, idx) => (
+            <div key={doc.id} className="merge-item">
+              <span className="merge-name">{idx + 1}. {doc.filename} ({doc.words}w)</span>
+              <div>
+                <button type="button" onClick={() => moveDoc(idx, -1)} disabled={idx === 0} title="Move up"><ArrowUp size={12} /></button>
+                <button type="button" onClick={() => moveDoc(idx, 1)} disabled={idx === docs.length - 1} title="Move down"><ArrowDown size={12} /></button>
+                <button type="button" onClick={() => removeDoc(doc.id)} title="Remove"><Trash2 size={12} /></button>
+              </div>
+            </div>
+          ))}
+          {docs.length > 1 && (
+            <div className="merge-actions">
+              <button type="button" onClick={() => applyMerge(false)}><Merge size={12} /> Merge as-is</button>
+              <button type="button" onClick={() => applyMerge(true)}><Sparkles size={12} /> Clean duplicates & merge</button>
+            </div>
+          )}
+          {docs.flatMap(d => d.warnings).map((warning, i) => (
+            <div className="document-reader-warning" key={i}><AlertCircle size={14} />{warning}</div>
+          ))}
+        </div>
+      )}
+
+      {(hasText || inputMode === "script") && (
+        <>
+          <div className="document-reader-preview-head">
+            <strong>Editable lecture / script ({editableText.length.toLocaleString()} chars)</strong>
+            <div>
+              {hasText && <button type="button" onClick={copyText}><Copy size={13} />{copied ? "Copied" : "Copy"}</button>}
+              <button type="button" onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}{expanded ? "Hide" : "Edit"}</button>
+            </div>
+          </div>
+          {expanded && (
+            <textarea
+              dir={isRtl ? "rtl" : "ltr"}
+              className="document-reader-editor"
+              rows={6}
+              placeholder="Paste your lecture, write a lesson script directly, or upload PDF/Word/PowerPoint/Image files above..."
+              value={editableText}
+              onChange={e => setEditableText(e.target.value)}
+            />
+          )}
+        </>
+      )}
+
+      {hasText && (
+        <div className="document-reader-actions">
+          <div className="document-reader-ready"><CheckCircle2 size={15} />Ready for AI & video production</div>
+          <button className="document-analyze-button" onClick={analyzeLecture} disabled={analyzing || storyboarding || autoProducing}>
+            {analyzing ? <LoaderCircle size={15} className="reader-spin" /> : null}
+            {analyzing ? "Analyzing lecture…" : "Analyze & extract concepts"}
+          </button>
+          {onCreateStoryboard && (
+            <button className="document-analyze-button storyboard-button" onClick={generateStoryboard} disabled={storyboarding || analyzing || autoProducing}>
+              {storyboarding ? <LoaderCircle size={15} className="reader-spin" /> : <Clapperboard size={15} />}
+              {storyboarding ? "Building storyboard…" : "Create scenes from text"}
+            </button>
+          )}
+          {onAutoProduceProject && (
+            <button className="document-analyze-button autopilot-button" onClick={autoProduceLectureVideo} disabled={autoProducing || analyzing || storyboarding}>
+              {autoProducing ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}
+              {autoProducing ? "Producing media & voice…" : "Auto-produce full video (Script + Media + Voice)"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {providerUsed && <div className="document-reader-hint">AI provider used: {providerUsed}</div>}
+      {analysis && (
+        <section className="document-analysis">
+          <div className="document-analysis-title">Lecture understanding · AI analysis</div>
+          <pre dir={/[\u0600-\u06FF]/.test(analysis) ? "rtl" : "ltr"}>{analysis}</pre>
+        </section>
+      )}
+      <LectureBeautifier sourceText={editableText} filename={activeFilename} />
     </section>
   );
 }
