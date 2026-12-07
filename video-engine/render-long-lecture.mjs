@@ -108,7 +108,7 @@ async function main() {
 
     const concatFile = path.join(temporaryDirectory, "segments.txt");
     const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
-    await fs.writeFile(concatFile, concatLines.join("\\n") + "\\n", "utf8");
+    await fs.writeFile(concatFile, concatLines.join(String.fromCharCode(10)) + String.fromCharCode(10), "utf8");
 
     console.log("Joining rendered segments into one continuous MP4...");
     await run("ffmpeg", [
