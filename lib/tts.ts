@@ -68,7 +68,7 @@ function normalizeSpokenText(raw: string): string {
     .replace(/\r?\n+/g, ". ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 3000);
+    .slice(0, 30000);
   if (!cleaned) return "";
   return /[.!?؟؛]$/.test(cleaned) ? cleaned : `${cleaned}.`;
 }
@@ -409,7 +409,7 @@ async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): P
   }
 }
 
-async function synthesizeViaEdgeWs(text: string, voice: string, rate: string, clockSkewSec = 0): Promise<{ audio: Buffer; timings: WordTiming[] }> {
+async function synthesizeViaEdgeWs(text: string, voice: string, rate: string, pitch: string, clockSkewSec = 0): Promise<{ audio: Buffer; timings: WordTiming[] }> {
   const connectionId = randomUUID().replace(/-/g, "");
   const requestId = randomUUID().replace(/-/g, "");
   const secMsGec = generateSecMsGec(clockSkewSec);
@@ -494,7 +494,7 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string, cl
       const ssml =
         `<speak version='1.0' xmlns='http://www.w3.org/2001/06/synthesis' xml:lang='${lang}'>` +
         `<voice name='${voice}'>` +
-        `<prosody pitch='+0Hz' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody>` +
+        `<prosody pitch='${pitch}' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody>` +
         `</voice></speak>`;
 
       const ssmlMsg =
@@ -613,16 +613,16 @@ async function synthesizeViaEdgeWs(text: string, voice: string, rate: string, cl
   });
 }
 
-async function synthesizeEdgeWithRetry(text: string, voice: string, rate: string): Promise<{ audio: Buffer; timings: WordTiming[] }> {
+async function synthesizeEdgeWithRetry(text: string, voice: string, rate: string, pitch: string): Promise<{ audio: Buffer; timings: WordTiming[] }> {
   try {
-    return await synthesizeViaEdgeWs(text, voice, rate, 0);
+    return await synthesizeViaEdgeWs(text, voice, rate, pitch, 0);
   } catch (err) {
     const typed = err as Error & { statusCode?: number; dateHeader?: string };
     if (typed.statusCode === 403 && typed.dateHeader) {
       const serverMs = Date.parse(typed.dateHeader);
       if (Number.isFinite(serverMs)) {
         const skewSec = Math.round((serverMs - Date.now()) / 1000);
-        return await synthesizeViaEdgeWs(text, voice, rate, skewSec);
+        return await synthesizeViaEdgeWs(text, voice, rate, pitch, skewSec);
       }
     }
     throw err;
@@ -633,6 +633,7 @@ export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
   rate?: string;
+  pitch?: string;
 }): Promise<{
   audio: Buffer;
   voice: string;
@@ -645,8 +646,9 @@ export async function synthesizeSpeech(options: {
   if (!text) throw new Error("Narration text is empty.");
   const requested = options.voice || "auto";
   const rate = normalizeRate(options.rate);
+  const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch) ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`) : "+0Hz";
 
-  const wantsGroq = requested.startsWith("groq:") || (requested === "auto" && Boolean(process.env.GROQ_API_KEY));
+  const wantsGroq = requested.startsWith("groq:");
   if (wantsGroq && process.env.GROQ_API_KEY) {
     try {
       const groqRes = await synthesizeViaGroqOrpheus(text, requested);
@@ -671,22 +673,25 @@ export async function synthesizeSpeech(options: {
   }
 
   const edgeVoice = resolveVoice(text, requested.startsWith("groq:") ? "auto" : requested);
-  const { audio: rawAudio, timings } = await synthesizeEdgeWithRetry(text, edgeVoice, rate);
-  if (!looksLikeMp3(rawAudio)) {
-    throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
-  }
-
+  const chunks = splitIntoSpeechChunks(text, 1800);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-mp3-"));
   try {
-    const rawFile = path.join(dir, "raw.mp3");
-    await fs.writeFile(rawFile, rawAudio);
-    const verified = await normalizeAndProbeFiles([rawFile], "mp3");
-    const lastTimingSec = timings.length ? (timings[timings.length - 1].endMs + 300) / 1000 : 0;
-    const bitrateEstimateSec = rawAudio.byteLength / 6000 + 0.3;
-    const durationSeconds = Number(
-      Math.max(1.5, verified.durationSeconds ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
-    );
-    const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000, verified.normalized ? 80 : 0);
+    const rawFiles: string[] = [];
+    let firstChunkTimings: WordTiming[] = [];
+    for (let i = 0; i < chunks.length; i += 1) {
+      const result = await synthesizeEdgeWithRetry(chunks[i], edgeVoice, rate, pitch);
+      if (!looksLikeMp3(result.audio)) throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
+      if (i === 0) firstChunkTimings = result.timings;
+      const rawFile = path.join(dir, `chunk-${i}.mp3`);
+      await fs.writeFile(rawFile, result.audio);
+      rawFiles.push(rawFile);
+    }
+    const verified = await normalizeAndProbeFiles(rawFiles, "mp3");
+    const bitrateEstimateSec = verified.buffer.byteLength / 6000 + 0.3;
+    const durationSeconds = Number(Math.max(1.5, verified.durationSeconds ?? bitrateEstimateSec).toFixed(2));
+    const captions = chunks.length === 1
+      ? buildCaptionsFromTimings(firstChunkTimings, text, durationSeconds * 1000, verified.normalized ? 80 : 0)
+      : buildCaptionsFromTimings([], text, durationSeconds * 1000, verified.normalized ? 80 : 0);
     return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws", mimeType: "audio/mpeg" };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
