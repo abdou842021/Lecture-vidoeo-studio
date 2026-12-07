@@ -76,10 +76,6 @@ export async function POST(request: NextRequest) {
       const match = /^asset-(\d+)$/.exec(key);
       if (!match || !(value instanceof File)) continue;
       if (!/^(image|video|audio)\//.test(value.type)) return NextResponse.json({ error: "Unsupported media type for " + value.name }, { status: 400 });
-      const scene = project.scenes.find((item: Record<string, any>) => Number(item.id) === Number(match[1]));
-      if (scene?.kind === "audio" && !value.type.startsWith("audio/")) return NextResponse.json({ error: "Audio scenes require an audio file." }, { status: 400 });
-      if (scene?.kind === "image" && !value.type.startsWith("image/")) return NextResponse.json({ error: "Image scenes require an image file." }, { status: 400 });
-      if (scene?.kind === "video" && !value.type.startsWith("video/")) return NextResponse.json({ error: "Video scenes require a video file." }, { status: 400 });
       if (value.size === 0) return NextResponse.json({ error: "An uploaded media file is empty." }, { status: 400 });
       if (value.size > 25 * 1024 * 1024) return NextResponse.json({ error: "Each uploaded media file must be 25 MB or smaller." }, { status: 413 });
       uploadBytes += value.size;
