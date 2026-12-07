@@ -89,14 +89,18 @@ const CANVA_TEMPLATES: Array<{
 ];
 
 const VOICE_OPTIONS = [
-  { id: "auto", label: "Auto-detect (Arabic / English)" },
-  { id: "ar-SA-ZariyahNeural", label: "العربية — زارية (أنثى)" },
-  { id: "ar-SA-HamedNeural", label: "العربية — حامد (ذكر)" },
-  { id: "ar-EG-SalmaNeural", label: "العربية المصرية — سلمى" },
-  { id: "ar-DZ-AminaNeural", label: "العربية الجزائرية — أمينة" },
-  { id: "en-US-AriaNeural", label: "English (US) — Aria" },
-  { id: "en-US-GuyNeural", label: "English (US) — Guy" },
-  { id: "fr-FR-DeniseNeural", label: "Français — Denise" }
+  { id: "auto", label: "Auto (Best Natural Voice)" },
+  { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
+  { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
+  { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
+  { id: "groq:troy", label: "Groq Orpheus — Troy (Natural EN)" },
+  { id: "ar-SA-ZariyahNeural", label: "Edge Neural — زارية (العربية)" },
+  { id: "ar-SA-HamedNeural", label: "Edge Neural — حامد (العربية)" },
+  { id: "ar-EG-SalmaNeural", label: "Edge Neural — سلمى (مصر)" },
+  { id: "ar-DZ-AminaNeural", label: "Edge Neural — أمينة (الجزائر)" },
+  { id: "en-US-AriaNeural", label: "Edge Neural — Aria (English US)" },
+  { id: "en-US-GuyNeural", label: "Edge Neural — Guy (English US)" },
+  { id: "fr-FR-DeniseNeural", label: "Edge Neural — Denise (Français)" }
 ];
 
 const initialScenes: Scene[] = [
@@ -167,6 +171,7 @@ export default function Home() {
   const [activeTool, setActiveTool] = useState("Select");
   const [playing, setPlaying] = useState(false);
   const [sceneElapsedSec, setSceneElapsedSec] = useState(0);
+  const [liveAudioMs, setLiveAudioMs] = useState(0);
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
@@ -189,7 +194,6 @@ export default function Home() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJobId, setExportJobId] = useState("");
-  const [isNarrationSpeaking, setIsNarrationSpeaking] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState("auto");
   const [ttsBusy, setTtsBusy] = useState(false);
   const [aiImageBusy, setAiImageBusy] = useState(false);
@@ -237,19 +241,33 @@ export default function Home() {
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
 
+  const activeCaptionText = useMemo(() => {
+    if (!showCaptions || !selected) return "";
+    if (selected.captions && selected.captions.length > 0) {
+      const cue = selected.captions.find((c) => liveAudioMs >= c.startMs && liveAudioMs <= c.endMs + 250);
+      if (cue?.text) return cue.text;
+      return selected.captions[0]?.text ?? "";
+    }
+    return selected.description || "";
+  }, [showCaptions, selected, liveAudioMs]);
+
+  const liveActiveStep = useMemo(() => {
+    const count = Math.max(1, selectedBullets.length);
+    const durMs = Math.max(1000, durationSeconds(selected?.duration || "00:15") * 1000);
+    return Math.min(count - 1, Math.floor((liveAudioMs / durMs) * count));
+  }, [selectedBullets.length, selected?.duration, liveAudioMs]);
+
   useEffect(() => {
     setTransitionKey((value) => value + 1);
     setSceneElapsedSec(0);
+    setLiveAudioMs(0);
   }, [activeScene]);
 
   useEffect(() => {
     setLocalOrigin(window.location.origin);
-    return () => { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); };
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    setIsNarrationSpeaking(false);
     const player = previewAudioRef.current;
     if (player) {
       player.pause();
@@ -371,7 +389,7 @@ export default function Home() {
     }
   }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
 
-  // Gapless continuous scene + audio playback
+  // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions)
   useEffect(() => {
     if (!playing || scenes.length < 1) return;
     const current = scenes.findIndex((scene) => scene.id === activeScene);
@@ -380,49 +398,59 @@ export default function Home() {
     const player = previewAudioRef.current;
     const hasAudio = Boolean(selectedAudioSrc && player);
 
-    let audioFinished = !hasAudio;
-    let timerFinished = false;
-    const advanceIfReady = () => {
-      if (!audioFinished || !timerFinished) return;
+    const advanceToNext = () => {
       if (current >= scenes.length - 1) {
         setPlaying(false);
         setSceneElapsedSec(0);
+        setLiveAudioMs(0);
       } else {
         setActiveScene(scenes[current + 1].id);
       }
     };
 
-    const tick = window.setInterval(() => {
-      setSceneElapsedSec((prev) => Math.min(targetSec, prev + 0.25));
-    }, 250);
-
-    const timer = window.setTimeout(() => {
-      timerFinished = true;
-      advanceIfReady();
-    }, targetSec * 1000);
-
-    const handleEnded = () => {
-      audioFinished = true;
-      advanceIfReady();
-    };
-
     if (hasAudio && player) {
+      let rafId = 0;
+      const syncFromAudio = () => {
+        const ms = (player.currentTime || 0) * 1000;
+        setLiveAudioMs(ms);
+        setSceneElapsedSec(ms / 1000);
+        rafId = window.requestAnimationFrame(syncFromAudio);
+      };
+      const onEnded = () => {
+        window.cancelAnimationFrame(rafId);
+        window.setTimeout(advanceToNext, 180);
+      };
+
       player.currentTime = 0;
-      player.addEventListener("ended", handleEnded, { once: true });
-      player.addEventListener("error", handleEnded, { once: true });
+      player.addEventListener("ended", onEnded, { once: true });
+      player.addEventListener("error", onEnded, { once: true });
+      rafId = window.requestAnimationFrame(syncFromAudio);
       void player.play().catch(() => {
-        audioFinished = true;
+        window.cancelAnimationFrame(rafId);
+        setNotice("Click Play again or check audio permissions to hear studio voiceover.");
       });
+
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        player.removeEventListener("ended", onEnded);
+        player.removeEventListener("error", onEnded);
+        player.pause();
+      };
     }
+
+    const tick = window.setInterval(() => {
+      setSceneElapsedSec((prev) => {
+        const next = Math.min(targetSec, prev + 0.15);
+        setLiveAudioMs(next * 1000);
+        return next;
+      });
+    }, 150);
+
+    const timer = window.setTimeout(advanceToNext, targetSec * 1000);
 
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(timer);
-      if (player) {
-        player.removeEventListener("ended", handleEnded);
-        player.removeEventListener("error", handleEnded);
-        player.pause();
-      }
     };
   }, [playing, activeScene, scenes, selectedAudioSrc]);
 
@@ -484,27 +512,38 @@ export default function Home() {
     }
   }
 
-  function previewNarration() {
+  async function playSingleSceneVoice() {
     if (!selected?.description?.trim()) { setNotice("Add narration text to this scene first."); return; }
-    if (selected.ttsAudioUrl && previewAudioRef.current) {
-      previewAudioRef.current.currentTime = 0;
-      void previewAudioRef.current.play().catch(() => setNotice("Could not play generated voice audio."));
+    if (selectedAudioSrc && previewAudioRef.current) {
+      const player = previewAudioRef.current;
+      if (!player.paused) {
+        player.pause();
+        return;
+      }
+      player.currentTime = 0;
+      void player.play().catch(() => setNotice("Could not play studio voice audio."));
       return;
     }
-    if (!("speechSynthesis" in window)) { setNotice("Generate neural voice (Free TTS) to hear crisp studio audio."); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(selected.description);
-    utterance.lang = /[\u0600-\u06FF]/.test(selected.description) ? "ar" : "en-US";
-    utterance.rate = 0.95;
-    utterance.onend = () => setIsNarrationSpeaking(false);
-    utterance.onerror = () => { setIsNarrationSpeaking(false); setNotice("Browser voice preview failed. Use 'Generate voice' for studio MP3 audio."); };
-    window.speechSynthesis.speak(utterance);
-    setIsNarrationSpeaking(true);
+    const generated = await generateSceneVoice(selected);
+    if (generated?.audioUrl && previewAudioRef.current) {
+      window.setTimeout(() => {
+        void previewAudioRef.current?.play().catch(() => undefined);
+      }, 150);
+    }
   }
 
-  function stopNarrationPreview() {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    setIsNarrationSpeaking(false);
+  async function playSyncedFullLesson() {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    const needsVoice = scenes.some((s) => s.description.trim() && !s.ttsAudioUrl);
+    if (needsVoice) {
+      setNotice("Generating natural neural voices for unvoiced scenes before playback…");
+      await voiceAllScenes(true);
+    }
+    if (activeIndex >= scenes.length - 1) setActiveScene(scenes[0].id);
+    setPlaying(true);
   }
 
   function commit(next: Scene[]) {
@@ -720,7 +759,7 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
-      const syncedDuration = formatDuration(Math.ceil(Number(data.durationSeconds || 5)) + 1);
+      const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
       setScenes(current => current.map(s => s.id === target.id ? {
         ...s,
         ttsAudioId: data.ttsAudioId,
@@ -730,7 +769,7 @@ export default function Home() {
         captions: data.captions,
         duration: syncedDuration
       } : s));
-      setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) verified for "${target.title}".`);
+      setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) ready for "${target.title}".`);
       return data;
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice synthesis failed.");
@@ -740,12 +779,13 @@ export default function Home() {
     }
   }
 
-  async function voiceAllScenes() {
+  async function voiceAllScenes(onlyMissing = false) {
     setTtsBusy(true);
     let okCount = 0;
     try {
       for (const scene of scenes) {
         if (!scene.description.trim()) continue;
+        if (onlyMissing && scene.ttsAudioUrl) continue;
         const res = await fetch("/api/video/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -753,7 +793,7 @@ export default function Home() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
-        const syncedDuration = formatDuration(Math.ceil(Number(data.durationSeconds || 5)) + 1);
+        const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
         setScenes(current => current.map(s => s.id === scene.id ? {
           ...s,
           ttsAudioId: data.ttsAudioId,
@@ -765,7 +805,7 @@ export default function Home() {
         } : s));
         okCount += 1;
       }
-      setNotice(`Generated & verified smooth MP3 voiceover for ${okCount} scenes.`);
+      if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice generation stopped.");
     } finally {
@@ -923,7 +963,7 @@ export default function Home() {
   function downloadStandaloneHtmlLesson() {
     const safeTitle = projectName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const safeScenes = JSON.stringify(sanitizeScenesForStorage(scenes)).replace(/</g, "\\u003c");
-    const html = `<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><style>body{margin:0;font-family:system-ui,sans-serif;background:#0b1730;color:#fff;display:flex;flex-direction:column;min-height:100vh}header{padding:14px 20px;background:#101f3d;display:flex;justify-content:space-between;align-items:center}main{flex:1;display:grid;place-items:center;padding:20px}.card{max-width:860px;width:100%;background:#162b52;border-radius:18px;padding:34px;box-shadow:0 20px 50px rgba(0,0,0,.4)}h1{margin:10px 0;font-size:32px}p{line-height:1.7;color:#cfe0ff;font-size:18px}footer{padding:14px 20px;display:flex;justify-content:center;gap:12px;background:#101f3d}button{padding:10px 18px;border:0;border-radius:8px;background:#3459bd;color:#fff;font-weight:700;cursor:pointer}</style></head><body><header><strong>${safeTitle}</strong><span id="counter"></span></header><main><div class="card"><div id="eyebrow" style="color:#82aaff;font-size:12px;font-weight:700"></div><h1 id="title"></h1><p id="desc"></p></div></main><footer><button onclick="prev()">Previous</button><button onclick="speak()">Speak</button><button onclick="next()">Next</button></footer><script>const scenes=${safeScenes};let i=0;function show(){const s=scenes[i];document.getElementById('counter').textContent=(i+1)+' / '+scenes.length;document.getElementById('eyebrow').textContent=s.title;document.getElementById('title').textContent=s.visualText||s.title;document.getElementById('desc').textContent=s.description;}function next(){i=(i+1)%scenes.length;show();}function prev(){i=(i-1+scenes.length)%scenes.length;show();}function speak(){if('speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(scenes[i].description);u.lang=/[\\u0600-\\u06FF]/.test(scenes[i].description)?'ar':'en-US';speechSynthesis.speak(u);}}show();</script></body></html>`;
+    const html = `<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><style>body{margin:0;font-family:system-ui,sans-serif;background:#0b1730;color:#fff;display:flex;flex-direction:column;min-height:100vh}header{padding:14px 20px;background:#101f3d;display:flex;justify-content:space-between;align-items:center}main{flex:1;display:grid;place-items:center;padding:20px}.card{max-width:860px;width:100%;background:#162b52;border-radius:18px;padding:34px;box-shadow:0 20px 50px rgba(0,0,0,.4)}h1{margin:10px 0;font-size:32px}p{line-height:1.7;color:#cfe0ff;font-size:18px}footer{padding:14px 20px;display:flex;justify-content:center;gap:12px;background:#101f3d}button{padding:10px 18px;border:0;border-radius:8px;background:#3459bd;color:#fff;font-weight:700;cursor:pointer}</style></head><body><header><strong>${safeTitle}</strong><span id="counter"></span></header><main><div class="card"><div id="eyebrow" style="color:#82aaff;font-size:12px;font-weight:700"></div><h1 id="title"></h1><p id="desc"></p></div></main><footer><button onclick="prev()">Previous</button><button onclick="next()">Next</button></footer><script>const scenes=${safeScenes};let i=0;function show(){const s=scenes[i];document.getElementById('counter').textContent=(i+1)+' / '+scenes.length;document.getElementById('eyebrow').textContent=s.title;document.getElementById('title').textContent=s.visualText||s.title;document.getElementById('desc').textContent=s.description;}function next(){i=(i+1)%scenes.length;show();}function prev(){i=(i-1+scenes.length)%scenes.length;show();}show();</script></body></html>`;
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1176,7 +1216,7 @@ export default function Home() {
           <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
           <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
-          <button className="nav-item" onClick={voiceAllScenes} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Free TTS)"}</button>
+          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Natural TTS)"}</button>
           <div className="panel-separator" />
           <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
@@ -1230,7 +1270,11 @@ export default function Home() {
                     <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}</div>
                     <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
                     <ul className="canvas-bullets">
-                      {selectedBullets.slice(0, 3).map((b, i) => <li key={i}><b style={{ color: accent }}>●</b> {b}</li>)}
+                      {selectedBullets.slice(0, 3).map((b, i) => (
+                        <li key={i} className={playing && i === liveActiveStep ? "active-step" : ""} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}>
+                          <b style={{ color: accent }}>●</b> {b}
+                        </li>
+                      ))}
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
@@ -1244,36 +1288,39 @@ export default function Home() {
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className="canvas-diagram-box" style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
                       ))}
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className="canvas-check-item"><span style={{ background: accent }}>✓</span>{b}</div>
+                        <div key={i} className={`canvas-check-item ${playing && i === liveActiveStep ? "active-step" : ""}`} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}><span style={{ background: accent }}>✓</span>{b}</div>
                       ))}
                     </div>
                   ) : (
                     <p>{selected?.description}</p>
                   )}
-                  {showCaptions && (selected?.captions?.[0]?.text || selected?.description) && (
-                    <div className="canvas-caption-preview">{selected?.captions?.[0]?.text || selected?.description}</div>
+                  {activeCaptionText && (
+                    <div className="canvas-caption-preview">{activeCaptionText}</div>
                   )}
                   <div className="canvas-bottom"><span>LECTURE VIDEO STUDIO</span><span>{selected?.ttsAudioUrl ? "VOICE SYNCED" : "VISUAL PREVIEW"}</span></div>
                 </div>
+              )}
+              {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
+                <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
           <div className="playback-bar">
             <div className="playback-left">
-              <button className="play-button" onClick={() => { if (activeIndex >= scenes.length - 1 && !playing) setActiveScene(scenes[0].id); setPlaying(!playing); }} aria-label={playing ? "Pause preview" : "Play preview"}>
-                {playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+              <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy} aria-label={playing ? "Pause preview" : "Play synced preview"}>
+                {ttsBusy ? <LoaderCircle size={13} className="reader-spin" /> : playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
               </button>
-              <span className="timecode">{playing ? "PLAYING" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
+              <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
             <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
-            <button className="icon-button small" aria-label="Play or pause scene audio" title="Play or pause scene audio" onClick={() => { const player = previewAudioRef.current; if (!player || !selectedAudioSrc) { previewNarration(); return; } if (player.paused) void player.play().catch(() => setNotice("This audio format could not be played.")); else player.pause(); }}><Volume2 size={16} /></button>
+            <button className="icon-button small" aria-label="Play or generate scene voice" title="Play or generate scene voice" onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Volume2 size={16} /></button>
           </div>
         </section>
 
@@ -1328,13 +1375,13 @@ export default function Home() {
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
               <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
-              <label className="field-label">Neural voice</label>
+              <label className="field-label">Natural neural voice</label>
               <select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
               <div className="scene-action-grid" style={{ marginTop: 8 }}>
                 <button onClick={() => void generateSceneVoice()} disabled={ttsBusy}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}Generate voice</button>
-                <button onClick={isNarrationSpeaking ? stopNarrationPreview : previewNarration}><Play size={14} />{isNarrationSpeaking ? "Stop" : "Preview voice"}</button>
+                <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Play size={14} />Listen</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
@@ -1369,7 +1416,7 @@ export default function Home() {
               </div>
             </div>
           </>}
-          <div className="inspector-foot"><WandSparkles size={15} /><span>Free Groq AI + Stock Media + Verified Neural TTS + Remotion MP4 Export.</span></div>
+          <div className="inspector-foot"><WandSparkles size={15} /><span>Groq Orpheus + Edge Neural TTS + Stock Media + Remotion MP4 Export.</span></div>
         </aside>
       </div>
 
