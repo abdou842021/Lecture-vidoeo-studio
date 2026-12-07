@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "video:studio": "remotion studio video-engine/remotion/index.ts",
-    "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
+    "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4",
+    "video:render:lecture": "node video-engine/render-long-lecture.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -21,7 +22,8 @@
     "d3": "7.9.2",
     "mermaid": "12.4.1",
     "remotion": "4.0.548",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "@remotion/bundler": "4.0.548"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
