@@ -244,18 +244,27 @@ export default function Home() {
   const activeCaptionText = useMemo(() => {
     if (!showCaptions || !selected) return "";
     if (selected.captions && selected.captions.length > 0) {
-      const cue = selected.captions.find((c) => liveAudioMs >= c.startMs && liveAudioMs <= c.endMs + 250);
-      if (cue?.text) return cue.text;
-      return selected.captions[0]?.text ?? "";
+      let currentCue = selected.captions[0];
+      for (const cue of selected.captions) {
+        if (liveAudioMs >= cue.startMs - 80) {
+          currentCue = cue;
+        } else {
+          break;
+        }
+      }
+      return currentCue?.text ?? "";
     }
     return selected.description || "";
   }, [showCaptions, selected, liveAudioMs]);
 
   const liveActiveStep = useMemo(() => {
     const count = Math.max(1, selectedBullets.length);
-    const durMs = Math.max(1000, durationSeconds(selected?.duration || "00:15") * 1000);
+    const baseSec = selected?.audioDurationSec && selected.audioDurationSec > 1
+      ? selected.audioDurationSec
+      : durationSeconds(selected?.duration || "00:15");
+    const durMs = Math.max(1000, baseSec * 1000);
     return Math.min(count - 1, Math.floor((liveAudioMs / durMs) * count));
-  }, [selectedBullets.length, selected?.duration, liveAudioMs]);
+  }, [selectedBullets.length, selected?.audioDurationSec, selected?.duration, liveAudioMs]);
 
   useEffect(() => {
     setTransitionKey((value) => value + 1);
@@ -410,6 +419,7 @@ export default function Home() {
 
     if (hasAudio && player) {
       let rafId = 0;
+      let endTimer: number | undefined;
       const syncFromAudio = () => {
         const ms = (player.currentTime || 0) * 1000;
         setLiveAudioMs(ms);
@@ -418,7 +428,7 @@ export default function Home() {
       };
       const onEnded = () => {
         window.cancelAnimationFrame(rafId);
-        window.setTimeout(advanceToNext, 180);
+        endTimer = window.setTimeout(advanceToNext, 180);
       };
 
       player.currentTime = 0;
@@ -427,11 +437,13 @@ export default function Home() {
       rafId = window.requestAnimationFrame(syncFromAudio);
       void player.play().catch(() => {
         window.cancelAnimationFrame(rafId);
-        setNotice("Click Play again or check audio permissions to hear studio voiceover.");
+        setPlaying(false);
+        setNotice("Click Play again to start studio audio playback.");
       });
 
       return () => {
         window.cancelAnimationFrame(rafId);
+        if (endTimer !== undefined) window.clearTimeout(endTimer);
         player.removeEventListener("ended", onEnded);
         player.removeEventListener("error", onEnded);
         player.pause();
