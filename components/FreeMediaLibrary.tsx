@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from "lucide-react";
 
 export type FreeMediaAsset = {
@@ -44,7 +44,7 @@ export default function FreeMediaLibrary({
     [results, kind]
   );
 
-  async function search(event: React.FormEvent) {
+  async function search(event: FormEvent) {
     event.preventDefault();
     if (query.trim().length < 2) {
       setError("Enter at least two characters.");
