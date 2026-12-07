@@ -80,9 +80,9 @@ export async function POST(request: NextRequest) {
     for (const [key, value] of form.entries()) {
       const match = /^asset-(\\d+)$/.exec(key);
       if (!match || !(value instanceof File)) continue;
-      const scene = project.scenes.find((item: Record<string, any>) => Number(item.id) === Number(match[1]));
+      const scene: Record<string, any> | undefined = (project.scenes as Array<Record<string, any>>).find((item) => Number(item.id) === Number(match[1]));
       if (!scene) continue;
-      const category = scene.kind === "audio" ? "audio" : scene.kind === "video" ? "video" : scene.kind === "image" ? "image" : null;
+      const category: "audio" | "video" | "image" | null = scene.kind === "audio" ? "audio" : scene.kind === "video" ? "video" : scene.kind === "image" ? "image" : null;
       if (!category || !supportedMimeTypes[category].includes(value.type.toLowerCase())) {
         return NextResponse.json({ error: "Unsupported media format for " + String(scene.title) + ". Use JPEG, PNG, WebP, GIF or AVIF images; MP4 or WebM video; MP3, AAC, WAV, OGG or WebM audio." }, { status: 400 });
       }
