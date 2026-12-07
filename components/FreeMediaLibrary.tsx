@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from "lucide-react";
 
 export type FreeMediaAsset = {
@@ -65,16 +65,12 @@ export default function FreeMediaLibrary({
     onSelect(asset);
   }
 
-  async function search(event: FormEvent) {
-    event.preventDefault();
-    if (query.trim().length < 2) {
-      setError("Enter at least two characters.");
-      return;
-    }
+  async function runSearch(term: string) {
+    if (term.trim().length < 2) return;
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/media/search?q=${encodeURIComponent(query.trim())}`);
+      const response = await fetch(`/api/media/search?q=${encodeURIComponent(term.trim().slice(0, 100))}`);
       const data = await response.json() as SearchResponse;
       if (!response.ok) throw new Error(data.error || "Media search failed.");
       setResults(data.results || []);
@@ -86,6 +82,21 @@ export default function FreeMediaLibrary({
       setLoading(false);
     }
   }
+
+  async function search(event: FormEvent) {
+    event.preventDefault();
+    if (query.trim().length < 2) {
+      setError("Enter at least two characters.");
+      return;
+    }
+    await runSearch(query);
+  }
+
+  useEffect(() => {
+    if (initialQuery.trim().length >= 2) void runSearch(initialQuery);
+    // Search once when the media panel opens for the currently selected scene.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   return (
     <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="media-library-title">
