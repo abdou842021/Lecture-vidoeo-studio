@@ -122,6 +122,22 @@ async function main() {
       "-c", "copy", "-movflags", "+faststart", finalPath
     ]);
 
+    // Mux an optional project-level narration track after rendering the visuals.
+    // This keeps local audio assets independent from Remotion's temporary bundle directory.
+    if (project.audioFile) {
+      const audioPath = path.resolve(String(project.audioFile));
+      await fs.access(audioPath);
+      const muxedPath = finalPath.replace(/\\.mp4$/i, ".with-audio.mp4");
+      console.log("Adding project narration audio...");
+      await run("ffmpeg", [
+        "-y", "-i", finalPath, "-i", audioPath,
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        "-af", "apad", "-shortest", "-movflags", "+faststart", muxedPath
+      ]);
+      await fs.rename(muxedPath, finalPath);
+    }
+
     console.log("Completed: " + finalPath);
     console.log("Total scenes: " + scenes.length + " | Render segments: " + chunks.length);
   } finally {
