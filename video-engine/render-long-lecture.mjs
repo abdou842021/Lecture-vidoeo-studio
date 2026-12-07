@@ -7,6 +7,10 @@ import { renderMedia, selectComposition } from "@remotion/renderer";
 
 const FPS = 30;
 const MAX_CHUNK_SECONDS = 300;
+const configuredConcurrency = Number(process.env.RENDER_CONCURRENCY || 1);
+const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
+  ? Math.max(1, Math.min(2, configuredConcurrency))
+  : 1;
 
 function parseDuration(value) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
@@ -103,7 +107,7 @@ async function main() {
         codec: "h264",
         outputLocation: chunkPath,
         inputProps,
-        concurrency: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)))
+        concurrency: RENDER_CONCURRENCY
       });
       chunkPaths.push(chunkPath);
     }
