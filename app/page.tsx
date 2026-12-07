@@ -201,6 +201,7 @@ export default function Home() {
   const [selectedRate, setSelectedRate] = useState("+0%");
   const [selectedPitch, setSelectedPitch] = useState("+0Hz");
   const [ttsBusy, setTtsBusy] = useState(false);
+  const [voicePreviewBusy, setVoicePreviewBusy] = useState(false);
   const [aiImageBusy, setAiImageBusy] = useState(false);
   const [directorPrompt, setDirectorPrompt] = useState("");
   const [directorLanguage, setDirectorLanguage] = useState("auto");
@@ -759,6 +760,36 @@ export default function Home() {
     setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
     setNotice(`${file.name} attached to "${selected.title}".`);
+  }
+
+  async function previewSelectedVoice() {
+    const voice = selected?.narrationVoice ?? selectedVoice;
+    const rate = selected?.narrationRate ?? selectedRate;
+    const pitch = selected?.narrationPitch ?? selectedPitch;
+    const isArabic = voice.startsWith("ar-") || voice === "groq:noura" || voice === "groq:fahad";
+    const isFrench = voice.startsWith("fr-");
+    const sampleText = isArabic
+      ? "مرحبًا بكم في هذا الدرس. سنشرح الفكرة خطوةً خطوة، مع أمثلة واضحة."
+      : isFrench
+        ? "Bienvenue dans cette leçon. Nous allons expliquer cette idée étape par étape, avec des exemples simples."
+        : "Welcome to this lesson. We will explain the idea step by step, using clear and practical examples.";
+    setVoicePreviewBusy(true);
+    try {
+      const response = await fetch("/api/video/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sampleText, voice, rate, pitch })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Voice preview failed.");
+      const player = new Audio(data.audioUrl);
+      await player.play();
+      setNotice("Previewing " + data.voice + " · " + Math.round(data.durationSeconds || 0) + "s. This sample is not attached to the scene.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not preview this voice.");
+    } finally {
+      setVoicePreviewBusy(false);
+    }
   }
 
   async function generateSceneVoice(sceneToVoice?: Scene) {
@@ -1416,10 +1447,12 @@ export default function Home() {
               </div>
               <div className="attached-asset"><AudioLines size={14} /><span>{selected.ttsAudioUrl ? `Generated: ${selected.ttsVoice ?? "voice"} · ${selected.audioDurationSec ?? "?"}s` : `Settings for this scene · ${(selected.narrationVoice ?? selectedVoice) === "auto" ? "Automatic voice" : (VOICE_OPTIONS.find(v => v.id === (selected.narrationVoice ?? selectedVoice))?.label ?? selected.narrationVoice)}`}</span></div>
               <div className="scene-action-grid" style={{ marginTop: 8 }}>
+                <button onClick={() => void previewSelectedVoice()} disabled={voicePreviewBusy || ttsBusy}>{voicePreviewBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Play size={14} />}Preview voice</button>
                 <button onClick={() => void generateSceneVoice()} disabled={ttsBusy || !selected.description.trim()}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}{selected.ttsAudioUrl ? "Regenerate voice" : "Generate voice"}</button>
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
                 <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined }))); setNotice("Voice settings applied to all scenes. Existing voiceovers were cleared so they can be regenerated consistently."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
+                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl}><X size={14} />Remove voice</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
