@@ -13,6 +13,7 @@ export type VideoScene = {
   audioSrc?: string;
   mediaSrc?: string;
   mediaType?: "image" | "video";
+  transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
 };
 
 export type EducationalVideoProps = {
