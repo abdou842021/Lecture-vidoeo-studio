@@ -24,6 +24,10 @@ jobs:
           for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
             console.log([name, item.severity, "range=" + item.range, "fix=" + JSON.stringify(item.fixAvailable)].join(" | "));
           }
+          if ((report.metadata?.vulnerabilities?.total ?? 0) > 0) {
+            console.error("Dependency audit failed: vulnerabilities must be resolved before merging.");
+            process.exit(1);
+          }
           NODE
       - uses: actions/upload-artifact@v7.0.2
         if: always()
