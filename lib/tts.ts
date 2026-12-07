@@ -14,7 +14,7 @@ export type TtsVoiceOption = {
 };
 
 export const TTS_VOICES: TtsVoiceOption[] = [
-  { id: "auto", label: "Auto (Best Natural Voice)" },
+  { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
   { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
   { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
   { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
