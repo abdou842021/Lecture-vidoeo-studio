@@ -27,6 +27,7 @@ type Scene = {
   assetSourceUrl?: string;
   assetProvider?: string;
   assetLicense?: string;
+  assetLicenseUrl?: string;
   background: string;
   transition: TransitionKind;
 };
@@ -188,7 +189,7 @@ export default function Home() {
   }
   function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
-    updateSelected({ assetName: file.name, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, kind, visualText: file.name });
+    updateSelected({ assetName: file.name, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, kind, visualText: file.name });
     setAssetName(file.name);
     setNotice(`${file.name} attached to the selected scene. The file remains local to this browser session.`);
   }
@@ -295,7 +296,7 @@ export default function Home() {
               <div className="section-label">ON-SCREEN CONTENT</div>
               <label className="field-label">Title / visual text</label><textarea className="notes-field" rows={3} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Description / narration notes</label><textarea className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}{selected.assetProvider ? ` · ${selected.assetProvider}` : ""}</span>{selected.assetSourceUrl && <a href={selected.assetSourceUrl} target="_blank" rel="noreferrer" aria-label="Open media source"><FolderOpen size={13} /></a>}<button onClick={() => updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined })} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}{selected.assetProvider ? ` · ${selected.assetProvider}` : ""}{selected.assetLicense ? ` · ${selected.assetLicense}` : ""}</span>{selected.assetSourceUrl && <a href={selected.assetSourceUrl} target="_blank" rel="noreferrer" aria-label="Open media source"><FolderOpen size={13} /></a>}<button onClick={() => updateSelected({ assetName: undefined, assetUrl: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined })} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
             <div className="inspector-section">
               <div className="section-label">SCENE ACTIONS</div>
@@ -333,7 +334,7 @@ export default function Home() {
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
-      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={(asset: FreeMediaAsset) => { updateSelected({ kind: asset.kind, assetName: asset.title, assetUrl: asset.mediaUrl, assetSourceUrl: asset.sourceUrl, assetProvider: asset.provider, assetLicense: asset.license, visualText: asset.title }); setNotice(`${asset.provider} media attached to this scene. Review its license before publishing.`); setShowMediaLibrary(false); }} />}
+      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={(asset: FreeMediaAsset) => { updateSelected({ kind: asset.kind, assetName: asset.title, assetUrl: asset.mediaUrl, assetSourceUrl: asset.sourceUrl, assetProvider: asset.provider, assetLicense: asset.license, assetLicenseUrl: asset.licenseUrl, visualText: asset.title }); setNotice(`${asset.provider} media attached to this scene. Review its license before publishing.`); setShowMediaLibrary(false); }} />}
       {notice && <div className="upload-toast"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
       </>}
     </main>
