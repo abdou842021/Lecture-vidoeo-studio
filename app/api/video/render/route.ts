@@ -36,11 +36,21 @@ export async function POST(request: NextRequest) {
     const project = JSON.parse(rawProject) as Record<string, any>;
     // Never allow a browser-supplied filesystem path to be passed to FFmpeg.
     delete project.audioFile;
+    if (typeof project.name === "string" && project.name.length > 200) return NextResponse.json({ error: "Project name is too long." }, { status: 400 });
     if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
       return NextResponse.json({ error: "The project must contain between 1 and 120 scenes and use schemaVersion 1." }, { status: 400 });
     }
     let totalSeconds = 0;
+    const sceneIds = new Set<number>();
+    const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
+    const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
+    const allowedBackgrounds = ["navy", "blue", "light", "dark"];
     for (const scene of project.scenes) {
+      if (!Number.isSafeInteger(scene?.id) || sceneIds.has(Number(scene.id))) return NextResponse.json({ error: "Every scene must have a unique numeric ID." }, { status: 400 });
+      sceneIds.add(Number(scene.id));
+      if (!allowedKinds.includes(scene.kind) || !allowedTransitions.includes(scene.transition) || !allowedBackgrounds.includes(scene.background)) return NextResponse.json({ error: "A scene contains an unsupported type, transition, or background." }, { status: 400 });
+      // Audio may only enter this renderer as a file uploaded with this request.
+      delete scene.audioSrc;
       const seconds = durationSeconds(scene?.duration);
       if (seconds === null || typeof scene.title !== "string" || typeof scene.description !== "string" || typeof scene.visualText !== "string") {
         return NextResponse.json({ error: "One or more scenes contain invalid text or duration values." }, { status: 400 });
@@ -77,6 +87,11 @@ export async function POST(request: NextRequest) {
       const sceneId = Number(match[1]);
       if (!project.scenes.some((scene: Record<string, any>) => Number(scene.id) === sceneId)) continue;
       files.set(sceneId, value);
+    }
+    for (const scene of project.scenes) {
+      if (scene.assetName && !scene.assetUrl && !files.has(Number(scene.id))) {
+        return NextResponse.json({ error: 'The media file for scene "' + String(scene.title) + '" is not included in this project backup. Reattach it before exporting.' }, { status: 400 });
+      }
     }
 
     const job = await startRender(project, files);
