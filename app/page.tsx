@@ -190,6 +190,7 @@ export default function Home() {
   const [showProjectsModal, setShowProjectsModal] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -1255,7 +1256,8 @@ export default function Home() {
           <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
           <button className="beautifier-launch" onClick={() => setShowBridgeModal(true)}><Bot size={15}/> ChatGPT Bridge</button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
-          <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
+          <button className="beautifier-launch settings-launch" onClick={() => setShowSettingsModal(true)} title="Open all studio settings"><Settings2 size={15}/> Settings</button>
+           <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
           <button className="share-button" onClick={() => isExporting ? void exportVideo() : setShowExportModal(true)}>
             <Share2 size={14} /> {isExporting ? `Cancel (${exportProgress}%)` : "Export & Publish"}
           </button>
@@ -1545,6 +1547,55 @@ export default function Home() {
                 </div>
               ))}
             </div>
+          </section>
+        </div>
+      )}
+
+      {showSettingsModal && (
+        <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="studio-settings-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettingsModal(false); }}>
+          <section className="media-library-dialog studio-modal-compact settings-dialog">
+            <header className="media-library-header">
+              <div><span>STUDIO CONTROL CENTER</span><h2 id="studio-settings-title">Settings & quick actions</h2><p>All common project, playback, narration and export controls in one place.</p></div>
+              <button className="media-library-close" onClick={() => setShowSettingsModal(false)} aria-label="Close settings"><X size={19}/></button>
+            </header>
+            <div className="settings-group">
+              <h3>Project & playback</h3>
+              <div className="settings-grid">
+                <label>Project name<input className="text-field" value={projectName} onChange={(e) => setProjectName(e.target.value)}/></label>
+                <label>Video format<select className="studio-select" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}><option value="16:9">16:9 · YouTube / lessons</option><option value="9:16">9:16 · Shorts / Reels</option><option value="1:1">1:1 · Square</option></select></label>
+                <label>Export quality<select className="studio-select" value={exportQuality} onChange={(e) => setExportQuality(e.target.value as "1080p" | "720p")}><option value="1080p">1080p · Full HD</option><option value="720p">720p · Faster</option></select></label>
+                <label className="settings-check"><input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)}/> Include captions in video</label>
+              </div>
+            </div>
+            <div className="settings-group">
+              <h3>Default narration</h3>
+              <div className="settings-grid">
+                <label>Voice<select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>{VOICE_OPTIONS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+                <label>Speech speed<select className="studio-select" value={selectedRate} onChange={(e) => setSelectedRate(e.target.value)}><option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option></select></label>
+                <label>Voice pitch<select className="studio-select" value={selectedPitch} onChange={(e) => setSelectedPitch(e.target.value)}><option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option></select></label>
+                <label>Background music ({Math.round(musicVolume * 100)}%)<input type="range" min="0" max="80" value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}/></label>
+              </div>
+              <div className="settings-actions">
+                <button onClick={() => { if (!selected) return; updateSelected({ narrationVoice: selectedVoice, narrationRate: selectedRate, narrationPitch: selectedPitch }); setNotice("Default narration settings copied to the selected scene."); }} disabled={!selected}><Check size={14}/>Apply defaults to selected scene</button>
+                <button onClick={() => { if (!selected) return; commit(scenes.map(scene => ({...scene,narrationVoice:selectedVoice,narrationRate:selectedRate,narrationPitch:selectedPitch}))); setNotice("Default narration settings applied to all scenes. Existing audio is preserved."); }}><Check size={14}/>Apply defaults to all scenes</button>
+                <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14}/>Generate / regenerate all voices</button>
+              </div>
+            </div>
+            <div className="settings-group">
+              <h3>Quick access</h3>
+              <div className="settings-actions">
+                <button onClick={() => {setShowSettingsModal(false);setShowProjectsModal(true);}}><FolderKanban size={14}/>Projects</button>
+                <button onClick={() => {setShowSettingsModal(false);setShowTemplatesModal(true);}}><LayoutTemplate size={14}/>Scene templates</button>
+                <button onClick={() => {setShowSettingsModal(false);setShowMediaLibrary(true);}}><Library size={14}/>Stock media</button>
+                <button onClick={() => {setShowSettingsModal(false);mediaRef.current?.click();}}><ImagePlus size={14}/>Import image / video</button>
+                <button onClick={() => {setShowSettingsModal(false);audioRef.current?.click();}}><FileAudio size={14}/>Import audio</button>
+                <button onClick={() => {setShowSettingsModal(false);setShowAssistantModal(true);}}><MessageSquarePlus size={14}/>AI assistant</button>
+                <button onClick={() => {setShowSettingsModal(false);setShowBridgeModal(true);}}><Bot size={14}/>ChatGPT Bridge</button>
+                <button onClick={() => {setShowSettingsModal(false);setShowExportModal(true);}}><Share2 size={14}/>Export center</button>
+                <button onClick={() => {setShowSettingsModal(false);projectInputRef.current?.click();}}><FolderOpen size={14}/>Import project backup</button>
+              </div>
+            </div>
+            <footer className="settings-footer"><span>Changes are saved with the project automatically.</span><button className="beautify-button" onClick={() => setShowSettingsModal(false)}>Done</button></footer>
           </section>
         </div>
       )}
