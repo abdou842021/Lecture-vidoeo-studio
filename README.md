@@ -47,7 +47,7 @@ The current in-app MP4 export uses Remotion + FFmpeg on the Node server. It is n
 
 Current safeguards include a single active render per process, a maximum of 120 scenes / 120 minutes, 25 MB per uploaded asset and 50 MB total media upload. The job registry is process-local. Configure `RENDER_DATA_DIR` to a persistent writable disk if completed MP4s must survive routine restarts. Active jobs cannot resume after a process restart, and multi-instance rendering requires a shared queue and shared job storage.
 
-The Remotion composition supports animated text/shape layouts, transitions, image/video backgrounds and attached audio assets. AI narration notes are not automatically converted into speech audio. Users can attach an audio file to a scene for inclusion in the export.
+The Remotion composition supports animated text/shape layouts, transitions, image/video backgrounds and attached audio assets. AI narration notes are not automatically converted into speech audio. The editor provides a browser-native voice preview for scene notes where the browser supports SpeechSynthesis; this preview is not an audio file and is not included in MP4 exports. Users can attach an audio file to a scene for inclusion in the export.
 
 ## Known work still required
 
