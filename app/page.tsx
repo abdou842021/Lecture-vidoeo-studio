@@ -500,7 +500,7 @@ export default function Home() {
               </div>
             </div>
           </>}
-          <div className="inspector-foot"><WandSparkles size={15} /><span>AI scene generation and cloud rendering are not connected in this repository yet.</span></div>
+          <div className="inspector-foot"><WandSparkles size={15} /><span>AI storyboard generation is available; MP4 export runs through the server-side Remotion worker.</span></div>
         </aside>
       </div>
 
