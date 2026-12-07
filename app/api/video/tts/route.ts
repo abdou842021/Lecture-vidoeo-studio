@@ -4,7 +4,7 @@ import { synthesizeSpeech, TTS_VOICES } from "@/lib/tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const ttsRequests = new Map<string, number[]>();
 
@@ -33,10 +33,12 @@ export async function POST(request: NextRequest) {
     if (!text) {
       return NextResponse.json({ error: "Narration text is required." }, { status: 400 });
     }
+    if (text.length > 30000) return NextResponse.json({ error: "Narration text is limited to 30,000 characters per generation. Split longer documents into sections." }, { status: 413 });
     const voice = typeof body?.voice === "string" ? body.voice : "auto";
     const rate = typeof body?.rate === "string" ? body.rate : "+0%";
+    const pitch = typeof body?.pitch === "string" ? body.pitch : "+0Hz";
 
-    const synthesized = await synthesizeSpeech({ text, voice, rate });
+    const synthesized = await synthesizeSpeech({ text, voice, rate, pitch });
     const stored = await saveTtsAudio(synthesized.audio, {
       voice: synthesized.voice,
       durationSeconds: synthesized.durationSeconds,
