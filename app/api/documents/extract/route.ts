@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import mammoth from "mammoth";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { inflateRawSync } from "node:zlib";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -13,21 +14,11 @@ function countWords(text: string) {
 }
 
 function cleanText(text: string) {
-  return text
-    .replace(/\u0000/g, "")
-    .replace(/[\t\u00a0 ]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return text.replace(/\u0000/g, "").replace(/[\t\u00a0 ]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 async function extractPdf(buffer: Buffer) {
-  const loadingTask = getDocument({
-    data: new Uint8Array(buffer),
-    useSystemFonts: true,
-    isEvalSupported: false,
-    disableFontFace: true
-  });
+  const loadingTask = getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, isEvalSupported: false, disableFontFace: true });
   const pdf = await loadingTask.promise;
   const pages: string[] = [];
   const warnings: string[] = [];
@@ -35,51 +26,92 @@ async function extractPdf(buffer: Buffer) {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
-      const items = content.items
-        .filter((item: any) => typeof item.str === "string" && item.str.trim())
-        .map((item: any) => ({
-          text: item.str,
-          x: item.transform?.[4] ?? 0,
-          y: item.transform?.[5] ?? 0,
-          height: Math.abs(item.transform?.[3] ?? 0)
-        }));
-      // PDF text items are often returned in drawing order. Rebuild lines by visual
-      // position to avoid joining columns and words in arbitrary extraction order.
+      const items = content.items.filter((item: any) => typeof item.str === "string" && item.str.trim()).map((item: any) => ({
+        text: item.str, x: item.transform?.[4] ?? 0, y: item.transform?.[5] ?? 0, height: Math.abs(item.transform?.[3] ?? 0)
+      }));
       items.sort((a: any, b: any) => Math.abs(a.y - b.y) > 2.5 ? b.y - a.y : a.x - b.x);
       const lines: { y: number; height: number; parts: { x: number; text: string }[] }[] = [];
       for (const item of items) {
         let line = lines.find(candidate => Math.abs(candidate.y - item.y) <= Math.max(2.5, item.height * 0.25));
-        if (!line) {
-          line = { y: item.y, height: item.height, parts: [] };
-          lines.push(line);
-        }
+        if (!line) { line = { y: item.y, height: item.height, parts: [] }; lines.push(line); }
         line.parts.push({ x: item.x, text: item.text });
       }
       lines.sort((a, b) => b.y - a.y);
       const pageText = lines.map(line => line.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
       pages.push(pageText);
       await page.cleanup();
-      if (pages.join("\n").length > MAX_TEXT_CHARS) {
+      if (pages.reduce((sum, value) => sum + value.length, 0) > MAX_TEXT_CHARS) {
         warnings.push("The extracted text reached the processing limit; the remaining pages were not included.");
         break;
       }
     }
-  } finally {
-    await pdf.destroy();
-  }
-  if (pages.every(page => !page.trim())) {
-    warnings.push("No selectable text was found. This may be a scanned/image-only PDF; OCR is required to read its pages.");
-  } else if (pages.some(page => !page.trim())) {
-    warnings.push("Some pages contain no selectable text and may consist of scanned images.");
-  }
+  } finally { await pdf.destroy(); }
+  if (pages.every(page => !page.trim())) warnings.push("No selectable text was found. This may be a scanned/image-only PDF; OCR is required to read its pages.");
+  else if (pages.some(page => !page.trim())) warnings.push("Some pages contain no selectable text and may consist of scanned images.");
   return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pdf.numPages, warnings };
+}
+
+function decodeXml(value: string) {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+function extractPptx(buffer: Buffer) {
+  // Read only slide XML entries from the ZIP central directory. This avoids
+  // shelling out to unzip and rejects unsupported compression/encrypted entries.
+  const minOffset = Math.max(0, buffer.length - 65_557);
+  let eocd = -1;
+  for (let i = buffer.length - 22; i >= minOffset; i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("The PowerPoint file is not a valid ZIP package.");
+  const entries = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (entries > 5000 || centralOffset >= buffer.length) throw new Error("The PowerPoint package structure is not supported.");
+  const slides: { number: number; text: string }[] = [];
+  let cursor = centralOffset;
+  let totalExpanded = 0;
+  for (let i = 0; i < entries; i++) {
+    if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error("The PowerPoint package has a damaged ZIP directory.");
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const expandedSize = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const extraLength = buffer.readUInt16LE(cursor + 30);
+    const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
+    cursor += 46 + nameLength + extraLength + commentLength;
+    const match = /^ppt\/slides\/slide(\d+)\.xml$/i.exec(name);
+    if (!match) continue;
+    if (method !== 0 && method !== 8) throw new Error("A PowerPoint slide uses an unsupported ZIP compression method.");
+    if (expandedSize > 20 * 1024 * 1024 || totalExpanded + expandedSize > 50 * 1024 * 1024) throw new Error("The PowerPoint slide content exceeds the safe extraction limit.");
+    if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error("A PowerPoint slide entry is damaged.");
+    const localNameLength = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
+    if (compressed.length !== compressedSize) throw new Error("A PowerPoint slide is truncated.");
+    const xmlBuffer = method === 0 ? compressed : inflateRawSync(compressed, { maxOutputLength: 20 * 1024 * 1024 });
+    totalExpanded += xmlBuffer.length;
+    const xml = xmlBuffer.toString("utf8");
+    const paragraphs = [...xml.matchAll(/<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g)].map((paragraph) => {
+      const runs = [...paragraph[1].matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map((part) => decodeXml(part[1]));
+      return runs.join("").trim();
+    }).filter(Boolean);
+    slides.push({ number: Number(match[1]), text: paragraphs.join("\n") });
+  }
+  slides.sort((a, b) => a.number - b.number);
+  if (!slides.length) throw new Error("No readable slides were found in this PowerPoint file.");
+  const warnings: string[] = [];
+  if (slides.some(slide => !slide.text)) warnings.push("Some slides contain no selectable text; image-only diagrams and screenshots are not OCR-processed.");
+  return { text: slides.map(slide => `[Slide ${slide.number}]\n${slide.text || "[No selectable text]"}`).join("\n\n"), pages: slides.length, warnings };
 }
 
 export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, or TXT file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, or TXT file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
@@ -93,20 +125,22 @@ export async function POST(request: NextRequest) {
     if (extension === "pdf") {
       if (buffer.subarray(0, 5).toString() !== "%PDF-") return NextResponse.json({ error: "The file does not appear to be a valid PDF." }, { status: 400 });
       const extracted = await extractPdf(buffer);
-      text = extracted.text;
-      pages = extracted.pages;
-      warnings.push(...extracted.warnings);
+      text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
     } else if (extension === "docx") {
       const extracted = await mammoth.extractRawText({ buffer });
       text = extracted.value;
       if (extracted.messages.length) warnings.push("The Word document was read, but some formatting or embedded elements were not represented in the extracted plain text.");
       if (!text.trim()) warnings.push("No readable text was found in this Word document.");
+    } else if (extension === "pptx") {
+      if (buffer.subarray(0, 2).toString() !== "PK") return NextResponse.json({ error: "The file does not appear to be a valid PowerPoint package." }, { status: 400 });
+      const extracted = extractPptx(buffer);
+      text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
     } else if (extension === "txt") {
       text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, or TXT." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, or TXT." }, { status: 415 });
     }
 
     text = cleanText(text);
@@ -116,17 +150,9 @@ export async function POST(request: NextRequest) {
     }
     if (!text) return NextResponse.json({ error: "The document contains no extractable text." }, { status: 422 });
 
-    return NextResponse.json({
-      filename,
-      format: extension,
-      ...(pages !== undefined ? { pages } : {}),
-      words: countWords(text),
-      characters: text.length,
-      text,
-      warnings
-    });
+    return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, warnings });
   } catch (error) {
     console.error("Document extraction failed:", error);
-    return NextResponse.json({ error: "The document could not be read. It may be damaged, encrypted, or use an unsupported structure." }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "The document could not be read. It may be damaged, encrypted, or use an unsupported structure." }, { status: 500 });
   }
 }
