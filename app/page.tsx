@@ -220,7 +220,7 @@ export default function Home() {
   }
 
   function downloadProject() {
-    const payload = { app: "Lecture Studio", version: 1, projectName, scenes, exportedAt: new Date().toISOString() };
+    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, mode: "assisted", scenes, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -246,7 +246,7 @@ export default function Home() {
         );
         if (!valid) throw new Error("The project file contains invalid scene data.");
         setScenes(data.scenes);
-        setProjectName(typeof data.projectName === "string" ? data.projectName : file.name.replace(/\\.lecture\\.json$/i, ""));
+        setProjectName(typeof data.name === "string" ? data.name : typeof data.projectName === "string" ? data.projectName : file.name.replace(/\\.lecture\\.json$/i, ""));
         setActiveScene(data.scenes[0].id);
         setHistory([]);
         setFuture([]);
