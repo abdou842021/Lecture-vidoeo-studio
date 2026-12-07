@@ -27,12 +27,14 @@ type SearchResponse = {
 
 export default function FreeMediaLibrary({
   onClose,
-  onSelect
+  onSelect,
+  initialQuery = ""
 }: {
   onClose: () => void;
   onSelect: (asset: FreeMediaAsset) => void;
+  initialQuery?: string;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
   const [results, setResults] = useState<FreeMediaAsset[]>([]);
   const [providers, setProviders] = useState<Record<string, string>>({});
