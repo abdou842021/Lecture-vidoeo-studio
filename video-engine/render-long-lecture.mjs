@@ -158,7 +158,7 @@ async function main() {
       await run("ffmpeg", [
         "-y", "-i", finalPath, "-i", audioPath,
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "96k",
         "-af", "apad", "-shortest", "-movflags", "+faststart", muxedPath
       ]);
       await fs.rename(muxedPath, finalPath);
