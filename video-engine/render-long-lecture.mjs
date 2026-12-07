@@ -36,7 +36,8 @@ function toVideoScene(scene, index) {
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
     audioSrc: scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : scene.audioSrc ? String(scene.audioSrc) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
-    mediaType: scene.kind === "video" ? "video" : scene.kind === "image" && scene.assetUrl ? "image" : undefined
+    mediaType: scene.kind === "video" ? "video" : scene.kind === "image" && scene.assetUrl ? "image" : undefined,
+    transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
 }
 
