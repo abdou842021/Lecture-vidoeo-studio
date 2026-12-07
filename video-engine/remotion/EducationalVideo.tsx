@@ -2,6 +2,8 @@ import React from "react";
 import {
   AbsoluteFill,
   Audio,
+  Img,
+  OffthreadVideo,
   Sequence,
   interpolate,
   useCurrentFrame,
@@ -33,6 +35,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         opacity
       }}
     >
+      {scene.mediaSrc ? scene.mediaType === "video" ? (
+        <OffthreadVideo src={scene.mediaSrc} muted style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 }} />
+      ) : (
+        <Img src={scene.mediaSrc} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 }} />
+      ) : null}
       <div style={{ position: "absolute", right: "-7%", top: "-28%", width: "52%", aspectRatio: "1", borderRadius: "50%", background: accent, opacity: 0.09, filter: "blur(3px)" }} />
       <div style={{ color: accent, fontSize: 23, fontWeight: 700, letterSpacing: 5, textTransform: "uppercase" }}>
         LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
