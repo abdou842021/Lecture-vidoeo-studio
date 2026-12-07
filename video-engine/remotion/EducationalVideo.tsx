@@ -17,12 +17,19 @@ const font = "Inter, Arial, sans-serif";
 const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, index }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const opacity = interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [0, 1], {
+  const transitionProgress = interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [0, 1], {
     extrapolateRight: "clamp"
   });
-  const rise = interpolate(frame, [0, Math.min(22, scene.durationInFrames / 2)], [34, 0], {
-    extrapolateRight: "clamp"
-  });
+  const opacity = scene.transition === "fade" ? transitionProgress : 1;
+  const rise = scene.transition === "slide"
+    ? interpolate(frame, [0, Math.min(22, scene.durationInFrames / 2)], [44, 0], { extrapolateRight: "clamp" })
+    : 0;
+  const scale = scene.transition === "zoom"
+    ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
+    : 1;
+  const clipPath = scene.transition === "wipe"
+    ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
+    : undefined;
   const accent = scene.accent ?? "#82aaff";
 
   return (
@@ -33,7 +40,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         padding: "8% 9%",
         fontFamily: font,
         justifyContent: "center",
-        opacity
+        opacity,
+        transform: `scale(${scale})`,
+        clipPath
       }}
     >
       {scene.mediaSrc ? scene.mediaType === "video" ? (
