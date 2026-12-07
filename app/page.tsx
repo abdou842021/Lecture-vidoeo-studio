@@ -81,6 +81,7 @@ export default function Home() {
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
+  const previewAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
@@ -197,6 +198,8 @@ export default function Home() {
   }
   function deleteScene() {
     if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
+    if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+    setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     const next = scenes.filter((scene) => scene.id !== activeScene);
     commit(next);
     setActiveScene(next[Math.max(0, activeIndex - 1)].id);
@@ -223,6 +226,7 @@ export default function Home() {
   }
   function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
+    if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
     const previewUrl = URL.createObjectURL(file);
     setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, kind, visualText: file.name });
@@ -239,7 +243,7 @@ export default function Home() {
     a.href = url;
     a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
     setNotice("Project backup downloaded. Scene text and timing are included; separately attached media files are not embedded yet.");
   }
 
@@ -259,7 +263,7 @@ export default function Home() {
         if (!valid) throw new Error("The project file contains invalid scene data.");
         setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
         setLocalMediaFiles({});
-        setProjectName(typeof data.name === "string" ? data.name : typeof data.projectName === "string" ? data.projectName : file.name.replace(/\\.lecture\\.json$/i, ""));
+        setProjectName(typeof data.name === "string" ? data.name : typeof data.projectName === "string" ? data.projectName : file.name.replace(/\.lecture\.json$/i, ""));
         setActiveScene(data.scenes[0].id);
         setHistory([]);
         setFuture([]);
@@ -462,7 +466,7 @@ export default function Home() {
           </div>
           <div className="playback-bar">
             <div className="playback-left"><button className="play-button" onClick={() => { if (activeIndex >= scenes.length - 1 && !playing) setActiveScene(scenes[0].id); setPlaying(!playing); }} aria-label={playing ? "Pause preview" : "Play preview"}>{playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button><span className="timecode">{playing ? "PREVIEW" : "READY"} <i>·</i> {selected?.duration || "00:00"} <i>/</i> {duration}</span></div>
-            <div className="playback-track"><span /></div><button className="icon-button small" aria-label="Volume" onClick={() => setNotice("Preview audio is not connected yet.")}><Volume2 size={16} /></button>
+            <div className="playback-track"><span /></div><button className="icon-button small" aria-label="Play or pause selected audio" title="Play or pause selected audio" onClick={() => { const player = previewAudioRef.current; if (!player || selected?.kind !== "audio" || !selected.assetUrl) { setNotice("Select an audio scene with an attached file to preview its sound."); return; } if (player.paused) void player.play().catch(() => setNotice("This audio format could not be played in the browser.")); else player.pause(); }}><Volume2 size={16} /></button>
           </div>
         </section>
 
@@ -526,6 +530,7 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
+      <audio ref={previewAudioRef} src={selected?.kind === "audio" ? selected.assetUrl : undefined} preload="metadata" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
