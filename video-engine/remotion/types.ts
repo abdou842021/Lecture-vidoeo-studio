@@ -1,5 +1,12 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
 export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
+export type SceneLayout =
+  | "hero-title"
+  | "split-media"
+  | "fullscreen-cinematic"
+  | "diagram-visual"
+  | "quote-spotlight"
+  | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
 
 export type CaptionCue = {
@@ -16,9 +23,14 @@ export type VideoScene = {
   narration?: string;
   durationInFrames: number;
   visualKind: VisualKind;
+  layout?: SceneLayout;
   diagramType?: DiagramStyle;
   background?: "navy" | "blue" | "light" | "dark";
   accent?: string;
+  overlayOpacity?: number;
+  fontScale?: "sm" | "md" | "lg" | "xl";
+  textAlign?: "start" | "center";
+  mediaFit?: "cover" | "contain";
   chapterId?: string;
   audioSrc?: string;
   mediaSrc?: string;
@@ -43,6 +55,7 @@ export const starterScenes: VideoScene[] = [
     narration: "Begin with a concise explanation of the question.",
     durationInFrames: 150,
     visualKind: "title",
+    layout: "hero-title",
     accent: "#7aa7ff"
   },
   {
@@ -53,6 +66,7 @@ export const starterScenes: VideoScene[] = [
     narration: "Explain each stage and how it leads to the next.",
     durationInFrames: 210,
     visualKind: "process",
+    layout: "diagram-visual",
     diagramType: "flowchart",
     accent: "#55c7ad"
   },
@@ -63,6 +77,7 @@ export const starterScenes: VideoScene[] = [
     narration: "Close by reinforcing the most important points.",
     durationInFrames: 150,
     visualKind: "concept",
+    layout: "recap-checklist",
     accent: "#f2bd68"
   }
 ];

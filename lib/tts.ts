@@ -54,6 +54,17 @@ export function normalizeRate(rate?: string): string {
   return "+0%";
 }
 
+function normalizeSpokenText(raw: string): string {
+  const cleaned = raw
+    .replace(/[•▪►→←]/g, ", ")
+    .replace(/\r?\n+/g, ". ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 3000);
+  if (!cleaned) return "";
+  return /[.!?؟؛]$/.test(cleaned) ? cleaned : `${cleaned}.`;
+}
+
 function generateSecMsGec(): string {
   const unixSec = Math.floor(Date.now() / 1000);
   const winSec = unixSec + WIN_EPOCH_OFFSET_SEC;
@@ -105,18 +116,18 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
 
 type WordTiming = { startMs: number; endMs: number; text: string };
 
-function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, totalMs: number): TtsCaptionCue[] {
+function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, totalMs: number, leadInMs = 120): TtsCaptionCue[] {
   if (timings.length > 0) {
     const cues: TtsCaptionCue[] = [];
     let currentWords: string[] = [];
-    let cueStart = timings[0].startMs;
-    let cueEnd = timings[0].endMs;
+    let cueStart = timings[0].startMs + leadInMs;
+    let cueEnd = timings[0].endMs + leadInMs;
 
     for (let i = 0; i < timings.length; i += 1) {
       const item = timings[i];
-      if (currentWords.length === 0) cueStart = item.startMs;
+      if (currentWords.length === 0) cueStart = item.startMs + leadInMs;
       currentWords.push(item.text);
-      cueEnd = Math.max(item.endMs, cueStart + 350);
+      cueEnd = Math.max(item.endMs + leadInMs, cueStart + 350);
 
       const joined = currentWords.join(" ");
       const hitPunctuation = /[.!?؟،؛:]$/.test(item.text);
@@ -137,9 +148,10 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
   const parts = sentences.length ? sentences : [fallbackText.trim()];
   const totalChars = parts.reduce((sum, item) => sum + Math.max(1, item.length), 0);
   const cues: TtsCaptionCue[] = [];
-  let cursor = 0;
+  let cursor = leadInMs;
+  const usableMs = Math.max(1000, totalMs - leadInMs);
   for (const part of parts) {
-    const share = Math.max(800, Math.round((Math.max(1, part.length) / totalChars) * totalMs));
+    const share = Math.max(800, Math.round((Math.max(1, part.length) / totalChars) * usableMs));
     cues.push({ startMs: cursor, endMs: Math.min(totalMs, cursor + share), text: part });
     cursor += share;
   }
@@ -147,23 +159,77 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
   return cues;
 }
 
-async function probeMp3DurationSeconds(mp3Buffer: Buffer): Promise<number | null> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-probe-"));
-  const file = path.join(dir, "audio.mp3");
+function looksLikeMp3(buffer: Buffer): boolean {
+  if (buffer.byteLength < 512) return false;
+  if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return true; // ID3
+  return buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0; // MPEG frame sync
+}
+
+async function normalizeAndProbeAudio(rawBuffer: Buffer): Promise<{ buffer: Buffer; durationSeconds: number | null; normalized: boolean }> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-norm-"));
+  const rawFile = path.join(dir, "raw.mp3");
+  const cleanFile = path.join(dir, "clean.mp3");
+
   try {
-    await fs.writeFile(file, mp3Buffer);
-    const out = await new Promise<string>((resolve, reject) => {
-      execFile(
-        "ffprobe",
-        ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file],
-        { timeout: 8000 },
-        (err, stdout) => (err ? reject(err) : resolve(stdout))
-      );
-    });
-    const parsed = Number.parseFloat(out.trim());
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  } catch {
-    return null;
+    await fs.writeFile(rawFile, rawBuffer);
+
+    let targetFile = rawFile;
+    let normalized = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          "ffmpeg",
+          [
+            "-y", "-v", "error",
+            "-i", rawFile,
+            "-ar", "44100",
+            "-ac", "2",
+            "-b:a", "128k",
+            "-af", "adelay=120|120,apad=pad_dur=0.25",
+            cleanFile
+          ],
+          { timeout: 15_000 },
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+      const stat = await fs.stat(cleanFile);
+      if (stat.isFile() && stat.size > 512) {
+        targetFile = cleanFile;
+        normalized = true;
+      }
+    } catch {
+      // FFmpeg unavailable; use validated raw MP3.
+    }
+
+    let durationSeconds: number | null = null;
+    try {
+      const probeOut = await new Promise<string>((resolve, reject) => {
+        execFile(
+          "ffprobe",
+          ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", targetFile],
+          { timeout: 8000 },
+          (err, stdout) => (err ? reject(err) : resolve(stdout))
+        );
+      });
+      const probe = JSON.parse(probeOut) as { format?: { duration?: string }; streams?: Array<{ codec_type?: string }> };
+      const hasAudio = (probe.streams ?? []).some((s) => s.codec_type === "audio");
+      const dur = Number.parseFloat(probe.format?.duration ?? "");
+      if (!hasAudio || !Number.isFinite(dur) || dur <= 0.3) {
+        throw new Error("Generated audio failed integrity verification.");
+      }
+      durationSeconds = dur;
+    } catch (probeErr) {
+      if (probeErr instanceof Error && probeErr.message.includes("integrity")) {
+        throw probeErr;
+      }
+      durationSeconds = null;
+    }
+
+    const finalBuffer = await fs.readFile(targetFile);
+    if (!looksLikeMp3(finalBuffer)) {
+      throw new Error("Synthesized audio output is not a valid MP3 stream.");
+    }
+    return { buffer: finalBuffer, durationSeconds, normalized };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -381,19 +447,23 @@ export async function synthesizeSpeech(options: {
   captions: TtsCaptionCue[];
   engine: "edge-ws";
 }> {
-  const text = options.text.replace(/\s+/g, " ").trim().slice(0, 3000);
+  const text = normalizeSpokenText(options.text);
   if (!text) throw new Error("Narration text is empty.");
   const voice = resolveVoice(text, options.voice);
   const rate = normalizeRate(options.rate);
 
-  const { audio, timings } = await synthesizeViaEdgeWs(text, voice, rate);
-  const probed = await probeMp3DurationSeconds(audio);
-  const lastTimingSec = timings.length ? timings[timings.length - 1].endMs / 1000 : 0;
-  const bitrateEstimateSec = audio.byteLength / 6000;
-  const durationSeconds = Number(
-    Math.max(1.5, probed ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
-  );
-  const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000);
+  const { audio: rawAudio, timings } = await synthesizeViaEdgeWs(text, voice, rate);
+  if (!looksLikeMp3(rawAudio)) {
+    throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
+  }
 
-  return { audio, voice, durationSeconds, captions, engine: "edge-ws" };
+  const verified = await normalizeAndProbeAudio(rawAudio);
+  const lastTimingSec = timings.length ? (timings[timings.length - 1].endMs + 370) / 1000 : 0;
+  const bitrateEstimateSec = rawAudio.byteLength / 6000 + 0.37;
+  const durationSeconds = Number(
+    Math.max(1.5, verified.durationSeconds ?? Math.max(lastTimingSec, bitrateEstimateSec)).toFixed(2)
+  );
+  const captions = buildCaptionsFromTimings(timings, text, durationSeconds * 1000, verified.normalized ? 120 : 0);
+
+  return { audio: verified.buffer, voice, durationSeconds, captions, engine: "edge-ws" };
 }

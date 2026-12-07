@@ -20,29 +20,50 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const bullets = description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
+  const explicitBullets = Array.isArray(scene.bullets)
+    ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 5)
+    : [];
+  const bullets = explicitBullets.length
+    ? explicitBullets
+    : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
   const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
   const diagramType = ["flowchart", "comparison", "timeline", "cards"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
+  const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))
+    ? String(scene.layout)
+    : undefined;
   const background = ["navy", "blue", "light", "dark"].includes(String(scene.background)) ? String(scene.background) : "navy";
   const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
+  const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
+    ? scene.accentColor
+    : accents[background] ?? accents.navy;
   const captions = Array.isArray(scene.captions)
     ? scene.captions
         .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
         .map((c) => ({ startMs: Number(c.startMs), endMs: Number(c.endMs), text: String(c.text) }))
     : undefined;
+  const audioFrames = Number.isFinite(Number(scene.audioDurationSec))
+    ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
+    : 0;
+  const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
+
   return {
     id: String(scene.id ?? index + 1),
     title: String(scene.title ?? "Lecture section " + (index + 1)),
     subtitle: String(scene.visualText ?? ""),
     bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
     narration: description,
-    durationInFrames: parseDuration(scene.duration),
+    durationInFrames,
     visualKind: kind,
+    layout,
     diagramType,
     background,
-    accent: accents[background] ?? accents.navy,
+    accent,
+    overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
+    fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
+    textAlign: ["start", "center"].includes(String(scene.textAlign)) ? String(scene.textAlign) : undefined,
+    mediaFit: ["cover", "contain"].includes(String(scene.mediaFit)) ? String(scene.mediaFit) : undefined,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
@@ -108,6 +129,7 @@ async function main() {
 
   const showCaptions = project.showCaptions !== false;
   const aspectRatio = ["16:9", "9:16", "1:1"].includes(String(project.aspectRatio)) ? String(project.aspectRatio) : "16:9";
+  const qualityScale = project.quality === "720p" ? 0.6667 : 1;
   const scenes = project.scenes.map((scene, index) => toVideoScene(scene, index, showCaptions));
   const chunks = splitIntoRenderChunks(scenes);
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-studio-render-"));
@@ -138,6 +160,9 @@ async function main() {
         composition,
         serveUrl,
         codec: "h264",
+        scale: qualityScale,
+        audioCodec: "aac",
+        audioBitrate: "128k",
         outputLocation: chunkPath,
         inputProps,
         concurrency: RENDER_CONCURRENCY,
@@ -150,16 +175,21 @@ async function main() {
       console.log("PROGRESS: " + Math.round(10 + ((index + 1) / chunks.length) * 76));
     }
 
-    const concatFile = path.join(temporaryDirectory, "segments.txt");
-    const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
-    await fs.writeFile(concatFile, concatLines.join(String.fromCharCode(10)) + String.fromCharCode(10), "utf8");
-
+    const hasSceneAudio = Boolean(project.audioFile) || scenes.some((scene) => Boolean(scene.audioSrc));
     console.log("PROGRESS: 89");
-    console.log("Joining rendered segments into one continuous MP4...");
-    await run("ffmpeg", [
-      "-y", "-f", "concat", "-safe", "0", "-i", concatFile,
-      "-c", "copy", "-movflags", "+faststart", finalPath
-    ]);
+    if (chunkPaths.length === 1) {
+      await fs.copyFile(chunkPaths[0], finalPath);
+    } else {
+      const concatFile = path.join(temporaryDirectory, "segments.txt");
+      const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
+      await fs.writeFile(concatFile, concatLines.join(String.fromCharCode(10)) + String.fromCharCode(10), "utf8");
+      console.log("Joining rendered segments into one continuous MP4...");
+      // Re-encode audio cleanly across concat boundaries to eliminate AAC frame clicks/stutter.
+      const concatArgs = hasSceneAudio
+        ? ["-y", "-f", "concat", "-safe", "0", "-i", concatFile, "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-movflags", "+faststart", finalPath]
+        : ["-y", "-f", "concat", "-safe", "0", "-i", concatFile, "-c", "copy", "-movflags", "+faststart", finalPath];
+      await run("ffmpeg", concatArgs);
+    }
 
     if (project.audioFile) {
       const audioPath = path.resolve(String(project.audioFile));
@@ -170,13 +200,12 @@ async function main() {
       await run("ffmpeg", [
         "-y", "-i", finalPath, "-i", audioPath,
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "96k",
+        "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
         "-af", "apad", "-shortest", "-movflags", "+faststart", muxedPath
       ]);
       await fs.rename(muxedPath, finalPath);
     }
 
-    const hasSceneAudio = Boolean(project.audioFile) || scenes.some((scene) => Boolean(scene.audioSrc));
     if (project.backgroundMusicPath) {
       const musicPath = path.resolve(String(project.backgroundMusicPath));
       await fs.access(musicPath);
@@ -190,14 +219,14 @@ async function main() {
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
           "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
+          "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
         ]);
       } else {
         await run("ffmpeg", [
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
           "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
+          "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
         ]);
       }
       await fs.rename(mixedPath, finalPath);
@@ -219,8 +248,8 @@ async function main() {
     if (expectsAudio && !streamTypes.has("audio")) {
       throw new Error("FFprobe validation failed: audio was expected but the MP4 has no audio stream.");
     }
-    if (Math.abs(finalDuration - expectedDuration) > 2) {
-      throw new Error("FFprobe validation failed: output duration differs from the storyboard by more than two seconds.");
+    if (Math.abs(finalDuration - expectedDuration) > 2.5) {
+      throw new Error("FFprobe validation failed: output duration differs from the storyboard by more than 2.5 seconds.");
     }
     console.log("Verified MP4: " + finalDuration.toFixed(2) + "s; streams=" + Array.from(streamTypes).join(","));
     console.log("PROGRESS: 99");

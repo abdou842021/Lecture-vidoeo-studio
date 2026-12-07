@@ -67,7 +67,6 @@ function durationSeconds(value: unknown) {
 }
 
 export function validateProjectPayload(project: Record<string, any>) {
-  // Never allow browser-supplied filesystem paths to be passed to FFmpeg.
   delete project.audioFile;
   delete project.backgroundMusicPath;
   if (typeof project.name === "string" && project.name.length > 200) {
@@ -76,6 +75,9 @@ export function validateProjectPayload(project: Record<string, any>) {
   if (project.aspectRatio !== undefined && !["16:9", "9:16", "1:1"].includes(String(project.aspectRatio))) {
     throw new Error("Unsupported aspect ratio. Use 16:9, 9:16, or 1:1.");
   }
+  if (project.quality !== undefined && !["720p", "1080p"].includes(String(project.quality))) {
+    throw new Error("Unsupported quality. Use 720p or 1080p.");
+  }
   if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
     throw new Error("The project must contain between 1 and 120 scenes and use schemaVersion 1.");
   }
@@ -83,6 +85,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   let totalSeconds = 0;
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
+  const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
   const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark"];
@@ -94,6 +97,9 @@ export function validateProjectPayload(project: Record<string, any>) {
     sceneIds.add(Number(scene.id));
     if (!allowedKinds.includes(scene.kind) || !allowedTransitions.includes(scene.transition) || !allowedBackgrounds.includes(scene.background)) {
       throw new Error("A scene contains an unsupported type, transition, or background.");
+    }
+    if (scene.layout !== undefined && !allowedLayouts.includes(String(scene.layout))) {
+      throw new Error("A scene contains an unsupported Canva layout.");
     }
     if (scene.diagramType !== undefined && !allowedDiagramTypes.includes(String(scene.diagramType))) {
       throw new Error("A scene contains an unsupported diagram type.");
@@ -108,6 +114,12 @@ export function validateProjectPayload(project: Record<string, any>) {
       throw new Error("A scene contains text that exceeds the export limits.");
     }
     totalSeconds += seconds;
+
+    if (Array.isArray(scene.bullets)) {
+      scene.bullets = scene.bullets.slice(0, 6).map((b: unknown) => String(b).slice(0, 240)).filter(Boolean);
+    } else {
+      delete scene.bullets;
+    }
 
     if (scene.ttsAudioId !== undefined && !isValidAssetId(scene.ttsAudioId)) {
       throw new Error("Invalid server voiceover reference on scene " + String(scene.title) + ".");

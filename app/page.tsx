@@ -10,10 +10,17 @@ import {
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
-  X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge
+  X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2
 } from "lucide-react";
 
 type SceneKind = "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
+type SceneLayout =
+  | "hero-title"
+  | "split-media"
+  | "fullscreen-cinematic"
+  | "diagram-visual"
+  | "quote-spotlight"
+  | "recap-checklist";
 type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
@@ -24,9 +31,16 @@ type Scene = {
   title: string;
   duration: string;
   kind: SceneKind;
+  layout?: SceneLayout;
   diagramType?: DiagramStyle;
   description: string;
   visualText: string;
+  bullets?: string[];
+  accentColor?: string;
+  overlayOpacity?: number;
+  fontScale?: "sm" | "md" | "lg" | "xl";
+  textAlign?: "start" | "center";
+  mediaFit?: "cover" | "contain";
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
@@ -55,6 +69,25 @@ type SavedProjectRecord = {
   updatedAt: string;
 };
 
+const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8"];
+
+const CANVA_TEMPLATES: Array<{
+  id: SceneLayout;
+  name: string;
+  hint: string;
+  kind: SceneKind;
+  diagramType?: DiagramStyle;
+  background: string;
+  accentColor: string;
+}> = [
+  { id: "hero-title", name: "Cover / Hero Title", hint: "Opening hook with centered headline & badge", kind: "title", background: "navy", accentColor: "#82aaff" },
+  { id: "split-media", name: "Canva 50/50 Split", hint: "Sharp photo/video on one side + key bullets", kind: "image", background: "navy", accentColor: "#38bdf8" },
+  { id: "fullscreen-cinematic", name: "Cinematic Fullscreen", hint: "Full-bleed visual with dark scrim & captions", kind: "image", background: "dark", accentColor: "#a78bfa" },
+  { id: "diagram-visual", name: "Diagram & Process", hint: "Flowchart, comparison, timeline, or cards", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad" },
+  { id: "quote-spotlight", name: "Rule / Quote Card", hint: "Spotlight card for formulas & definitions", kind: "caption", background: "dark", accentColor: "#f2bd68" },
+  { id: "recap-checklist", name: "Recap Checklist", hint: "Numbered check-badges for lesson summary", kind: "text", background: "navy", accentColor: "#55c7ad" }
+];
+
 const VOICE_OPTIONS = [
   { id: "auto", label: "Auto-detect (Arabic / English)" },
   { id: "ar-SA-ZariyahNeural", label: "العربية — زارية (أنثى)" },
@@ -67,24 +100,25 @@ const VOICE_OPTIONS = [
 ];
 
 const initialScenes: Scene[] = [
-  { id: 1, title: "Introduction", duration: "00:12", kind: "title", description: "Introduce the central question and learning objective.", visualText: "Ideas made understandable.", background: "navy", transition: "fade" },
-  { id: 2, title: "Core concept", duration: "00:28", kind: "diagram", diagramType: "flowchart", description: "Explain the main idea with a clear visual model.", visualText: "Main concept → supporting ideas", background: "blue", transition: "slide" },
-  { id: 3, title: "How it works", duration: "00:34", kind: "image", description: "Break the process into a sequence of simple steps.", visualText: "Step 1  →  Step 2  →  Step 3", background: "light", transition: "zoom" },
-  { id: 4, title: "Key takeaways", duration: "00:18", kind: "text", description: "Review the most important points.", visualText: "Remember the essential ideas.", background: "navy", transition: "fade" }
+  { id: 1, title: "Introduction", duration: "00:12", kind: "title", layout: "hero-title", description: "Introduce the central question and learning objective.", visualText: "Ideas made understandable.", background: "navy", transition: "fade", accentColor: "#82aaff" },
+  { id: 2, title: "Core concept", duration: "00:28", kind: "diagram", layout: "diagram-visual", diagramType: "flowchart", description: "Explain the main idea with a clear visual model.", visualText: "Main concept → supporting ideas", bullets: ["Core Concept", "Visual Model", "Real Example"], background: "blue", transition: "slide", accentColor: "#55c7ad" },
+  { id: 3, title: "How it works", duration: "00:34", kind: "image", layout: "split-media", description: "Break the process into a sequence of simple steps.", visualText: "Step 1  →  Step 2  →  Step 3", bullets: ["Observe the input", "Apply the rule", "Verify the result"], background: "light", transition: "zoom", accentColor: "#38bdf8" },
+  { id: 4, title: "Key takeaways", duration: "00:18", kind: "text", layout: "recap-checklist", description: "Review the most important points.", visualText: "Remember the essential ideas.", bullets: ["Clear mental model", "Practical examples", "Ready to apply"], background: "navy", transition: "fade", accentColor: "#f2bd68" }
 ];
 
 const PRESENT_CONTINUOUS_SCENES: Scene[] = [
-  { id: 101, title: "Introduction", duration: "00:10", kind: "title", description: "Welcome to our English grammar lesson on the Present Continuous tense. Today we will learn when to use it, how to form sentences, negatives, and questions.", visualText: "Present Continuous Tense", background: "navy", transition: "fade" },
-  { id: 102, title: "When Do We Use It?", duration: "00:12", kind: "diagram", diagramType: "cards", description: "Use the Present Continuous for actions happening right now at the moment of speaking, temporary situations around now, and planned near-future arrangements.", visualText: "Actions happening right now", background: "blue", transition: "slide" },
-  { id: 103, title: "Sentence Structure", duration: "00:12", kind: "diagram", diagramType: "flowchart", description: "Form the affirmative with the subject, followed by am, is, or are, plus the base verb ending in i-n-g. Use am with I, is with he, she, or it, and are with you, we, or they.", visualText: "Subject + am / is / are + Verb-ing", background: "navy", transition: "zoom" },
-  { id: 104, title: "Everyday Examples", duration: "00:11", kind: "text", description: "For example: I am studying English right now. She is reading a book in the library. They are playing football in the park.", visualText: "I am studying · She is reading · They are playing", background: "light", transition: "fade" },
-  { id: 105, title: "Negative Form", duration: "00:10", kind: "diagram", diagramType: "comparison", description: "To make a negative sentence, simply add not after am, is, or are. For example: I am not sleeping. He is not watching television.", visualText: "Subject + am / is / are + NOT + Verb-ing", background: "dark", transition: "wipe" },
-  { id: 106, title: "Question Form", duration: "00:11", kind: "diagram", diagramType: "timeline", description: "To ask a question, move am, is, or are before the subject. Are you listening carefully? Is she working on the project today?", visualText: "Am / Is / Are + Subject + Verb-ing?", background: "blue", transition: "slide" },
-  { id: 107, title: "Conclusion & Review", duration: "00:10", kind: "text", description: "Remember the formula: am, is, or are plus verb-ing. Try writing three sentences describing what is happening around you right now.", visualText: "Practice: What are you doing right now?", background: "navy", transition: "fade" }
+  { id: 101, title: "Introduction", duration: "00:10", kind: "title", layout: "hero-title", description: "Welcome to our English grammar lesson on the Present Continuous tense. Today we will learn when to use it, how to form sentences, negatives, and questions.", visualText: "Present Continuous Tense", background: "navy", transition: "fade", accentColor: "#82aaff" },
+  { id: 102, title: "When Do We Use It?", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "cards", description: "Use the Present Continuous for actions happening right now at the moment of speaking, temporary situations around now, and planned near-future arrangements.", visualText: "Actions happening right now", bullets: ["Actions right now", "Temporary situations", "Near-future plans"], background: "blue", transition: "slide", accentColor: "#55c7ad" },
+  { id: 103, title: "Sentence Structure", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "flowchart", description: "Form the affirmative with the subject, followed by am, is, or are, plus the base verb ending in i-n-g. Use am with I, is with he, she, or it, and are with you, we, or they.", visualText: "Subject + am / is / are + Verb-ing", bullets: ["Subject (I / He / They)", "am / is / are", "Base Verb + ing"], background: "navy", transition: "zoom", accentColor: "#82aaff" },
+  { id: 104, title: "Everyday Examples", duration: "00:11", kind: "text", layout: "recap-checklist", description: "For example: I am studying English right now. She is reading a book in the library. They are playing football in the park.", visualText: "I am studying · She is reading · They are playing", bullets: ["I am studying English now", "She is reading a book", "They are playing football"], background: "light", transition: "fade", accentColor: "#38bdf8" },
+  { id: 105, title: "Negative Form", duration: "00:10", kind: "diagram", layout: "diagram-visual", diagramType: "comparison", description: "To make a negative sentence, simply add not after am, is, or are. For example: I am not sleeping. He is not watching television.", visualText: "Subject + am / is / are + NOT + Verb-ing", bullets: ["Affirmative: She is working", "Negative: She is not working"], background: "dark", transition: "wipe", accentColor: "#f2bd68" },
+  { id: 106, title: "Question Form", duration: "00:11", kind: "diagram", layout: "diagram-visual", diagramType: "timeline", description: "To ask a question, move am, is, or are before the subject. Are you listening carefully? Is she working on the project today?", visualText: "Am / Is / Are + Subject + Verb-ing?", bullets: ["Start with Am / Is / Are", "Add the Subject", "Finish with Verb-ing?"], background: "blue", transition: "slide", accentColor: "#55c7ad" },
+  { id: 107, title: "Conclusion & Review", duration: "00:10", kind: "caption", layout: "quote-spotlight", description: "Remember the formula: am, is, or are plus verb-ing. Try writing three sentences describing what is happening around you right now.", visualText: "Practice: What are you doing right now?", background: "navy", transition: "fade", accentColor: "#f2bd68" }
 ];
 
 const toolItems = [
   { label: "Select", icon: LayoutDashboard, hint: "Select and edit an existing scene." },
+  { label: "Templates", icon: LayoutTemplate, hint: "Apply Canva-style scene layouts." },
   { label: "Text", icon: Type, hint: "Add a title or explanatory text scene." },
   { label: "Media", icon: ImagePlus, hint: "Attach an image or video file to the selected scene." },
   { label: "Diagram", icon: Grid2X2, hint: "Create a diagram scene with editable explanatory content." },
@@ -119,6 +153,12 @@ function hasArabicText(value: string) {
   return /[\u0600-\u06FF]/.test(value);
 }
 
+function sceneBullets(scene?: Scene): string[] {
+  if (!scene) return [];
+  if (scene.bullets && scene.bullets.length > 0) return scene.bullets;
+  return scene.description.split(/[.!?؟؛。\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
+}
+
 export default function Home() {
   const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState("default");
@@ -126,18 +166,22 @@ export default function Home() {
   const [activeScene, setActiveScene] = useState(1);
   const [activeTool, setActiveTool] = useState("Select");
   const [playing, setPlaying] = useState(false);
+  const [sceneElapsedSec, setSceneElapsedSec] = useState(0);
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
+  const [exportQuality, setExportQuality] = useState<"1080p" | "720p">("1080p");
   const [showCaptions, setShowCaptions] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
   const [showBeautifier, setShowBeautifier] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showDirectorModal, setShowDirectorModal] = useState(false);
   const [showBridgeModal, setShowBridgeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -171,17 +215,32 @@ export default function Home() {
   const mediaRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
-  const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + durationSeconds(scene.duration), 0), [scenes]);
-  const duration = formatDuration(totalSeconds);
   const activeIndex = Math.max(0, scenes.findIndex((scene) => scene.id === activeScene));
+  const nextScene = activeIndex < scenes.length - 1 ? scenes[activeIndex + 1] : undefined;
+  const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + durationSeconds(scene.duration), 0), [scenes]);
+  const elapsedBeforeSelected = useMemo(
+    () => scenes.slice(0, activeIndex).reduce((sum, scene) => sum + durationSeconds(scene.duration), 0),
+    [scenes, activeIndex]
+  );
+  const playbackPercent = totalSeconds > 0 ? Math.min(100, ((elapsedBeforeSelected + sceneElapsedSec) / totalSeconds) * 100) : 0;
+  const duration = formatDuration(totalSeconds);
   const selectedAudioSrc = selected?.ttsAudioUrl || (selected?.kind === "audio" ? selected.assetUrl : undefined);
+  const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
+  const selectedBullets = sceneBullets(selected);
+  const resolvedLayout: SceneLayout =
+    selected?.layout ??
+    (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
 
-  useEffect(() => { setTransitionKey((value) => value + 1); }, [activeScene]);
+  useEffect(() => {
+    setTransitionKey((value) => value + 1);
+    setSceneElapsedSec(0);
+  }, [activeScene]);
 
   useEffect(() => {
     setLocalOrigin(window.location.origin);
@@ -214,8 +273,7 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load bridge project.");
       if (Array.isArray(data?.project?.scenes) && data.project.scenes.length) {
-        const newId = `bridge-${projectId}`;
-        setCurrentProjectId(newId);
+        setCurrentProjectId(`bridge-${projectId}`);
         setScenes(data.project.scenes);
         setProjectName(String(data.project.name || "AI Bridge Video"));
         setActiveScene(data.project.scenes[0].id);
@@ -313,21 +371,60 @@ export default function Home() {
     }
   }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
 
+  // Gapless continuous scene + audio playback
   useEffect(() => {
     if (!playing || scenes.length < 1) return;
     const current = scenes.findIndex((scene) => scene.id === activeScene);
     const activeItem = scenes[Math.max(0, current)];
-    if (activeItem?.ttsAudioUrl && previewAudioRef.current) {
-      previewAudioRef.current.currentTime = 0;
-      void previewAudioRef.current.play().catch(() => undefined);
-    }
-    const wait = Math.max(1, durationSeconds(activeItem?.duration || "00:15")) * 1000;
+    const targetSec = durationSeconds(activeItem?.duration || "00:15");
+    const player = previewAudioRef.current;
+    const hasAudio = Boolean(selectedAudioSrc && player);
+
+    let audioFinished = !hasAudio;
+    let timerFinished = false;
+    const advanceIfReady = () => {
+      if (!audioFinished || !timerFinished) return;
+      if (current >= scenes.length - 1) {
+        setPlaying(false);
+        setSceneElapsedSec(0);
+      } else {
+        setActiveScene(scenes[current + 1].id);
+      }
+    };
+
+    const tick = window.setInterval(() => {
+      setSceneElapsedSec((prev) => Math.min(targetSec, prev + 0.25));
+    }, 250);
+
     const timer = window.setTimeout(() => {
-      if (current >= scenes.length - 1) setPlaying(false);
-      else setActiveScene(scenes[current + 1].id);
-    }, wait);
-    return () => window.clearTimeout(timer);
-  }, [playing, activeScene, scenes]);
+      timerFinished = true;
+      advanceIfReady();
+    }, targetSec * 1000);
+
+    const handleEnded = () => {
+      audioFinished = true;
+      advanceIfReady();
+    };
+
+    if (hasAudio && player) {
+      player.currentTime = 0;
+      player.addEventListener("ended", handleEnded, { once: true });
+      player.addEventListener("error", handleEnded, { once: true });
+      void player.play().catch(() => {
+        audioFinished = true;
+      });
+    }
+
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(timer);
+      if (player) {
+        player.removeEventListener("ended", handleEnded);
+        player.removeEventListener("error", handleEnded);
+        player.pause();
+      }
+    };
+  }, [playing, activeScene, scenes, selectedAudioSrc]);
 
   function createNewProject(preset?: { name: string; scenes: Scene[] }) {
     const id = `proj-${Date.now()}`;
@@ -336,10 +433,12 @@ export default function Home() {
       title: "Introduction",
       duration: "00:15",
       kind: "title",
+      layout: "hero-title",
       description: "Introduce your lesson topic and learning goal clearly.",
       visualText: "New Educational Lesson",
       background: "navy",
-      transition: "fade"
+      transition: "fade",
+      accentColor: "#82aaff"
     }];
     setCurrentProjectId(id);
     setProjectName(preset?.name ?? "New educational video");
@@ -392,13 +491,13 @@ export default function Home() {
       void previewAudioRef.current.play().catch(() => setNotice("Could not play generated voice audio."));
       return;
     }
-    if (!("speechSynthesis" in window)) { setNotice("This browser does not provide built-in speech synthesis."); return; }
+    if (!("speechSynthesis" in window)) { setNotice("Generate neural voice (Free TTS) to hear crisp studio audio."); return; }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(selected.description);
     utterance.lang = /[\u0600-\u06FF]/.test(selected.description) ? "ar" : "en-US";
     utterance.rate = 0.95;
     utterance.onend = () => setIsNarrationSpeaking(false);
-    utterance.onerror = () => { setIsNarrationSpeaking(false); setNotice("The browser could not play this narration preview."); };
+    utterance.onerror = () => { setIsNarrationSpeaking(false); setNotice("Browser voice preview failed. Use 'Generate voice' for studio MP3 audio."); };
     window.speechSynthesis.speak(utterance);
     setIsNarrationSpeaking(true);
   }
@@ -419,21 +518,54 @@ export default function Home() {
 
   function addScene(kind: SceneKind = "text") {
     const id = Math.max(0, ...scenes.map((scene) => scene.id)) + 1;
-    const defaults: Record<SceneKind, { title: string; visualText: string; description: string; diagramType?: DiagramStyle }> = {
-      title: { title: "Section title", visualText: "Key Question or Concept", description: "Introduce this section and what learners will discover." },
-      text: { title: "Concept explanation", visualText: "Core takeaway in one clear line", description: "Explain the concept step-by-step with a concrete example." },
-      diagram: { title: "Visual diagram", visualText: "Step 1 · Step 2 · Step 3", description: "First stage leads to transformation, producing the final outcome.", diagramType: "flowchart" },
-      image: { title: "Visual scene", visualText: "Illustrated example", description: "Describe what the viewer should focus on in this visual." },
-      video: { title: "Video clip", visualText: "Demonstrated in action", description: "Narrate what is happening in the video clip." },
-      audio: { title: "Voiceover segment", visualText: "Spoken explanation", description: "Write the full narration script for this segment." },
-      caption: { title: "Key quote / caption", visualText: "Important rule to remember", description: "Highlight the key takeaway for students to remember." }
+    const defaults: Record<SceneKind, { title: string; visualText: string; description: string; layout: SceneLayout; diagramType?: DiagramStyle }> = {
+      title: { title: "Section title", layout: "hero-title", visualText: "Key Question or Concept", description: "Introduce this section and what learners will discover." },
+      text: { title: "Concept explanation", layout: "recap-checklist", visualText: "Core takeaway in one clear line", description: "Explain the concept step-by-step with a concrete example." },
+      diagram: { title: "Visual diagram", layout: "diagram-visual", diagramType: "flowchart", visualText: "Step 1 · Step 2 · Step 3", description: "First stage leads to transformation, producing the final outcome." },
+      image: { title: "Visual scene", layout: "split-media", visualText: "Illustrated example", description: "Describe what the viewer should focus on in this visual." },
+      video: { title: "Video clip", layout: "fullscreen-cinematic", visualText: "Demonstrated in action", description: "Narrate what is happening in the video clip." },
+      audio: { title: "Voiceover segment", layout: "fullscreen-cinematic", visualText: "Spoken explanation", description: "Write the full narration script for this segment." },
+      caption: { title: "Rule / quote", layout: "quote-spotlight", visualText: "Important rule to remember", description: "Highlight the key takeaway for students to remember." }
     };
     const d = defaults[kind];
-    const scene: Scene = { id, ...d, duration: "00:15", kind, background: "navy", transition: "fade" };
+    const scene: Scene = { id, ...d, duration: "00:15", kind, background: "navy", transition: "fade", accentColor: "#82aaff" };
     commit([...scenes, scene]);
     setActiveScene(id);
     setActiveTool("Select");
-    setNotice(`${scene.title} added (00:15). Edit its text, media, or voice in the inspector.`);
+    setNotice(`${scene.title} added (00:15).`);
+  }
+
+  function applyTemplateToSelected(tpl: typeof CANVA_TEMPLATES[number], createNew = false) {
+    if (createNew || !selected) {
+      const id = Math.max(0, ...scenes.map((s) => s.id)) + 1;
+      const newScene: Scene = {
+        id,
+        title: tpl.name,
+        duration: "00:15",
+        kind: tpl.kind,
+        layout: tpl.id,
+        diagramType: tpl.diagramType,
+        visualText: tpl.name,
+        description: "Replace with your explanation and generate synced voiceover.",
+        bullets: ["Key point 1", "Key point 2", "Key point 3"],
+        background: tpl.background,
+        accentColor: tpl.accentColor,
+        transition: "fade"
+      };
+      commit([...scenes, newScene]);
+      setActiveScene(id);
+      setShowTemplatesModal(false);
+      setNotice(`Added scene with "${tpl.name}" template.`);
+      return;
+    }
+    updateSelected({
+      layout: tpl.id,
+      kind: selected.assetUrl && tpl.kind === "image" ? selected.kind : tpl.kind,
+      ...(tpl.diagramType ? { diagramType: tpl.diagramType } : {}),
+      accentColor: tpl.accentColor
+    });
+    setShowTemplatesModal(false);
+    setNotice(`Applied "${tpl.name}" layout to "${selected.title}".`);
   }
 
   function splitSelectedScene() {
@@ -464,13 +596,13 @@ export default function Home() {
       setNotice("Select a scene that has a following scene to merge with.");
       return;
     }
-    const nextScene = scenes[activeIndex + 1];
-    const combinedSec = durationSeconds(selected.duration) + durationSeconds(nextScene.duration);
+    const nextSceneItem = scenes[activeIndex + 1];
+    const combinedSec = durationSeconds(selected.duration) + durationSeconds(nextSceneItem.duration);
     const merged: Scene = {
       ...selected,
-      title: `${selected.title} + ${nextScene.title}`.slice(0, 100),
+      title: `${selected.title} + ${nextSceneItem.title}`.slice(0, 100),
       duration: formatDuration(combinedSec),
-      description: [selected.description, nextScene.description].filter(Boolean).join(" "),
+      description: [selected.description, nextSceneItem.description].filter(Boolean).join(" "),
       ttsAudioId: undefined,
       ttsAudioUrl: undefined,
       captions: undefined
@@ -569,7 +701,7 @@ export default function Home() {
     if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
     const previewUrl = URL.createObjectURL(file);
     setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
-    updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind });
+    updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
     setNotice(`${file.name} attached to "${selected.title}".`);
   }
 
@@ -598,7 +730,7 @@ export default function Home() {
         captions: data.captions,
         duration: syncedDuration
       } : s));
-      setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) generated for "${target.title}".`);
+      setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) verified for "${target.title}".`);
       return data;
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice synthesis failed.");
@@ -633,7 +765,7 @@ export default function Home() {
         } : s));
         okCount += 1;
       }
-      setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      setNotice(`Generated & verified smooth MP3 voiceover for ${okCount} scenes.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice generation stopped.");
     } finally {
@@ -663,6 +795,7 @@ export default function Home() {
       const imageUrl = res.headers.get("X-Generated-Image-Url") || URL.createObjectURL(await res.blob());
       updateSelected({
         kind: "image",
+        layout: selected.layout ?? "split-media",
         generatedImageId: imageId,
         assetUrl: imageUrl,
         assetName: `${selected.title} (AI)`,
@@ -787,9 +920,23 @@ export default function Home() {
     setNotice("SRT subtitles downloaded.");
   }
 
+  function downloadStandaloneHtmlLesson() {
+    const safeTitle = projectName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const safeScenes = JSON.stringify(sanitizeScenesForStorage(scenes)).replace(/</g, "\\u003c");
+    const html = `<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><style>body{margin:0;font-family:system-ui,sans-serif;background:#0b1730;color:#fff;display:flex;flex-direction:column;min-height:100vh}header{padding:14px 20px;background:#101f3d;display:flex;justify-content:space-between;align-items:center}main{flex:1;display:grid;place-items:center;padding:20px}.card{max-width:860px;width:100%;background:#162b52;border-radius:18px;padding:34px;box-shadow:0 20px 50px rgba(0,0,0,.4)}h1{margin:10px 0;font-size:32px}p{line-height:1.7;color:#cfe0ff;font-size:18px}footer{padding:14px 20px;display:flex;justify-content:center;gap:12px;background:#101f3d}button{padding:10px 18px;border:0;border-radius:8px;background:#3459bd;color:#fff;font-weight:700;cursor:pointer}</style></head><body><header><strong>${safeTitle}</strong><span id="counter"></span></header><main><div class="card"><div id="eyebrow" style="color:#82aaff;font-size:12px;font-weight:700"></div><h1 id="title"></h1><p id="desc"></p></div></main><footer><button onclick="prev()">Previous</button><button onclick="speak()">Speak</button><button onclick="next()">Next</button></footer><script>const scenes=${safeScenes};let i=0;function show(){const s=scenes[i];document.getElementById('counter').textContent=(i+1)+' / '+scenes.length;document.getElementById('eyebrow').textContent=s.title;document.getElementById('title').textContent=s.visualText||s.title;document.getElementById('desc').textContent=s.description;}function next(){i=(i+1)%scenes.length;show();}function prev(){i=(i-1+scenes.length)%scenes.length;show();}function speak(){if('speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(scenes[i].description);u.lang=/[\\u0600-\\u06FF]/.test(scenes[i].description)?'ar':'en-US';speechSynthesis.speak(u);}}show();</script></body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lesson"}.html`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("Standalone Interactive HTML lesson package downloaded.");
+  }
+
   function downloadProject() {
     const portableScenes = sanitizeScenesForStorage(scenes);
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
+    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -842,6 +989,7 @@ export default function Home() {
       return;
     }
 
+    setShowExportModal(false);
     setIsExporting(true);
     setExportProgress(1);
     setNotice("Uploading project and starting Remotion + FFmpeg render…");
@@ -854,6 +1002,7 @@ export default function Home() {
         name: projectName,
         mode: "assisted",
         aspectRatio,
+        quality: exportQuality,
         showCaptions,
         musicVolume,
         scenes: portableScenes
@@ -941,6 +1090,7 @@ export default function Home() {
     setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; });
     updateSelected({
       kind: asset.kind,
+      layout: selected.layout ?? "split-media",
       generatedImageId: undefined,
       assetName: asset.title,
       assetUrl: asset.mediaUrl,
@@ -956,6 +1106,7 @@ export default function Home() {
 
   function chooseTool(label: string) {
     setActiveTool(label);
+    if (label === "Templates") setShowTemplatesModal(true);
     if (label === "Media") mediaRef.current?.click();
     if (label === "Audio") audioRef.current?.click();
     if (label === "Text") addScene("text");
@@ -988,6 +1139,8 @@ export default function Home() {
   }
 
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
+  const accent = selected?.accentColor || "#82aaff";
+  const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
     <main className="studio-shell">
@@ -1002,16 +1155,16 @@ export default function Home() {
         <div className="top-actions">
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
-          <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or type a script on the left, use AI Director or AI Assistant, and export MP4.")}><CircleHelp size={17} /></button>
-          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects ({projects.length || 1})</button>
+          <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
+          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
           <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
           <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
           <button className="beautifier-launch" onClick={() => setShowBridgeModal(true)}><Bot size={15}/> ChatGPT Bridge</button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
-          <button className="icon-button" title="Download SRT subtitles" onClick={downloadSrt}><Captions size={16}/></button>
           <button className="icon-button" title="Open project backup" onClick={() => projectInputRef.current?.click()}><FolderOpen size={16}/></button>
-          <button className="icon-button" title="Download project backup" onClick={downloadProject}><Download size={16}/></button>
-          <button className="share-button" onClick={exportVideo}>{isExporting ? "Cancel export" : "Export Video"} <ChevronDown size={14} /></button>
+          <button className="share-button" onClick={() => isExporting ? void exportVideo() : setShowExportModal(true)}>
+            <Share2 size={14} /> {isExporting ? `Cancel (${exportProgress}%)` : "Export & Publish"}
+          </button>
         </div>
       </header>
 
@@ -1019,20 +1172,23 @@ export default function Home() {
       <div className="workspace">
         <aside className="left-panel">
           <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} />
-          <div className="panel-heading"><span>PROJECT</span><MoreHorizontal size={17} /></div>
-          <button className="nav-item selected"><Layers3 size={17} /> Scenes <span className="nav-count">{scenes.length}</span></button>
-          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import media</button>
-          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free media library</button>
+          <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
+          <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
+          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
+          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
           <button className="nav-item" onClick={voiceAllScenes} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Free TTS)"}</button>
           <div className="panel-separator" />
-          <div className="panel-heading"><span>SCENE SEQUENCE</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
+          <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
             {scenes.map((scene, index) => (
               <button key={scene.id} draggable onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(scene.id)); event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); reorderScene(Number(event.dataTransfer.getData("text/plain")), scene.id); }} className={activeScene === scene.id ? "scene-card active" : "scene-card"} onClick={() => setActiveScene(scene.id)}>
-                <div className="scene-thumb"><span className="scene-number">{String(index + 1).padStart(2, "0")}</span>
-                  {scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
+                <div className="scene-thumb">
+                  <span className="scene-number">{String(index + 1).padStart(2, "0")}</span>
+                  {scene.assetUrl && scene.kind !== "video" && scene.kind !== "audio" ? (
+                    <img src={scene.assetUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 6 }} />
+                  ) : scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
                 </div>
-                <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.kind}{scene.ttsAudioId || scene.ttsAudioUrl ? " · voiced" : ""}</span></div>
+                <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.layout || scene.kind}{scene.ttsAudioId || scene.ttsAudioUrl ? " · voiced" : ""}</span></div>
                 <MoreHorizontal size={15} className="scene-more" />
               </button>
             ))}
@@ -1047,50 +1203,95 @@ export default function Home() {
             <div className="canvas-tools">
               <label className="caption-toggle"><input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions</label>
               <select className="ratio-select" aria-label="Aspect ratio" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}>
-                <option value="16:9">16:9 (1920×1080)</option>
-                <option value="9:16">9:16 (1080×1920)</option>
-                <option value="1:1">1:1 (1080×1080)</option>
+                <option value="16:9">16:9 YouTube</option>
+                <option value="9:16">9:16 Reels / Shorts</option>
+                <option value="1:1">1:1 Square</option>
               </select>
               <button className="icon-button small" onClick={() => setZoom(Math.max(40, zoom - 5))} aria-label="Zoom out"><ZoomOut size={15} /></button><span className="zoom-value">{zoom}%</span>
               <button className="icon-button small" onClick={() => setZoom(Math.min(100, zoom + 5))} aria-label="Zoom in"><ZoomIn size={15} /></button>
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})` }}>
-              {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }} />}
-              {selected?.assetUrl && selected.kind === "video" && <video src={selected.assetUrl} muted loop autoPlay playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }} />}
-              {selected?.assetUrl && selected.kind !== "audio" && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(10,18,35,0.58) 0%, rgba(10,18,35,0.45) 55%, rgba(10,18,35,0.8) 100%)" }} />}
+            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+              {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
+                <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
+              )}
+              {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
+                <video src={selected.assetUrl} muted loop autoPlay playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
+              )}
+              {selected?.assetUrl && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
+                <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(10,18,35,${overlayAlpha}) 0%, rgba(10,18,35,${Math.min(0.9, overlayAlpha + 0.2)}) 100%)` }} />
+              )}
               <div className="canvas-glow" />
-              <div className="canvas-content">
-                <div className="eyebrow"><span /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
-                <h1>{selected?.visualText || selected?.title}</h1>
-                <p>{selected?.description}</p>
-                {selected?.assetName && <div className="canvas-asset"><FileImage size={15} />{selected.assetName}</div>}
-                {showCaptions && (selected?.captions?.[0]?.text || selected?.description) && (
-                  <div className="canvas-caption-preview">{selected?.captions?.[0]?.text || selected?.description}</div>
-                )}
-                <div className="canvas-bottom"><span>LECTURE VIDEO STUDIO</span><span>{selected?.ttsAudioUrl ? "VOICE SYNCED" : "VISUAL PREVIEW"}</span></div>
-              </div>
+
+              {resolvedLayout === "split-media" && selected?.assetUrl && selected.kind !== "audio" ? (
+                <div className="canvas-split-grid">
+                  <div className="canvas-split-copy">
+                    <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}</div>
+                    <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
+                    <ul className="canvas-bullets">
+                      {selectedBullets.slice(0, 3).map((b, i) => <li key={i}><b style={{ color: accent }}>●</b> {b}</li>)}
+                    </ul>
+                  </div>
+                  <div className="canvas-split-media" style={{ borderColor: accent }}>
+                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop autoPlay playsInline /> : <img src={selected.assetUrl} alt={selected.assetName || ""} />}
+                  </div>
+                </div>
+              ) : (
+                <div className={`canvas-content ${resolvedLayout === "quote-spotlight" ? "quote-mode" : ""}`}>
+                  <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
+                  <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
+                  {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
+                    <div className="canvas-diagram-grid">
+                      {selectedBullets.slice(0, 3).map((b, i) => (
+                        <div key={i} className="canvas-diagram-box" style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                      ))}
+                    </div>
+                  ) : resolvedLayout === "recap-checklist" ? (
+                    <div className="canvas-checklist">
+                      {selectedBullets.slice(0, 3).map((b, i) => (
+                        <div key={i} className="canvas-check-item"><span style={{ background: accent }}>✓</span>{b}</div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p>{selected?.description}</p>
+                  )}
+                  {showCaptions && (selected?.captions?.[0]?.text || selected?.description) && (
+                    <div className="canvas-caption-preview">{selected?.captions?.[0]?.text || selected?.description}</div>
+                  )}
+                  <div className="canvas-bottom"><span>LECTURE VIDEO STUDIO</span><span>{selected?.ttsAudioUrl ? "VOICE SYNCED" : "VISUAL PREVIEW"}</span></div>
+                </div>
+              )}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
           <div className="playback-bar">
-            <div className="playback-left"><button className="play-button" onClick={() => { if (activeIndex >= scenes.length - 1 && !playing) setActiveScene(scenes[0].id); setPlaying(!playing); }} aria-label={playing ? "Pause preview" : "Play preview"}>{playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button><span className="timecode">{playing ? "PREVIEW" : "READY"} <i>·</i> {selected?.duration || "00:00"} <i>/</i> {duration}</span></div>
-            <div className="playback-track"><span /></div><button className="icon-button small" aria-label="Play or pause scene audio" title="Play or pause scene audio" onClick={() => { const player = previewAudioRef.current; if (!player || !selectedAudioSrc) { previewNarration(); return; } if (player.paused) void player.play().catch(() => setNotice("This audio format could not be played.")); else player.pause(); }}><Volume2 size={16} /></button>
+            <div className="playback-left">
+              <button className="play-button" onClick={() => { if (activeIndex >= scenes.length - 1 && !playing) setActiveScene(scenes[0].id); setPlaying(!playing); }} aria-label={playing ? "Pause preview" : "Play preview"}>
+                {playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+              </button>
+              <span className="timecode">{playing ? "PLAYING" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
+            </div>
+            <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
+            <button className="icon-button small" aria-label="Play or pause scene audio" title="Play or pause scene audio" onClick={() => { const player = previewAudioRef.current; if (!player || !selectedAudioSrc) { previewNarration(); return; } if (player.paused) void player.play().catch(() => setNotice("This audio format could not be played.")); else player.pause(); }}><Volume2 size={16} /></button>
           </div>
         </section>
 
         <aside className="right-panel">
-          <div className="inspector-title"><div><span>PROPERTIES</span><strong>Scene settings</strong></div><Settings2 size={17} /></div>
+          <div className="inspector-title"><div><span>PROPERTIES</span><strong>Canva Scene Editor</strong></div><Settings2 size={17} /></div>
           {selected && <>
             <div className="inspector-section">
-              <div className="section-label">SCENE DETAILS</div>
+              <div className="section-label">LAYOUT & STYLE</div>
               <label className="field-label">Scene title</label><input className="text-field" value={selected.title} onChange={(event) => updateSelected({ title: event.target.value })} />
+              <label className="field-label">Canva layout</label>
+              <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
+                {CANVA_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
               <label className="field-label">Scene type</label>
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
                 {(["title", "text", "diagram", "image", "video", "audio", "caption"] as SceneKind[]).map((kind) => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
               </select>
-              {selected.kind === "diagram" && (
+              {(selected.kind === "diagram" || resolvedLayout === "diagram-visual") && (
                 <>
                   <label className="field-label">Diagram layout</label>
                   <select className="studio-select" value={selected.diagramType || "flowchart"} onChange={(event) => updateSelected({ diagramType: event.target.value as DiagramStyle })}>
@@ -1101,19 +1302,31 @@ export default function Home() {
                   </select>
                 </>
               )}
-              <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration in minutes and seconds" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
-              <label className="field-label">Scene transition</label>
-              <select className="studio-select" value={selected.transition} onChange={(event) => updateSelected({ transition: event.target.value as TransitionKind })}>
-                <option value="fade">Fade / Dissolve</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">No transition</option>
-              </select>
-              <label className="field-label">Canvas theme</label>
-              <select className="studio-select" value={selected.background} onChange={(event) => updateSelected({ background: event.target.value })}>
-                <option value="navy">Deep navy</option><option value="blue">Blue gradient</option><option value="light">Light paper</option><option value="dark">Charcoal</option>
-              </select>
+              <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                <label>Font size
+                  <select className="studio-select" value={selected.fontScale || "md"} onChange={(e) => updateSelected({ fontScale: e.target.value as Scene["fontScale"] })}>
+                    <option value="sm">Small</option><option value="md">Medium</option><option value="lg">Large</option><option value="xl">Extra Large</option>
+                  </select>
+                </label>
+                <label>Transition
+                  <select className="studio-select" value={selected.transition} onChange={(event) => updateSelected({ transition: event.target.value as TransitionKind })}>
+                    <option value="fade">Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">None</option>
+                  </select>
+                </label>
+              </div>
+              <label className="field-label">Accent color</label>
+              <div className="swatch-row">
+                {ACCENT_SWATCHES.map(hex => (
+                  <button key={hex} type="button" className={accent === hex ? "swatch active" : "swatch"} style={{ background: hex }} onClick={() => updateSelected({ accentColor: hex })} aria-label={`Accent ${hex}`} />
+                ))}
+              </div>
+              <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
             </div>
+
             <div className="inspector-section">
-              <div className="section-label">VOICEOVER & VISUALS</div>
-              <label className="field-label">Title / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
+              <div className="section-label">CONTENT, MEDIA & VOICE</div>
+              <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
+              <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
               <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value })} rows={4} />
               <label className="field-label">Neural voice</label>
               <select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
@@ -1125,9 +1338,15 @@ export default function Home() {
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
+              {selected.assetUrl && selected.kind !== "audio" && (
+                <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)
+                  <input type="range" min={10} max={85} value={Math.round(overlayAlpha * 100)} onChange={(e) => updateSelected({ overlayOpacity: Number(e.target.value) / 100 })} />
+                </label>
+              )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
+
             <div className="inspector-section">
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
@@ -1140,6 +1359,7 @@ export default function Home() {
                 </label>
               )}
             </div>
+
             <div className="inspector-section">
               <div className="section-label">SCENE ACTIONS</div>
               <div className="scene-action-grid">
@@ -1149,7 +1369,7 @@ export default function Home() {
               </div>
             </div>
           </>}
-          <div className="inspector-foot"><WandSparkles size={15} /><span>Free Groq AI + Stock Media + Synced Neural TTS + Remotion MP4 Export.</span></div>
+          <div className="inspector-foot"><WandSparkles size={15} /><span>Free Groq AI + Stock Media + Verified Neural TTS + Remotion MP4 Export.</span></div>
         </aside>
       </div>
 
@@ -1176,13 +1396,75 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
-      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="metadata" hidden />
+      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
+      <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
       <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={[selected?.mediaQuery, selected?.title].filter(Boolean).join(" ").slice(0, 100)} />}
+
+      {showTemplatesModal && (
+        <div className="media-library-overlay" role="dialog" aria-modal="true">
+          <section className="media-library-dialog studio-modal-compact">
+            <header className="media-library-header">
+              <div><span>CANVA SCENE TEMPLATES</span><h2>Choose a visual scene layout</h2><p>Apply a template to the selected scene or insert a new scene with ready-made educational styling.</p></div>
+              <button className="media-library-close" onClick={() => setShowTemplatesModal(false)}><X size={19} /></button>
+            </header>
+            <div className="templates-grid">
+              {CANVA_TEMPLATES.map((tpl) => (
+                <div key={tpl.id} className="template-card">
+                  <div className="template-swatch" style={{ borderColor: tpl.accentColor }}>
+                    <span style={{ color: tpl.accentColor }}>{tpl.id.toUpperCase()}</span>
+                    <strong>{tpl.name}</strong>
+                    <small>{tpl.hint}</small>
+                  </div>
+                  <div className="template-actions">
+                    <button type="button" className="beautify-button" onClick={() => applyTemplateToSelected(tpl, false)}>Apply to scene</button>
+                    <button type="button" className="media-library-close" onClick={() => applyTemplateToSelected(tpl, true)}>+ Add new</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showExportModal && (
+        <div className="media-library-overlay" role="dialog" aria-modal="true">
+          <section className="media-library-dialog studio-modal-compact">
+            <header className="media-library-header">
+              <div><span>EXPORT & PUBLISH HUB</span><h2>Render video & share across platforms</h2><p>Export a complete MP4 with synced voiceover & captions, or download standalone subtitles and interactive web lessons.</p></div>
+              <button className="media-library-close" onClick={() => setShowExportModal(false)}><X size={19} /></button>
+            </header>
+            <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <label>Platform Format
+                <select className="studio-select" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}>
+                  <option value="16:9">YouTube / LMS Lecture (16:9)</option>
+                  <option value="9:16">TikTok / Reels / Shorts (9:16)</option>
+                  <option value="1:1">Instagram / LinkedIn (1:1)</option>
+                </select>
+              </label>
+              <label>Video Quality
+                <select className="studio-select" value={exportQuality} onChange={(e) => setExportQuality(e.target.value as "1080p" | "720p")}>
+                  <option value="1080p">Full HD 1080p (Best)</option>
+                  <option value="720p">HD 720p (Faster render)</option>
+                </select>
+              </label>
+            </div>
+            <div className="export-hub-actions">
+              <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
+              <div className="scene-action-grid" style={{ marginTop: 10 }}>
+                <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
+                <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
+                <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
+                <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {showProjectsModal && (
         <div className="media-library-overlay" role="dialog" aria-modal="true">

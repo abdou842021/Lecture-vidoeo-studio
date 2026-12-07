@@ -7,10 +7,11 @@ import {
   OffthreadVideo,
   Sequence,
   interpolate,
+  staticFile,
   useCurrentFrame,
   useVideoConfig
 } from "remotion";
-import type { EducationalVideoProps, VideoScene } from "./types";
+import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -20,6 +21,12 @@ const BACKGROUNDS: Record<string, { bg: string; ink: string; subInk: string }> =
   light: { bg: "linear-gradient(135deg, #f6f8fc 0%, #e4ecf9 60%, #cfddf4 100%)", ink: "#1b2c47", subInk: "#3f577a" },
   dark: { bg: "linear-gradient(135deg, #161b24 0%, #232b38 60%, #0f141d 100%)", ink: "#f5f7fb", subInk: "#c2ccdc" }
 };
+
+function resolveRemotionSrc(src?: string): string | undefined {
+  if (!src) return undefined;
+  if (/^https?:\/\//i.test(src) || src.startsWith("data:") || src.startsWith("blob:")) return src;
+  return staticFile(src.replace(/^\/+/, ""));
+}
 
 function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
@@ -34,6 +41,26 @@ function activeCaptionText(scene: VideoScene, frameMs: number): string {
   return "";
 }
 
+function fontMultiplier(scale?: VideoScene["fontScale"]): number {
+  if (scale === "sm") return 0.86;
+  if (scale === "lg") return 1.12;
+  if (scale === "xl") return 1.24;
+  return 1;
+}
+
+const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain" }> = ({ scene, fit }) => {
+  const src = resolveRemotionSrc(scene.mediaSrc);
+  if (!src) return null;
+  if (scene.mediaType === "video") {
+    return (
+      <Loop durationInFrames={scene.durationInFrames}>
+        <OffthreadVideo src={src} muted style={{ width: "100%", height: "100%", objectFit: fit }} />
+      </Loop>
+    );
+  }
+  return <Img src={src} style={{ width: "100%", height: "100%", objectFit: fit }} />;
+};
+
 const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; portrait: boolean }> = ({
   scene,
   accent,
@@ -45,7 +72,7 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
 
   if (mode === "comparison") {
     return (
-      <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 34 }}>
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 30 }}>
         {items.map((item, i) => (
           <div key={`${i}-${item.slice(0, 24)}`} style={{ border: `2px solid ${accent}88`, borderRadius: 18, background: "rgba(255,255,255,0.08)", padding: 20 }}>
             <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
@@ -58,7 +85,7 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
 
   if (mode === "timeline") {
     return (
-      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 30, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
         {items.map((item, i) => (
           <div key={`${i}-${item.slice(0, 24)}`} style={{ background: "rgba(255,255,255,0.08)", borderRadius: 14, padding: "14px 18px" }}>
             <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
@@ -71,7 +98,7 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
 
   if (mode === "cards") {
     return (
-      <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "repeat(2, 1fr)", gap: 16, marginTop: 32 }}>
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "repeat(2, 1fr)", gap: 16, marginTop: 28 }}>
         {items.map((item, i) => (
           <div key={`${i}-${item.slice(0, 24)}`} style={{ border: `1px solid ${accent}66`, borderRadius: 16, background: "rgba(15,23,42,0.45)", padding: 18, fontSize: portrait ? 23 : 25, fontWeight: 600 }}>
             <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
@@ -83,14 +110,14 @@ const DiagramBlock: React.FC<{ scene: VideoScene; accent: string; rtl: boolean; 
   }
 
   return (
-    <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center", gap: 16, marginTop: 38 }}>
+    <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center", gap: 16, marginTop: 34 }}>
       {items.map((item, i, arr) => (
         <React.Fragment key={`${i}-${item.slice(0, 24)}`}>
           <div
             style={{
               flex: 1,
               width: portrait ? "100%" : undefined,
-              minHeight: portrait ? 88 : 120,
+              minHeight: portrait ? 86 : 118,
               border: `2px solid ${accent}88`,
               borderRadius: 20,
               background: "rgba(255,255,255,0.08)",
@@ -132,11 +159,19 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const accent = scene.accent ?? "#82aaff";
 
   const hasMedia = Boolean(scene.mediaSrc);
-  const themeKey = hasMedia ? "navy" : (scene.background ?? "navy");
+  const resolvedLayout: SceneLayout =
+    scene.layout ??
+    (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
+
+  const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
   const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const caption = activeCaptionText(scene, frameMs);
+  const fScale = fontMultiplier(scene.fontScale);
+  const overlayAlpha = Math.max(0.1, Math.min(0.85, scene.overlayOpacity ?? 0.55));
+  const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
+  const mediaFit = scene.mediaFit ?? "cover";
 
   return (
     <AbsoluteFill
@@ -144,7 +179,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
       style={{
         background: theme.bg,
         color: theme.ink,
-        padding: portrait ? "8% 7% 16%" : "7% 8% 12%",
+        padding: portrait ? "8% 7% 16%" : "6.5% 7.5% 11.5%",
         fontFamily: font,
         justifyContent: "center",
         opacity,
@@ -152,27 +187,16 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         clipPath
       }}
     >
-      {scene.mediaSrc ? (
+      {hasMedia && resolvedLayout !== "split-media" ? (
         <>
-          {scene.mediaType === "video" ? (
-            <Loop durationInFrames={scene.durationInFrames}>
-              <OffthreadVideo
-                src={scene.mediaSrc}
-                muted
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }}
-              />
-            </Loop>
-          ) : (
-            <Img
-              src={scene.mediaSrc}
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }}
-            />
-          )}
+          <div style={{ position: "absolute", inset: 0 }}>
+            <MediaLayer scene={scene} fit={mediaFit} />
+          </div>
           <div
             style={{
               position: "absolute",
               inset: 0,
-              background: "linear-gradient(180deg, rgba(10,18,35,0.62) 0%, rgba(10,18,35,0.48) 50%, rgba(10,18,35,0.82) 100%)"
+              background: `linear-gradient(180deg, rgba(10,18,35,${(overlayAlpha + 0.1).toFixed(2)}) 0%, rgba(10,18,35,${overlayAlpha.toFixed(2)}) 50%, rgba(10,18,35,${Math.min(0.9, overlayAlpha + 0.24).toFixed(2)}) 100%)`
             }}
           />
         </>
@@ -192,33 +216,137 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         }}
       />
 
-      <div style={{ position: "relative", zIndex: 2, color: accent, fontSize: portrait ? 20 : 22, fontWeight: 700, letterSpacing: rtl ? 0 : 4 }}>
-        LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
-      </div>
-
-      <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)`, marginTop: 24, maxWidth: portrait ? "100%" : "88%" }}>
-        <h1 style={{ fontSize: portrait ? 52 : 64, lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
-          {scene.title}
-        </h1>
-        {scene.subtitle ? (
-          <h2 style={{ color: theme.subInk, fontSize: portrait ? 30 : 34, lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
-            {scene.subtitle}
-          </h2>
-        ) : null}
-      </div>
-
-      {scene.visualKind === "process" ? (
-        <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} />
-      ) : !hasMedia ? (
-        <div style={{ position: "relative", zIndex: 2, marginTop: 32, display: "grid", gap: 14, maxWidth: portrait ? "100%" : "84%" }}>
-          {scene.bullets.slice(0, 4).map((item, i) => (
-            <div key={`${i}-${item.slice(0, 24)}`} style={{ display: "flex", alignItems: "flex-start", gap: 16, fontSize: portrait ? 25 : 28, lineHeight: 1.4 }}>
-              <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
-              <span>{item}</span>
+      {resolvedLayout === "split-media" && hasMedia ? (
+        <div
+          style={{
+            position: "relative",
+            zIndex: 2,
+            display: "grid",
+            gridTemplateColumns: portrait ? "1fr" : "1.05fr 0.95fr",
+            gap: 36,
+            alignItems: "center",
+            height: "100%"
+          }}
+        >
+          <div style={{ transform: `translateY(${rise}px)`, textAlign: align === "center" ? "center" : undefined }}>
+            <div style={{ color: accent, fontSize: 20, fontWeight: 700, letterSpacing: rtl ? 0 : 3 }}>
+              LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
             </div>
-          ))}
+            <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
+              {scene.title}
+            </h1>
+            {scene.subtitle ? (
+              <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 26 : 30) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 14 }}>
+                {scene.subtitle}
+              </h2>
+            ) : null}
+            <div style={{ marginTop: 22, display: "grid", gap: 10 }}>
+              {scene.bullets.slice(0, 3).map((item, i) => (
+                <div key={`${i}-${item.slice(0, 24)}`} style={{ display: "flex", alignItems: "flex-start", gap: 12, fontSize: Math.round(23 * fScale), lineHeight: 1.4 }}>
+                  <span style={{ color: accent, fontWeight: 800 }}>●</span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div
+            style={{
+              height: portrait ? 460 : "78%",
+              borderRadius: 24,
+              overflow: "hidden",
+              border: `2px solid ${accent}55`,
+              boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+              background: "#091326"
+            }}
+          >
+            <MediaLayer scene={scene} fit={mediaFit} />
+          </div>
         </div>
-      ) : null}
+      ) : resolvedLayout === "quote-spotlight" ? (
+        <div
+          style={{
+            position: "relative",
+            zIndex: 2,
+            margin: "0 auto",
+            maxWidth: "86%",
+            textAlign: "center",
+            border: `2px solid ${accent}66`,
+            borderRadius: 28,
+            padding: "46px 52px",
+            background: "rgba(12,22,42,0.74)",
+            boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
+            transform: `translateY(${rise}px)`
+          }}
+        >
+          <div style={{ color: accent, fontSize: 54, fontWeight: 800, lineHeight: 0.7 }}>&ldquo;</div>
+          <h1 style={{ fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
+            {scene.subtitle || scene.title}
+          </h1>
+          <div style={{ color: accent, fontSize: Math.round(26 * fScale), fontWeight: 700, marginTop: 18 }}>
+            — {scene.title}
+          </div>
+        </div>
+      ) : resolvedLayout === "recap-checklist" ? (
+        <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)` }}>
+          <div style={{ color: accent, fontSize: 21, fontWeight: 700 }}>
+            KEY TAKEAWAYS · {String(index + 1).padStart(2, "0")}
+          </div>
+          <h1 style={{ fontSize: Math.round((portrait ? 48 : 58) * fScale), lineHeight: 1.15, margin: "14px 0 24px", fontWeight: 800 }}>
+            {scene.title}
+          </h1>
+          <div style={{ display: "grid", gap: 16, maxWidth: "88%" }}>
+            {scene.bullets.slice(0, 4).map((item, i) => (
+              <div
+                key={`${i}-${item.slice(0, 24)}`}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 16,
+                  background: "rgba(255,255,255,0.09)",
+                  border: `1px solid ${accent}55`,
+                  borderRadius: 16,
+                  padding: "16px 22px",
+                  fontSize: Math.round((portrait ? 24 : 28) * fScale),
+                  fontWeight: 600
+                }}
+              >
+                <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div style={{ position: "relative", zIndex: 2, color: accent, fontSize: portrait ? 20 : 22, fontWeight: 700, letterSpacing: rtl ? 0 : 4, textAlign: align === "center" ? "center" : undefined }}>
+            LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
+          </div>
+
+          <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)`, marginTop: 22, maxWidth: portrait || align === "center" ? "100%" : "88%", textAlign: align === "center" ? "center" : undefined }}>
+            <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
+              {scene.title}
+            </h1>
+            {scene.subtitle ? (
+              <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 28 : 33) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
+                {scene.subtitle}
+              </h2>
+            ) : null}
+          </div>
+
+          {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
+            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} />
+          ) : !hasMedia ? (
+            <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
+              {scene.bullets.slice(0, 4).map((item, i) => (
+                <div key={`${i}-${item.slice(0, 24)}`} style={{ display: "flex", alignItems: "flex-start", justifyContent: align === "center" ? "center" : undefined, gap: 16, fontSize: Math.round((portrait ? 24 : 27) * fScale), lineHeight: 1.4 }}>
+                  <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
 
       {caption ? (
         <div
@@ -227,7 +355,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
             position: "absolute",
             left: "7%",
             right: "7%",
-            bottom: portrait ? "10%" : "10.5%",
+            bottom: portrait ? "9.5%" : "10%",
             zIndex: 4,
             display: "flex",
             justifyContent: "center"
@@ -235,9 +363,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         >
           <div
             style={{
-              background: "rgba(9, 15, 29, 0.84)",
+              background: "rgba(9, 15, 29, 0.86)",
               color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.16)",
+              border: "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
               padding: "13px 24px",
               fontSize: portrait ? 26 : 30,
@@ -258,7 +386,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           position: "absolute",
           left: "7%",
           right: "7%",
-          bottom: "4%",
+          bottom: "3.8%",
           zIndex: 3,
           display: "flex",
           justifyContent: "space-between",
@@ -281,11 +409,12 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
       {scenes.map((scene, index) => {
         const from = cursor;
         cursor += Math.max(1, scene.durationInFrames);
+        const audioSrc = resolveRemotionSrc(scene.audioSrc);
         return (
           <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
             <>
               <SceneVisual scene={scene} index={index} />
-              {scene.audioSrc ? <Audio src={scene.audioSrc} /> : null}
+              {audioSrc ? <Audio src={audioSrc} /> : null}
             </>
           </Sequence>
         );
