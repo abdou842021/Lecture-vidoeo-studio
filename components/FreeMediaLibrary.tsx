@@ -1,0 +1,128 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from "lucide-react";
+
+export type FreeMediaAsset = {
+  id: string;
+  provider: "Pexels" | "Pixabay" | "Wikimedia Commons";
+  kind: "image" | "video";
+  title: string;
+  thumbnailUrl: string;
+  mediaUrl: string;
+  sourceUrl: string;
+  author?: string;
+  license?: string;
+  licenseUrl?: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+};
+
+type SearchResponse = {
+  results: FreeMediaAsset[];
+  providers: Record<string, string>;
+  error?: string;
+};
+
+export default function FreeMediaLibrary({
+  onClose,
+  onSelect
+}: {
+  onClose: () => void;
+  onSelect: (asset: FreeMediaAsset) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"all" | "image" | "video">("all");
+  const [results, setResults] = useState<FreeMediaAsset[]>([]);
+  const [providers, setProviders] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const visibleResults = useMemo(
+    () => results.filter((asset) => kind === "all" || asset.kind === kind),
+    [results, kind]
+  );
+
+  async function search(event: React.FormEvent) {
+    event.preventDefault();
+    if (query.trim().length < 2) {
+      setError("Enter at least two characters.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/media/search?q=${encodeURIComponent(query.trim())}`);
+      const data = await response.json() as SearchResponse;
+      if (!response.ok) throw new Error(data.error || "Media search failed.");
+      setResults(data.results || []);
+      setProviders(data.providers || {});
+      if (!data.results?.length) setError("No results were returned. Check the provider connections or try another search phrase.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Media search failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="media-library-title">
+      <section className="media-library-dialog">
+        <header className="media-library-header">
+          <div><span>FREE STOCK MEDIA</span><h2 id="media-library-title">Media library</h2><p>Search photos and video clips for the selected scene.</p></div>
+          <button className="media-library-close" onClick={onClose} aria-label="Close media library"><X size={19} /></button>
+        </header>
+
+        <form className="media-search-form" onSubmit={search}>
+          <Search size={17} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search a topic, object, place or action…" autoFocus />
+          <button type="submit" disabled={loading || query.trim().length < 2}>{loading ? <LoaderCircle className="media-spin" size={16} /> : "Search"}</button>
+        </form>
+
+        <div className="media-library-toolbar">
+          <div className="media-kind-tabs">
+            <button type="button" className={kind === "all" ? "active" : ""} onClick={() => setKind("all")}>All</button>
+            <button type="button" className={kind === "image" ? "active" : ""} onClick={() => setKind("image")}><ImageIcon size={13} /> Photos</button>
+            <button type="button" className={kind === "video" ? "active" : ""} onClick={() => setKind("video")}><Film size={13} /> Videos</button>
+          </div>
+          <span>{visibleResults.length} results</span>
+        </div>
+
+        <div className="media-provider-status">
+          {Object.entries(providers).map(([name, status]) => <span key={name}><b>{name}</b> · {status}</span>)}
+        </div>
+
+        {error && <p className="media-library-message">{error}</p>}
+        <div className="media-results-grid">
+          {visibleResults.map((asset) => (
+            <article className="media-result-card" key={asset.id}>
+              <div className="media-result-preview">
+                <img src={asset.thumbnailUrl} alt={asset.title} loading="lazy" />
+                <span>{asset.kind === "video" ? "VIDEO" : "PHOTO"}</span>
+              </div>
+              <div className="media-result-info">
+                <strong title={asset.title}>{asset.title}</strong>
+                <small>{asset.provider}{asset.author ? ` · ${asset.author}` : ""}</small>
+                <small>{asset.license || "Review source license"}</small>
+                <div>
+                  <button type="button" onClick={() => onSelect(asset)}>Add to scene</button>
+                  <a href={asset.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Source</a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <footer className="media-library-footer">
+          <span>Always review the source page and license before publishing. Attribution is retained with the scene.</span>
+          <div>
+            <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Pexels</a>
+            <a href="https://pixabay.com/" target="_blank" rel="noreferrer">Pixabay</a>
+            <a href="https://commons.wikimedia.org/" target="_blank" rel="noreferrer">Wikimedia Commons</a>
+          </div>
+        </footer>
+      </section>
+    </div>
+  );
+}
