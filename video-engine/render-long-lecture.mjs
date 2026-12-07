@@ -34,9 +34,9 @@ function toVideoScene(scene, index) {
     visualKind: kind,
     accent: accents[background] ?? accents.navy,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
-    audioSrc: scene.audioSrc ? String(scene.audioSrc) : undefined,
-    mediaSrc: scene.assetUrl ? String(scene.assetUrl) : undefined,
-    mediaType: scene.kind === "video" ? "video" : scene.assetUrl ? "image" : undefined
+    audioSrc: scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : scene.audioSrc ? String(scene.audioSrc) : undefined,
+    mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
+    mediaType: scene.kind === "video" ? "video" : scene.kind === "image" && scene.assetUrl ? "image" : undefined
   };
 }
 
@@ -83,12 +83,16 @@ async function main() {
   const chunks = splitIntoRenderChunks(scenes);
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-studio-render-"));
   const entryPoint = path.resolve("video-engine/remotion/index.ts");
+  const publicDirectory = path.resolve("public");
   const finalPath = path.resolve(outputPath);
 
   try {
     await fs.mkdir(path.dirname(finalPath), { recursive: true });
+    await fs.mkdir(publicDirectory, { recursive: true });
+    console.log("PROGRESS: 3");
     console.log("Bundling Remotion composition...");
-    const serveUrl = await bundle({ entryPoint, publicDir: path.resolve("public") });
+    const serveUrl = await bundle({ entryPoint, publicDir: publicDirectory });
+    console.log("PROGRESS: 10");
     const chunkPaths = [];
 
     for (let index = 0; index < chunks.length; index += 1) {
@@ -110,12 +114,14 @@ async function main() {
         concurrency: RENDER_CONCURRENCY
       });
       chunkPaths.push(chunkPath);
+      console.log("PROGRESS: " + Math.round(10 + ((index + 1) / chunks.length) * 78));
     }
 
     const concatFile = path.join(temporaryDirectory, "segments.txt");
     const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
     await fs.writeFile(concatFile, concatLines.join(String.fromCharCode(10)) + String.fromCharCode(10), "utf8");
 
+    console.log("PROGRESS: 91");
     console.log("Joining rendered segments into one continuous MP4...");
     await run("ffmpeg", [
       "-y", "-f", "concat", "-safe", "0", "-i", concatFile,
@@ -139,6 +145,7 @@ async function main() {
       await fs.rename(muxedPath, finalPath);
     }
 
+    console.log("PROGRESS: 98");
     console.log("Completed: " + finalPath);
     console.log("Total scenes: " + scenes.length + " | Render segments: " + chunks.length);
   } finally {
