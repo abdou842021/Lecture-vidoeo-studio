@@ -22,6 +22,21 @@ This first commit establishes the responsive editor interface and its client-sid
 - Lucide icons
 - Custom CSS
 
+## Free stock media search
+
+The scene editor includes a **Free media library** entry in the left project panel. It can search:
+- Wikimedia Commons without an API key (each file's own license must be checked).
+- Pixabay photos and videos when `PIXABAY_API_KEY` is configured.
+- Pexels photos and videos when an existing `PEXELS_API_KEY` is configured.
+- Mixkit and Coverr remain manual discovery links; the app does not scrape their websites or use undocumented endpoints.
+
+Configure optional API keys as server-side environment variables only:
+```env
+PIXABAY_API_KEY=your_pixabay_key
+PEXELS_API_KEY=your_existing_pexels_key
+```
+See [video-engine/FREE-MEDIA-SOURCES.md](video-engine/FREE-MEDIA-SOURCES.md) for provider rules, caching, attribution, and current limitations. Selected media is attached to the active scene with source/license metadata. Remote preview is temporary; persistent project storage and production rendering must copy the chosen media into controlled storage before export.
+
 ## Run locally
 
 ```bash
