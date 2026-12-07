@@ -69,7 +69,7 @@ export default function ProgrammaticChart({ data, title, className }: Props) {
       .attr("rx", 7)
       .attr("fill", "#5278ca");
 
-    return () => root.selectAll("*").remove();
+    return () => { root.selectAll("*").remove(); };
   }, [data, title]);
 
   return <div className={className}>{title ? <h3>{title}</h3> : null}<div ref={host} /></div>;
