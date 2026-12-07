@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "video:render:lecture": "node video-engine/render-long-lecture.mjs",
+    "video:studio": "remotion studio video-engine/remotion/index.ts",
+    "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -13,12 +16,16 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "mammoth": "^1.9.0",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^4.10.38",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "remotion": "4.0.548"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "@remotion/cli": "4.0.548"
   }
 }
