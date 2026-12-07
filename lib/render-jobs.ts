@@ -177,6 +177,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
     job.status = "rendering";
     job.message = "Rendering MP4 with Remotion…";
     job.updatedAt = Date.now();
+    await persistJob(job);
 
     let stdoutBuffer = "";
     let logTail = "";
@@ -230,6 +231,7 @@ export async function startRender(project: Record<string, any>, files: Map<numbe
     return job;
   } catch (error) {
     if (state.activeJobId === id) state.activeJobId = null;
+    state.jobs.delete(id);
     await fs.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
     await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
