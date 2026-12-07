@@ -39,6 +39,13 @@ export async function POST(request: NextRequest) {
     const pitch = typeof body?.pitch === "string" ? body.pitch : "+0Hz";
 
     const synthesized = await synthesizeSpeech({ text, voice, rate, pitch });
+    if (body?.preview === true) {
+      return NextResponse.json({
+        previewAudioDataUrl: `data:${synthesized.mimeType};base64,${synthesized.audio.toString("base64")}`,
+        voice: synthesized.voice,
+        durationSeconds: synthesized.durationSeconds
+      });
+    }
     const stored = await saveTtsAudio(synthesized.audio, {
       voice: synthesized.voice,
       durationSeconds: synthesized.durationSeconds,
