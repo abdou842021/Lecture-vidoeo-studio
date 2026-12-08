@@ -284,6 +284,15 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!showSettingsModal) return;
+    const handleSettingsKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowSettingsModal(false);
+    };
+    window.addEventListener("keydown", handleSettingsKeyDown);
+    return () => window.removeEventListener("keydown", handleSettingsKeyDown);
+  }, [showSettingsModal]);
+
+  useEffect(() => {
     const player = previewAudioRef.current;
     if (player) {
       player.pause();
