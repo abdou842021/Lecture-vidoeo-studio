@@ -199,7 +199,7 @@ async function synthesizeForE2E(text, voice) {
       if (audio.byteLength < 1000 || !Number.isFinite(durationMs) || durationMs <= 0) {
         throw new Error("Local CI speech synthesis returned invalid audio.");
       }
-      const words = text.match(/\\S+/g) ?? [];
+      const words = text.match(/\S+/g) ?? [];
       const timings = words.map((word, index) => ({
         startMs: Math.round((durationMs * index) / Math.max(1, words.length)),
         endMs: Math.round((durationMs * (index + 1)) / Math.max(1, words.length)),
