@@ -181,6 +181,37 @@ async function synthesizeEdge(text, voice) {
   }
 }
 
+async function synthesizeForE2E(text, voice) {
+  try {
+    return await synthesizeEdge(text, voice);
+  } catch (err) {
+    if (![403, 429].includes(err?.statusCode)) throw err;
+    const localVoice = voice.startsWith("ar-") ? "ar" : "en-us";
+    const wavPath = `output/local-tts-${randomUUID()}.wav`;
+    console.warn(`   Live Edge TTS returned HTTP ${err.statusCode}; using local espeak-ng for this CI render.`);
+    await execCmd("espeak-ng", ["-v", localVoice, "-s", "150", "-w", wavPath, text]);
+    try {
+      const audio = await fs.readFile(wavPath);
+      const probe = JSON.parse(await execCmd("ffprobe", [
+        "-v", "error", "-show_entries", "format=duration", "-of", "json", wavPath
+      ]));
+      const durationMs = Number.parseFloat(probe.format?.duration ?? "0") * 1000;
+      if (audio.byteLength < 1000 || !Number.isFinite(durationMs) || durationMs <= 0) {
+        throw new Error("Local CI speech synthesis returned invalid audio.");
+      }
+      const words = text.match(/\S+/g) ?? [];
+      const timings = words.map((word, index) => ({
+        startMs: Math.round((durationMs * index) / Math.max(1, words.length)),
+        endMs: Math.round((durationMs * (index + 1)) / Math.max(1, words.length)),
+        text: word
+      }));
+      return { audio, timings };
+    } finally {
+      await fs.rm(wavPath, { force: true }).catch(() => undefined);
+    }
+  }
+}
+
 async function main() {
   console.log("1) Checking Present Continuous 7-scene lecture JSON...");
   const project = JSON.parse(await fs.readFile("examples/present-continuous.project.json", "utf8"));
@@ -225,13 +256,13 @@ async function main() {
   }
 
   console.log("3) Testing Arabic + English Neural TTS + FFmpeg stereo normalization...");
-  const arTest = await synthesizeEdge("مرحباً بكم في اختبار التعليق الصوتي العربي الواضح والمتزامن.", "ar-SA-ZariyahNeural");
+  const arTest = await synthesizeForE2E("مرحباً بكم في اختبار التعليق الصوتي العربي الواضح والمتزامن.", "ar-SA-ZariyahNeural");
   if (arTest.audio.byteLength < 1000) throw new Error("Arabic TTS returned insufficient audio.");
   console.log(`   Arabic TTS OK (${arTest.audio.byteLength} bytes, ${arTest.timings.length} word timings).`);
 
   for (let i = 0; i < project.scenes.length; i += 1) {
     const scene = project.scenes[i];
-    const tts = await synthesizeEdge(scene.description, "en-US-AriaNeural");
+    const tts = await synthesizeForE2E(scene.description, "en-US-AriaNeural");
     const rawPath = `output/raw-${i + 1}.mp3`;
     const cleanPath = `public/e2e-audio/scene-${i + 1}.mp3`;
     await fs.writeFile(rawPath, tts.audio);

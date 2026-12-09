@@ -129,7 +129,7 @@ async function main() {
 
   const showCaptions = project.showCaptions !== false;
   const aspectRatio = ["16:9", "9:16", "1:1"].includes(String(project.aspectRatio)) ? String(project.aspectRatio) : "16:9";
-  const qualityScale = project.quality === "720p" ? 0.6667 : 1;
+  const qualityScale = project.quality === "720p" ? (2 / 3) : 1;
   const scenes = project.scenes.map((scene, index) => toVideoScene(scene, index, showCaptions));
   const chunks = splitIntoRenderChunks(scenes);
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-studio-render-"));
