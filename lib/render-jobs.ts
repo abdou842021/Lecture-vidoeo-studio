@@ -386,7 +386,7 @@ export async function startRender(
         }
       } else {
         job.status = "failed";
-        job.error = (logTail.trim() ? logTail.trim() + "\\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
+        job.error = (logTail.trim() ? logTail.trim() + "\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
         job.message = "Video rendering failed.";
       }
       job.updatedAt = Date.now();
