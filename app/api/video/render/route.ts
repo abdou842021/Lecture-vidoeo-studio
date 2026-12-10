@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import { activeRenderExists, mayStartRender, publicJob, startRender, validateProjectPayload } from "@/lib/render-jobs";
 
 export const runtime = "nodejs";
@@ -14,7 +15,8 @@ function validSameOrigin(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!validSameOrigin(request)) return NextResponse.json({ error: "Cross-origin render requests are not allowed." }, { status: 403 });
+  const guard = guardSameOriginRateLimit(request, "render", 6, 60 * 60 * 1000);
+  if (guard) return guard;
   if (activeRenderExists()) return NextResponse.json({ error: "A video is already rendering. Please wait for it to finish." }, { status: 409 });
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
