@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import { saveTtsAudio } from "@/lib/asset-store";
 import { synthesizeSpeech, TTS_VOICES } from "@/lib/tts";
 
@@ -22,11 +23,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!allowedTts(ip)) {
-    return NextResponse.json({ error: "Too many narration requests. Please wait a minute." }, { status: 429 });
-  }
-
+  const guard = guardSameOriginRateLimit(request, "tts", 40, 60 * 1000);
+  if (guard) return guard;
   try {
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim() : "";
