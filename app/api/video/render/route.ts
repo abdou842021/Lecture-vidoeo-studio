@@ -6,13 +6,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function validSameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") || new URL(request.url).protocol.replace(":", "");
-  return origin === proto + "://" + host;
-}
 
 export async function POST(request: NextRequest) {
   const guard = guardSameOriginRateLimit(request, "render", 6, 60 * 60 * 1000);
