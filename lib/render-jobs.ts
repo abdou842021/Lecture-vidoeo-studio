@@ -160,6 +160,10 @@ export async function startRender(
 ) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
+  const id = randomUUID();
+  // Reserve the single render slot before the first await. Without this synchronous
+  // reservation, two concurrent requests can both pass the check while assets are prepared.
+  state.activeJobId = id;
   const now = Date.now();
   for (const [oldId, oldJob] of state.jobs) {
     if (!oldJob.child && now - oldJob.updatedAt > 6 * 60 * 60 * 1000) {
@@ -168,7 +172,6 @@ export async function startRender(
     }
   }
 
-  const id = randomUUID();
   const root = process.env.RENDER_DATA_DIR || path.join(os.tmpdir(), "lecture-studio-renders");
   const jobDir = path.join(root, id);
   const outputPath = path.join(jobDir, "final-video.mp4");
@@ -301,7 +304,6 @@ export async function startRender(
       createdAt: Date.now(), updatedAt: Date.now(), outputPath
     };
     state.jobs.set(id, job);
-    state.activeJobId = id;
     await persistJob(job);
 
     const scriptPath = path.join(process.cwd(), "video-engine", "render-long-lecture.mjs");
@@ -356,9 +358,32 @@ export async function startRender(
       await fs.rm(assetDir, { recursive: true, force: true }).catch(() => undefined);
       if (job.status === "cancelled") return;
       if (code === 0) {
-        job.status = "completed";
-        job.progress = 100;
-        job.message = "MP4 is ready to download.";
+        // Do not report success unless the renderer left a real MP4 container on disk.
+        let validOutput = false;
+        try {
+          const stat = await fs.stat(job.outputPath);
+          if (stat.isFile() && stat.size > 1024) {
+            const handle = await fs.open(job.outputPath, "r");
+            try {
+              const header = Buffer.alloc(12);
+              const { bytesRead } = await handle.read(header, 0, header.length, 0);
+              validOutput = bytesRead === 12 && header.toString("ascii", 4, 8) === "ftyp";
+            } finally {
+              await handle.close();
+            }
+          }
+        } catch {
+          validOutput = false;
+        }
+        if (validOutput) {
+          job.status = "completed";
+          job.progress = 100;
+          job.message = "MP4 is ready to download.";
+        } else {
+          job.status = "failed";
+          job.error = "The render process exited successfully but did not produce a valid MP4 file.";
+          job.message = "Video export verification failed.";
+        }
       } else {
         job.status = "failed";
         job.error = (logTail.trim() ? logTail.trim() + "\n" : "") + "Render process exited with code " + String(code) + (signal ? " (signal " + signal + ")" : "") + ". Check the server logs and ensure FFmpeg and the Remotion browser are installed.";
