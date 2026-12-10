@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import { generateCloudflareImage } from "@/lib/media-matcher";
 
 export const runtime = "nodejs";
@@ -33,15 +34,8 @@ function mayGenerate(ip: string) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!sameOrigin(request)) {
-    return NextResponse.json({ error: "Cross-origin image generation is not allowed." }, { status: 403 });
-  }
-
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!mayGenerate(ip)) {
-    return NextResponse.json({ error: "Image generation limit reached for this connection. Try again later." }, { status: 429 });
-  }
-
+  const guard = guardSameOriginRateLimit(request, "image", 12, 60 * 60 * 1000);
+  if (guard) return guard;
   try {
     const body = await request.json();
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
