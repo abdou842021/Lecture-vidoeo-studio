@@ -421,11 +421,13 @@ export function cancelRender(id: string) {
   return true;
 }
 
-export async function readRenderedVideo(id: string) {
+export async function getRenderedVideoFile(id: string): Promise<{ path: string; size: number } | null> {
   const job = await getRenderJob(id);
   if (!job || job.status !== "completed") return null;
   try {
-    return await fs.readFile(job.outputPath);
+    const output = await fs.stat(job.outputPath);
+    if (!output.isFile() || output.size === 0) throw new Error("Rendered MP4 is empty or missing.");
+    return { path: job.outputPath, size: output.size };
   } catch {
     job.status = "failed";
     job.message = "The MP4 file is no longer available.";

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
+  const guard = guardSameOriginRateLimit(request, "unsplash-download", 30, 60 * 60 * 1000);
+  if (guard) return guard;
   const key = process.env.UNSPLASH_ACCESS_KEY;
   if (!key) return NextResponse.json({ error: "Unsplash API is not configured." }, { status: 503 });
   try {

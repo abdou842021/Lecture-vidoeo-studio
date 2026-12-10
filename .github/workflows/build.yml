@@ -41,3 +41,5 @@ jobs:
           if-no-files-found: ignore
       - run: node --check video-engine/render-long-lecture.mjs
       - run: npm run build
+      - name: Verify API origin and rate-limit guards
+        run: node scripts/verify-api-guards.mjs

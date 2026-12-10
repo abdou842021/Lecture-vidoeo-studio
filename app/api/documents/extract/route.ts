@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import mammoth from "mammoth";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { inflateRawSync } from "node:zlib";
@@ -156,6 +157,8 @@ function extractPptx(buffer: Buffer) {
 }
 
 export async function POST(request: NextRequest) {
+  const guard = guardSameOriginRateLimit(request, "extract", 20, 60 * 60 * 1000);
+  if (guard) return guard;
   try {
     const form = await request.formData();
     const file = form.get("file");

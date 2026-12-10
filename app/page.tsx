@@ -1139,17 +1139,12 @@ export default function Home() {
         setNotice(status.message || "Rendering MP4…");
 
         if (status.status === "completed") {
-          const videoResponse = await fetch(status.downloadUrl);
-          if (!videoResponse.ok) throw new Error("MP4 download failed.");
-          const blob = await videoResponse.blob();
-          const url = URL.createObjectURL(blob);
           const anchor = document.createElement("a");
-          anchor.href = url;
+          anchor.href = status.downloadUrl;
           anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.mp4`;
           document.body.appendChild(anchor);
           anchor.click();
           anchor.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
           setNotice("MP4 exported successfully!");
           break;
         }
