@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import { generateWithFallback } from "@/lib/ai-provider";
 
 export const runtime = "nodejs";
@@ -11,6 +12,8 @@ const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
 const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
 
 export async function POST(request: NextRequest) {
+  const guard = guardSameOriginRateLimit(request, "ai", 30, 60 * 60 * 1000);
+  if (guard) return guard;
   try {
     const body = await request.json();
     const instruction = typeof body?.instruction === "string" ? body.instruction.trim() : "";
