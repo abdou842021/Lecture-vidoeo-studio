@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guardSameOriginRateLimit } from "@/lib/request-guard";
 import { generateWithFallback } from "@/lib/ai-provider";
 
 export const runtime = "nodejs";
@@ -8,6 +9,8 @@ const CHUNK_SIZE = 18_000;
 const MAX_CHUNKS = 12;
 
 export async function POST(request: NextRequest) {
+  const guard = guardSameOriginRateLimit(request, "ai", 30, 60 * 60 * 1000);
+  if (guard) return guard;
   try {
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim() : "";
