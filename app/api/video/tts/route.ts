@@ -7,16 +7,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const ttsRequests = new Map<string, number[]>();
-
-function allowedTts(ip: string): boolean {
-  const now = Date.now();
-  const recent = (ttsRequests.get(ip) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= 40) return false;
-  recent.push(now);
-  ttsRequests.set(ip, recent);
-  return true;
-}
 
 export async function GET() {
   return NextResponse.json({ voices: TTS_VOICES });
