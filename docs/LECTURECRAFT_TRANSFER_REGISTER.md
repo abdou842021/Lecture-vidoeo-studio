@@ -488,3 +488,11 @@ This section supersedes earlier statements in this register that described the e
 - Remaining editor work: audit every remaining direct state mutation (especially hydration/restoration and any non-scene project settings), ensure AI proposal application and scene/media operations consistently participate in one history policy, and verify the behavior in an actual browser.
 - Durable authenticated cloud projects and private asset storage remain unimplemented. The connected Supabase project belongs to LectureCraft and must not be reused for Lecture Video. This requires a separately provisioned destination-owned backend and credentials; no credentials have been invented or copied.
 
+## Project-backup import hardening — 2026-12-11
+
+- Project backup import now requires the supported schema version and a bounded scene count, rejects missing/duplicate numeric IDs and malformed required fields/durations, and validates each imported scene against the strict destination Remotion scene schema before changing the active project.
+- Imported scenes pass through the destination editor command bridge. The importer preserves the existing project and its IndexedDB media by assigning the import a new local project ID instead of clearing the current project's media vault.
+- Added a regression test for rejecting malformed imported scene data. Strict validation is scoped to untrusted backup imports; it is not imposed on every live editor transaction.
+- Build check passed for commit `328c7ca2d175682576fc76854ebb986aa8766180`, which included the undo/redo and TTS-history changes. The E2E run for that commit was cancelled when newer commits superseded it. The subsequent import-hardening commits are not yet covered by a completed current-head Build/E2E run; do not claim them verified until fresh workflows complete.
+- Latest known migration branch head at this note: `3be49cb5036f2231b6f222a13ed78f5091ceb6d5`.
+
