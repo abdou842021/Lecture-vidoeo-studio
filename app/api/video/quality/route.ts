@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
         layout: typeof item.layout === "string" ? item.layout as VideoScene["layout"] : undefined,
         diagramType: typeof item.diagramType === "string" ? item.diagramType as VideoScene["diagramType"] : undefined,
         background: ["navy", "blue", "light", "dark"].includes(String(item.background)) ? item.background as VideoScene["background"] : undefined,
+        themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(item.themeId)) ? item.themeId as VideoScene["themeId"] : undefined,
         mediaSrc: typeof item.mediaSrc === "string" ? item.mediaSrc : undefined,
         layers: normalizeSceneLayers(item.layers),
         captions: Array.isArray(item.captions) ? item.captions.slice(0, 200) as VideoScene["captions"] : undefined,
