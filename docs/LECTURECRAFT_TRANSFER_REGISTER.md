@@ -28,6 +28,10 @@ This register covers the relevant product behavior, implementation knowledge, de
 | Portable export artifacts | `lib/project-export-artifacts.ts` creates scene-timed SRT, privacy-conscious project manifests, and media-credit text for the target VideoScene schema. | Added as reusable utilities; UI download controls and full attribution persistence still require integration. |
 | Expanded educational preflight | `lib/video-quality.ts` now also checks repeated media, repetitive visual modes, theme contrast, and caption timing alongside the initial checks. | Added to the deterministic report; export blocking policy and tests remain. |
 
+| Markdown and CSV lecture ingestion | `app/api/documents/extract/route.ts` now accepts `.md`, `.markdown`, and `.csv` as UTF-8 text alongside the existing PDF/DOCX/PPTX/TXT and image OCR paths. | Implemented in destination API; format-specific fixture tests and extraction parity review remain. |
+| Redacted service diagnostics | `lib/studio-diagnostics.ts` and `/api/studio/diagnostics` report configured AI providers and render-storage configuration without returning secret values. | Implemented as configuration diagnostics only; provider reachability and actual storage write/read probes are not yet performed. |
+| Portable manifest and media-credit downloads | `app/page.tsx` now exports a time-indexed project manifest and deduplicated media credits from the current editor state. | UI actions added; needs browser verification and review of media attribution completeness. |
+
 ## Source capability inventory and destination mapping
 
 ### Studio editing and command model
