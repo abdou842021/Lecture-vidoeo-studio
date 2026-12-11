@@ -7,7 +7,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
-import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs } from "@/lib/video-timeline";
+import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import { LESSON_THEME_IDS, getLessonTheme, type LessonThemeId } from "@/lib/lesson-themes";
 import {
@@ -259,7 +259,7 @@ export default function Home() {
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
   const displayedTimelineDuration = (scene: Scene) => trimPreview?.sceneId === scene.id ? trimPreview.duration : scene.duration;
-  const timelineClipWidth = (scene: Scene) => Math.max(130, durationSeconds(displayedTimelineDuration(scene)) * timelineZoom * 0.8);
+  const timelineClipWidth = (scene: Scene) => timelineClipWidthPx(durationSeconds(displayedTimelineDuration(scene)) * 1000, timelineZoom, 130);
   const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + timelineClipWidth(scene), 0) + scenes.length * 5 + 50);
   const resolvedLayout: SceneLayout =
     selected?.layout ??
