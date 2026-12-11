@@ -14,7 +14,7 @@ This register covers the relevant product behavior, implementation knowledge, de
 
 | Capability | Destination implementation | State |
 |---|---|---|
-| Editable scene overlay layers | `video-engine/remotion/types.ts` adds optional backward-compatible `SceneVisualLayer[]`; `video-engine/remotion/EducationalVideo.tsx` renders sorted text/callout layers over the scene. | Implemented in render model; not yet exposed as a full interactive layer inspector in the UI. |
+| Editable scene overlay layers | `video-engine/remotion/types.ts` adds optional backward-compatible `SceneVisualLayer[]`; `video-engine/remotion/EducationalVideo.tsx` renders sorted text/callout layers over the scene; `components/SceneLayerInspector.tsx` exposes editing controls; `app/page.tsx` mounts the inspector and interactive preview. | Integrated into editor preview and MP4 scene payload; browser-level interaction verification remains. |
 | Teaching-scene presets | `lib/educational-presets.ts` provides concept, definition, process, comparison, cause/effect, worked-example, recap, and question/reveal presets; applying a preset preserves existing scene identity and content. | Implemented as reusable module; UI wiring and tests remain. |
 | Educational video preflight | `lib/video-quality.ts` checks scene identity, duration, narration fit, text density, empty visuals, and layer geometry, returning actionable issues and a score. | Implemented as reusable module; UI/export wiring and tests remain. |
 | Migration architecture specification | `docs/LECTURECRAFT_FEATURE_MIGRATION.md`. | Added. |
@@ -101,7 +101,7 @@ No source file is eligible for deletion merely because a destination module with
 ## Current honest status
 
 - A working migration branch exists in Lecture Video.
-- Visual layer data and Remotion rendering, validated visual-layer utilities, an educational preset catalogue, and a deterministic video quality checker have been added on that branch.
+- Visual layer data and Remotion rendering, the interactive layer inspector with pointer/keyboard positioning, validated visual-layer utilities, an educational preset catalogue, and a deterministic video quality checker have been added on that branch.
 - The preset and quality modules are not yet connected to the full editor UI/export flow.
 - Command engine parity, interactive layer editing, themes, structured teacher analysis, durable user project persistence, diagnostics, and full regression tests remain open.
 - No LectureCraft files have been deleted. No production build, browser render, or end-to-end test has been run for this branch yet.
@@ -111,7 +111,7 @@ No source file is eligible for deletion merely because a destination module with
 The source repository contains 170 tracked files; 78 tracked files are present in the target migration branch. This raw file-count comparison is not a feature-completion percentage: the source includes generated framework output, generic UI primitives, lockfiles, database migrations, and platform-specific files that must not be copied. The relevant product inventory is the behavior matrix above.
 
 The following source capabilities remain explicitly open and must not be marked transferred merely because a related helper exists:
-- Full React layer inspector mounted in the editor, with live stage, pointer drag capture, keyboard movement, text/position/size/rotation/opacity/color controls, and z-order.
+- Automated browser tests for the React layer inspector, pointer drag capture, keyboard movement, text/position/size/rotation/opacity/color controls, and z-order.
 - Full command-schema parity and editor command-history integration with the actual editor state; ensure atomic batch failures leave state unchanged and preserve narration/media invalidation rules.
 - Scene context menu and full timeline interaction parity (snapping, trim handles, zoom, keyboard shortcuts, focus management).
 - Focused Edit/Media/Motion/Audio/Deliver workspace navigation and responsive accessibility behavior.
@@ -136,7 +136,7 @@ No source files have been deleted. The source repository remains the complete re
 - Updated `video-engine/render-long-lecture.mjs` to sanitize and carry the same layer data into the Remotion `VideoScene` payload, closing the previous gap where layers could exist in editor state but be omitted from MP4 rendering.
 
 - Added server-side render-payload validation for overlay layers: non-array payloads and more than 20 layers are rejected, and accepted layer data is normalized before MP4 rendering.
-- The layer editor is now connected to both preview and the MP4 scene-conversion path. Pointer dragging, keyboard nudging, and automated regression coverage are still open; do not mark those subfeatures complete yet.
+- The layer editor is connected to the editor panel, live preview, MP4 scene conversion, and server-side payload validation. Pointer dragging and arrow-key nudging are implemented; browser-level interaction and automated regression coverage remain open.
 - These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
 
 ## Current verification boundary
