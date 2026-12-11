@@ -38,9 +38,9 @@ export function rankMediaForQuery<T extends { title: string; provider: string; a
   }).sort((a, b) => b.matchScore - a.matchScore);
 }
 
-export type MediaRendition = { width?: number; height?: number; url?: string; thumbnail?: string; picture?: string };
+export type MediaRendition = { width?: number; height?: number; url?: string; link?: string; thumbnail?: string; picture?: string };
 export function selectMediaRendition<T extends MediaRendition>(renditions: readonly T[], aspectRatio: MediaAspectRatio): T | undefined {
-  const candidates = renditions.filter(item => Boolean(item.url || item.thumbnail || item.picture) && Number.isFinite(item.width) && Number.isFinite(item.height) && (item.width ?? 0) > 0 && (item.height ?? 0) > 0);
+  const candidates = renditions.filter(item => Boolean(item.url || item.link || item.thumbnail || item.picture) && Number.isFinite(item.width) && Number.isFinite(item.height) && (item.width ?? 0) > 0 && (item.height ?? 0) > 0);
   if (!candidates.length) return renditions.find(item => Boolean(item.url || item.thumbnail || item.picture));
   const target = aspectRatio === "9:16" ? { width: 720, height: 1280, ratio: 9 / 16 } : aspectRatio === "1:1" ? { width: 900, height: 900, ratio: 1 } : { width: 1280, height: 720, ratio: 16 / 9 };
   const distance = (item: T) => Math.abs((item.width! / item.height!) - target.ratio);
