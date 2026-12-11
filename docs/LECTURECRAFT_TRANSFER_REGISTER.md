@@ -568,3 +568,15 @@ This section supersedes earlier status bullets in this register where they confl
 ### Latest CI evidence previously observed
 
 The latest observed PR checks for head `eb6b19d6c71d2dfa1360f7492a7e98e0d4448b68` completed successfully: Build check and End-to-End Video & Audio Verification. This evidence applies only to that exact head; re-check Actions after every later commit.
+
+## Command-engine parity audit — 2026-12-11
+
+A direct review of the source `src/editor/command-engine.ts`, `command-schema.ts`, and their tests against the destination `lib/video-editor-commands.ts`, `video-editor-command-schema.ts`, and editor bridge confirms that the destination already implements the source's nine command families in its native `VideoScene` model: project rename/aspect ratio; scene add, patch, delete, duplicate, move, adjacent merge, and split. The destination additionally validates its richer Remotion scene payload (diagrams, timed cues, grammar visuals, captions, and overlay layers), and its split behavior chooses a nearby sentence boundary and apportions duration by narration length. This is a behavior-preserving adaptation, not a literal port.
+
+The source acceptance suite also explicitly requires a multi-command batch to create exactly one undo checkpoint and a failed batch to expose no partial history state. The destination already had atomic batch execution and history operations, but its regression suite did not directly assert that exact history contract. Added two focused tests in `tests/editor-command-regression.test.mjs`:
+- A successful three-command batch is one undo step, and redo restores the entire batch.
+- A failed batch cannot create a partial history checkpoint.
+
+Commit: `e912e90f35fbd0d54b4b8a7ce5ec4f039997d9ef`. Build workflow run `48881647852` was started for this commit; its result is pending at the time of this note. Do not mark the new tests verified until that workflow completes.
+
+This audit found no reason to copy the source command engine or Zod schema verbatim: the destination has equivalent native commands and stricter validation for its richer video-scene schema. Remaining command-engine risk is browser-level integration and async mutation concurrency, not missing command types.
