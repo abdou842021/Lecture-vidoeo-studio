@@ -197,6 +197,7 @@ export default function Home() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
+  const [timelineZoom, setTimelineZoom] = useState(68);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
@@ -252,7 +253,7 @@ export default function Home() {
   const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
-  const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + durationSeconds(scene.duration), 0) * zoom * 0.8);
+  const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + durationSeconds(scene.duration), 0) * timelineZoom * 0.8);
   const resolvedLayout: SceneLayout =
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
@@ -1705,8 +1706,9 @@ export default function Home() {
             <button className="icon-button small" title="Split selected scene" onClick={splitSelectedScene}><Scissors size={15} /></button>
             <button className="icon-button small" title="Merge with next scene" onClick={mergeWithNextScene} disabled={activeIndex >= scenes.length - 1}><Merge size={15} /></button>
             <button className="icon-button small" title="Attach narration audio" onClick={() => audioRef.current?.click()}><Music2 size={15} /></button>
-            <button className="icon-button small" title="Zoom out" onClick={() => setZoom(Math.max(40, zoom - 5))}><ZoomOut size={15} /></button>
-            <button className="icon-button small" title="Zoom in" onClick={() => setZoom(Math.min(100, zoom + 5))}><ZoomIn size={15} /></button>
+            <button className="icon-button small" title="Zoom out timeline" onClick={() => setTimelineZoom((value) => Math.max(40, value - 5))}><ZoomOut size={15} /></button>
+            <span className="zoom-value">{timelineZoom}%</span>
+            <button className="icon-button small" title="Zoom in timeline" onClick={() => setTimelineZoom((value) => Math.min(200, value + 5))}><ZoomIn size={15} /></button>
           </div>
         </div>
         <div className="timeline-body">
