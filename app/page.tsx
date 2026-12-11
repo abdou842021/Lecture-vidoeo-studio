@@ -84,6 +84,26 @@ type SavedProjectRecord = {
   updatedAt: string;
 };
 
+type DirectorAnalysisView = {
+  centralIdea: string;
+  learnerLevel: string;
+  learningObjectives: string[];
+  prerequisites: string[];
+  keyConcepts: Array<{ term: string; explanation: string }>;
+  likelyMisconceptions: string[];
+  sourceGaps: string[];
+};
+
+type DirectorProposalView = {
+  projectName: string;
+  summary: string;
+  scenes: Scene[];
+  provider: string;
+  model: string;
+  analysis: DirectorAnalysisView;
+  warnings: string[];
+};
+
 const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8"];
 
 const CANVA_TEMPLATES: Array<{
@@ -225,6 +245,9 @@ export default function Home() {
   const [voicePreviewBusy, setVoicePreviewBusy] = useState(false);
   const [aiImageBusy, setAiImageBusy] = useState(false);
   const [directorPrompt, setDirectorPrompt] = useState("");
+  const [directorLectureText, setDirectorLectureText] = useState("");
+  const [directorProposal, setDirectorProposal] = useState<DirectorProposalView | null>(null);
+  const [directorApplyMode, setDirectorApplyMode] = useState<"replace" | "append">("replace");
   const [directorLanguage, setDirectorLanguage] = useState("auto");
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
@@ -1245,17 +1268,19 @@ export default function Home() {
   }
 
   async function runAiDirector() {
-    if (directorPrompt.trim().length < 6) {
-      setNotice("Write a clear video command or topic (at least 6 characters).");
+    if (directorPrompt.trim().length < 6 && directorLectureText.trim().length < 40) {
+      setNotice("Enter a video direction or provide at least 40 characters of lecture text.");
       return;
     }
     setDirectorBusy(true);
+    setDirectorProposal(null);
     try {
       const res = await fetch("/api/video/auto-produce", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: directorPrompt,
+          lectureText: directorLectureText,
           language: directorLanguage,
           voice: selectedVoice,
           sceneCount: directorScenesCount,
@@ -1266,18 +1291,48 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "AI Director failed.");
-      commit(data.scenes);
-      setProjectName(data.projectName || "AI Produced Video");
-      setActiveScene(data.scenes[0].id);
-      setPlaying(false);
-      setShowDirectorModal(false);
-      const warnSuffix = data.warnings?.length ? ` (${data.warnings[0]})` : "";
-      setNotice(`Created "${data.projectName}" via ${data.provider}: ${data.scenes.length} scenes ready.${warnSuffix}`);
+      if (!Array.isArray(data.scenes) || data.scenes.length < 2) throw new Error("The AI Director returned no usable storyboard.");
+      const analysis = data.analysis ?? {};
+      setDirectorProposal({
+        projectName: String(data.projectName || "AI Produced Video"),
+        summary: String(data.summary || ""),
+        scenes: data.scenes as Scene[],
+        provider: String(data.provider || "AI"),
+        model: String(data.model || "unknown"),
+        analysis: {
+          centralIdea: String(analysis.centralIdea || data.summary || ""),
+          learnerLevel: String(analysis.learnerLevel || "Not specified"),
+          learningObjectives: Array.isArray(analysis.learningObjectives) ? analysis.learningObjectives.map(String) : [],
+          prerequisites: Array.isArray(analysis.prerequisites) ? analysis.prerequisites.map(String) : [],
+          keyConcepts: Array.isArray(analysis.keyConcepts) ? analysis.keyConcepts.filter((item: any) => item && typeof item.term === "string").map((item: any) => ({ term: item.term, explanation: String(item.explanation || "") })) : [],
+          likelyMisconceptions: Array.isArray(analysis.likelyMisconceptions) ? analysis.likelyMisconceptions.map(String) : [],
+          sourceGaps: Array.isArray(analysis.sourceGaps) ? analysis.sourceGaps.map(String) : []
+        },
+        warnings: Array.isArray(data.warnings) ? data.warnings.map(String) : []
+      });
+      setNotice("The AI Director prepared a storyboard. Review the teaching analysis and proposed scenes before applying it.");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "AI Director could not build the video.");
     } finally {
       setDirectorBusy(false);
     }
+  }
+
+  function applyDirectorProposal() {
+    if (!directorProposal) return;
+    if (directorApplyMode === "replace" && scenes.length > 0 &&
+      !window.confirm(`Replace all ${scenes.length} current scenes with this storyboard? You can undo the change afterward.`)) return;
+    const firstNewId = Math.max(0, ...scenes.map((scene) => scene.id)) + 1;
+    const proposedScenes = directorApplyMode === "append"
+      ? directorProposal.scenes.map((scene, index) => ({ ...scene, id: firstNewId + index }))
+      : directorProposal.scenes;
+    commit(directorApplyMode === "append" ? [...scenes, ...proposedScenes] : proposedScenes);
+    setProjectName(directorProposal.projectName);
+    setActiveScene(proposedScenes[0].id);
+    setPlaying(false);
+    setDirectorProposal(null);
+    setShowDirectorModal(false);
+    setNotice(`Applied ${proposedScenes.length} AI storyboard scenes from ${directorProposal.provider}. The change is undoable.`);
   }
 
   async function askAiAssistant(presetText?: string) {
@@ -2295,8 +2350,10 @@ export default function Home() {
               <div><span>AI VIDEO DIRECTOR (GROQ / GEMINI)</span><h2>Create full video from a command</h2><p>Write what you want to explain. Lecture Studio generates the script, matches free stock photos & videos, synthesizes synced voiceover, and aligns timings automatically.</p></div>
               <button className="media-library-close" onClick={() => setShowDirectorModal(false)}><X size={19} /></button>
             </header>
-            <label className="field-label">Video prompt / command</label>
-            <textarea className="notes-field" rows={4} placeholder="مثال: اصنع فيديو تعليمي يشرح دورة الماء في الطبيعة بالعربية في 6 مشاهد مع صور مناسبة وتعليق صوتي واضح" value={directorPrompt} onChange={(e) => setDirectorPrompt(e.target.value)} />
+            <label className="field-label">Video prompt / teaching direction</label>
+            <textarea className="notes-field" rows={3} placeholder="مثال: اشرح دورة الماء في الطبيعة بالعربية، مع أمثلة ومخطط واضح." value={directorPrompt} onChange={(e) => setDirectorPrompt(e.target.value)} />
+            <label className="field-label">Lecture source text (optional)</label>
+            <textarea className="notes-field" rows={6} placeholder="Paste the lecture text here. The director will extract its central idea, objectives, key concepts, prerequisites, misconceptions and source gaps before proposing scenes." value={directorLectureText} onChange={(e) => setDirectorLectureText(e.target.value)} />
             <div className="director-grid">
               <label>Language
                 <select className="studio-select" value={directorLanguage} onChange={(e) => setDirectorLanguage(e.target.value)}>
@@ -2318,8 +2375,30 @@ export default function Home() {
               <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images (if configured)</label>
             </div>
             <div className="director-actions">
-              <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>
+              <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Analyzing lecture & preparing scenes…" : "Analyze & prepare storyboard"}</button>
             </div>
+            {directorProposal && (
+              <div className="assistant-proposal director-proposal" role="region" aria-label="AI Director storyboard review">
+                <div className="director-result-head"><div><small>ANALYSIS · {directorProposal.provider} / {directorProposal.model}</small><h3>{directorProposal.projectName}</h3></div><span>{directorProposal.scenes.length} scenes</span></div>
+                {directorProposal.summary && <p>{directorProposal.summary}</p>}
+                <section><strong>Central idea</strong><p>{directorProposal.analysis.centralIdea || "Not identified"}</p><small>Learner level: {directorProposal.analysis.learnerLevel}</small></section>
+                {directorProposal.analysis.learningObjectives.length > 0 && <section><strong>Learning objectives</strong><ul>{directorProposal.analysis.learningObjectives.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.prerequisites.length > 0 && <section><strong>Prerequisite knowledge</strong><ul>{directorProposal.analysis.prerequisites.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.keyConcepts.length > 0 && <section><strong>Key concepts</strong><ul>{directorProposal.analysis.keyConcepts.map((item, index) => <li key={index}><b>{item.term}:</b> {item.explanation}</li>)}</ul></section>}
+                {directorProposal.analysis.likelyMisconceptions.length > 0 && <section><strong>Likely misconceptions</strong><ul>{directorProposal.analysis.likelyMisconceptions.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.sourceGaps.length > 0 && <section><strong>Source gaps to review</strong><ul>{directorProposal.analysis.sourceGaps.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                <section><strong>Proposed teaching scenes</strong><ol>{directorProposal.scenes.map((scene, index) => <li key={scene.id}><b>{scene.title}</b> — {scene.layout || scene.kind}<p>{scene.description}</p></li>)}</ol></section>
+                {directorProposal.warnings.length > 0 && <section><strong>Production warnings</strong><ul>{directorProposal.warnings.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                <div className="director-apply-options">
+                  <label><input type="radio" name="director-apply-mode" checked={directorApplyMode === "replace"} onChange={() => setDirectorApplyMode("replace")} /> Replace current scenes</label>
+                  <label><input type="radio" name="director-apply-mode" checked={directorApplyMode === "append"} onChange={() => setDirectorApplyMode("append")} /> Append after current scenes</label>
+                </div>
+                <div className="director-actions">
+                  <button className="beautify-button" onClick={applyDirectorProposal}><Check size={14} /> Approve & apply storyboard</button>
+                  <button className="media-library-close" onClick={() => setDirectorProposal(null)}>Discard proposal</button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}
