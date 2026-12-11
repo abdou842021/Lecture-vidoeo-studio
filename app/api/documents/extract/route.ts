@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, or image file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, Markdown, CSV, or image file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
       if (buffer.subarray(0, 2).toString() !== "PK") return NextResponse.json({ error: "The file does not appear to be a valid PowerPoint package." }, { status: 400 });
       const extracted = extractPptx(buffer);
       text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
-    } else if (extension === "txt") {
+    } else if (extension === "txt" || extension === "md" || extension === "markdown" || extension === "csv") {
       text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
     } else if (extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp") {
       const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, TXT, or PNG/JPG/WebP images." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, TXT, Markdown, CSV, or PNG/JPG/WebP images." }, { status: 415 });
     }
 
     text = cleanText(text);
