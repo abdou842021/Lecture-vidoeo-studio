@@ -20,6 +20,8 @@ export type ProducedScene = {
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
+  diagram?: { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
+  cues?: { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string }[];
   visualText: string;
   bullets?: string[];
   description: string;
@@ -172,6 +174,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
     "diagramType (optional if diagram: flowchart, comparison, timeline, cards), " +
+    "diagram (optional semantic graph: nodes [{id,label,x,y}] and edges [{from,to,label}]; use only source-supported relationships), " +
+    "cues (optional timed visual events [{atMs,kind,target,text}] using show-title, show-bullet, highlight-node, show-caption), " +
     "visualText (short impactful on-screen headline, max 10 words), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
@@ -232,6 +236,32 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const bullets = Array.isArray(raw.bullets)
       ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 4)
       : undefined;
+    const rawGraph = raw.diagram && typeof raw.diagram === "object" && !Array.isArray(raw.diagram) ? raw.diagram as Record<string, unknown> : null;
+    const graphNodes = Array.isArray(rawGraph?.nodes) ? rawGraph.nodes.slice(0, 12).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const node = value as Record<string, unknown>;
+      const id = String(node.id ?? "").trim().slice(0, 40), label = String(node.label ?? "").trim().slice(0, 160);
+      if (!id || !label) return [];
+      const x = Number(node.x), y = Number(node.y);
+      return [{ id, label, ...(Number.isFinite(x) ? { x: Math.max(0, Math.min(100, x)) } : {}), ...(Number.isFinite(y) ? { y: Math.max(0, Math.min(100, y)) } : {}) }];
+    }) : [];
+    const uniqueNodes = graphNodes.filter((node, index) => graphNodes.findIndex((other) => other.id === node.id) === index);
+    const nodeIds = new Set(uniqueNodes.map((node) => node.id));
+    const edges = Array.isArray(rawGraph?.edges) ? rawGraph.edges.slice(0, 16).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const edge = value as Record<string, unknown>, from = String(edge.from ?? ""), to = String(edge.to ?? "");
+      if (!nodeIds.has(from) || !nodeIds.has(to)) return [];
+      const label = String(edge.label ?? "").trim().slice(0, 120);
+      return [{ from, to, ...(label ? { label } : {}) }];
+    }) : [];
+    const diagram = uniqueNodes.length >= 2 ? { nodes: uniqueNodes, edges } : undefined;
+    const cues = Array.isArray(raw.cues) ? raw.cues.slice(0, 100).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const cue = value as Record<string, unknown>, atMs = Number(cue.atMs);
+      const kind = String(cue.kind ?? "");
+      if (!Number.isFinite(atMs) || atMs < 0 || !["show-title", "show-bullet", "highlight-node", "show-caption"].includes(kind)) return [];
+      return [{ atMs, kind: kind as "show-title" | "show-bullet" | "highlight-node" | "show-caption", ...(cue.target ? { target: String(cue.target).slice(0, 80) } : {}), ...(cue.text ? { text: String(cue.text).slice(0, 300) } : {}) }];
+    }).sort((a, b) => a.atMs - b.atMs) : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
@@ -244,6 +274,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       kind,
       layout,
       ...(diagramType ? { diagramType } : {}),
+      ...(diagram ? { diagram } : {}),
+      ...(cues?.length ? { cues } : {}),
       visualText,
       ...(bullets?.length ? { bullets } : {}),
       description,
