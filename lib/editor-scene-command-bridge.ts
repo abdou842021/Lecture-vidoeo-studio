@@ -7,7 +7,7 @@ type EditorScene = {
   cues?: RemotionScene["cues"]; grammarVisual?: RemotionScene["grammarVisual"]; description: string; visualText: string;
   bullets?: string[]; accentColor?: string; overlayOpacity?: number; fontScale?: RemotionScene["fontScale"];
   textAlign?: RemotionScene["textAlign"]; mediaFit?: RemotionScene["mediaFit"]; assetUrl?: string;
-  captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; background: string;
+  captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; ttsAudioUrl?: string; background: string;
   themeId?: RemotionScene["themeId"]; transition: RemotionScene["transition"];
 };
 
@@ -32,6 +32,7 @@ function toEngineScene(scene: EditorScene): RemotionScene {
     themeId: scene.themeId, accent: scene.accentColor, overlayOpacity: scene.overlayOpacity, fontScale: scene.fontScale,
     textAlign: scene.textAlign, mediaFit: scene.mediaFit, mediaSrc: scene.assetUrl,
     mediaType: scene.kind === "video" ? "video" : scene.assetUrl ? "image" : undefined,
+    audioSrc: scene.ttsAudioUrl,
     captions: scene.captions, layers: scene.layers, transition: scene.transition,
   };
 }
@@ -50,6 +51,8 @@ function fromEngineScene(engine: RemotionScene, original?: EditorScene): EditorS
     themeId: engine.themeId, accentColor: engine.accent, overlayOpacity: engine.overlayOpacity,
     fontScale: engine.fontScale, textAlign: engine.textAlign, mediaFit: engine.mediaFit,
     ...(engine.mediaSrc !== undefined ? { assetUrl: engine.mediaSrc } : {}),
+    ttsAudioUrl: engine.audioSrc,
+    ...(original && engine.narration !== original.description ? { ttsAudioId: undefined, ttsVoice: undefined, audioDurationSec: undefined } : {}),
     captions: engine.captions, layers: engine.layers, transition: engine.transition ?? "fade",
   };
 }
