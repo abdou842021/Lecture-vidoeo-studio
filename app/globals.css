@@ -159,6 +159,18 @@
 .assistant-presets button{border:1px solid #dce5f4;background:#f6f9ff;color:#3559ab;border-radius:20px;padding:5px 10px;font-size:10px}
 .assistant-proposal{margin-top:14px;padding:12px;border:1px solid #bfd1f5;background:#f5f8ff;border-radius:10px;font-size:11px}
 .assistant-proposal p{margin:6px 0;line-height:1.5;color:#2a3e5c}
+.director-proposal{max-height:56vh;overflow:auto}
+.director-proposal section{margin-top:10px;padding-top:9px;border-top:1px solid #dfe7f5}
+.director-proposal section>strong{display:block;color:#31486b;font-size:10px}
+.director-proposal ul,.director-proposal ol{padding-left:20px;margin:6px 0;color:#3c4f6c;line-height:1.55}
+.director-proposal li{margin:3px 0}
+.director-proposal li p{margin:3px 0 8px;color:#62738c}
+.director-result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.director-result-head h3{margin:4px 0;font:700 14px Manrope,sans-serif;color:#253c61}
+.director-result-head small{font-size:9px;color:#7285a5;letter-spacing:.7px}
+.director-result-head span{white-space:nowrap;background:#e8efff;color:#3459ad;border-radius:20px;padding:4px 8px;font-size:9px;font-weight:700}
+.director-apply-options{display:flex;flex-wrap:wrap;gap:14px;margin:12px 0;font-size:10px;color:#52647f}
+.director-apply-options label{display:flex;align-items:center;gap:6px}
 .templates-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .template-card{border:1px solid #e2e9f4;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:10px}
 .template-swatch{background:#102244;color:#fff;border-radius:9px;padding:12px;border-left:4px solid #82aaff;display:flex;flex-direction:column;gap:4px}
