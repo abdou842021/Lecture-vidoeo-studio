@@ -419,3 +419,15 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - The seven existing migration utility tests passed in that same run; the new command test file failed to load, so no command-engine test result was claimed.
 - Corrected the runtime import to `./video-editor-command-schema.ts` in commit `7753624d73b58dcb655ab65e7382a1d2fb4f8b62`. This is a Node ESM resolution fix; the import remains compatible with the TypeScript/Next.js toolchain.
 - A fresh Build and End-to-End workflow run for the corrected head is still required. Do not report the correction as verified until those workflows finish.
+
+
+## Export artifact and Gemini TTS functional port — 2026-12-11
+
+- Added regression tests for scene-timed SRT generation, portable project-manifest privacy (no signed media URLs or storage paths), and media-credit de-duplication.
+- Inspected all four active source Supabase Edge Functions and mapped them to the destination architecture:
+  - `lecture-director` and `lecture-analyze`: their instructional analysis/storyboard responsibilities are adapted into the destination's server-side AI Director and provider-fallback pipeline, with review-before-apply behavior.
+  - `lecture-media`: media search and image generation are split into destination-native `/api/media/search` and `/api/media/generate-image` routes, with server-side provider keys and request limits.
+  - `lecture-voice`: the Gemini TTS provider was missing from the destination's existing Edge Neural/Groq voice engine. Added an explicit `gemini:kore` provider to `lib/tts.ts`, using the source Gemini Interactions audio contract, bounded style input, a 6,000-character per-scene limit, WAV validation, FFmpeg normalization when available, duration measurement and generated captions. The existing `/api/video/tts` route now passes the style setting; `.env.example` and README document `GEMINI_TTS_MODEL`.
+- Added three Gemini TTS regression tests (provider visibility, missing-key behavior, and the text limit), plus three export-artifact regression tests. The suite now contains 21 test cases across the migration, command-engine, and Gemini TTS files.
+- Source cloud persistence was audited separately. Its Supabase schema contains `projects`, `scenes`, `assets`, `source_files`, `render_jobs`, and `job_events`, with RLS enabled, plus a private `studio-files` bucket. The connected Supabase project is the source Lecture Studio backend, not a separate destination backend. Reusing it would mix the two apps' user data and is not an acceptable migration. No source project ID, credentials, or service-role secrets were copied. Cross-device cloud save/restore therefore remains open until a separate destination backend is provisioned and configured.
+- Current-head Build and real MP4/TTS E2E workflows were triggered after these changes; their results are pending. Earlier head `178e26e11d52ad9e9d85c0b7ceaf8de4daba0e68` passed both the production build and the real Present Continuous MP4/TTS E2E workflow, including artifact upload.
