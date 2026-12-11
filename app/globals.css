@@ -339,3 +339,15 @@ button:disabled {
 .workspace-utility-button{display:flex;align-items:center;gap:6px;padding:8px 9px;border:1px solid #e1e7f0;border-radius:8px;background:#fff;color:#5a6c85;font-size:10px;cursor:pointer;white-space:nowrap}
 .workspace-utility-button:hover{background:#f5f7fb;color:#3158ad}
 @media(max-width:780px){.studio-workspace-nav{gap:8px;padding:8px 10px;flex-wrap:wrap}.workspace-nav-caption{min-width:72px}.workspace-nav-tabs{order:3;flex-basis:100%;width:100%}.workspace-nav-tab{padding:8px 10px}.workspace-nav-utilities{margin-left:auto}.workspace-utility-button span{display:none}}
+
+
+/* Scene-layer positioning controls adapted from LectureCraft. */
+.scene-layer-positioner{margin:10px 0 14px;padding:10px;border:1px solid #e2e8f1;border-radius:10px;background:#f8faff}
+.scene-layer-positioner-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.scene-layer-positioner-heading strong{font-size:11px;color:#34445e}
+.scene-layer-positioner-heading span{font-size:9px;color:#77869b}
+.scene-layer-positioner-stage{position:relative;overflow:hidden;aspect-ratio:16/9;border:1px dashed #c7d3e5;border-radius:7px;background:linear-gradient(0deg,rgba(56,91,151,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(56,91,151,.035) 1px,transparent 1px),#edf2fa;background-size:10% 10%}
+.scene-layer-positioner-marker{position:absolute;transform:translate(-50%,-50%);max-width:76%;min-width:34px;min-height:28px;padding:5px 9px;border:2px solid #3159c9;border-radius:7px;background:rgba(255,255,255,.95);color:#183153;font-size:10px;font-weight:700;cursor:grab;touch-action:none;box-shadow:0 2px 8px rgba(26,49,86,.16)}
+.scene-layer-positioner-marker.callout{background:#3159c9;color:#fff;border-color:#23479f}
+.scene-layer-positioner-marker:active{cursor:grabbing}
+.scene-layer-positioner-marker:focus-visible{outline:3px solid #88aaff;outline-offset:3px}
