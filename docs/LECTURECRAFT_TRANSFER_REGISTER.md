@@ -204,3 +204,10 @@ The source `video/lesson-themes.ts` defines four reusable lesson themes and diag
 The four theme definitions remain target-native in `lib/lesson-themes.ts`. Browser preview/MP4 pixel parity still needs visual regression verification; no claim of that manual verification is made here.
 
 - Follow-up parity check: the editor's live diagram cards now use the selected theme's diagram palette as well, so the four-color palette is reflected in both preview and Remotion output rather than only in the exported video.
+
+## Strict editor command validation (2026-12-11)
+
+- Added `lib/video-editor-command-schema.ts` as the target-native counterpart to the source Zod command schema.
+- Added strict discriminated validation for project rename/aspect ratio and scene add/patch/delete/duplicate/move/merge/split commands, including bounded scene durations, captions, layer geometry, colors, and the 20-layer limit.
+- Added bounded batch validation (1–100 commands) and explicit `applyUntrustedVideoEditorCommand` / `applyUntrustedVideoEditorBatch` entry points so untrusted payloads are parsed before reaching the immutable engine.
+- Added Zod as a target dependency. This is a validation utility; it does not yet replace the editor's current direct React state mutation path or imply that an AI command endpoint is already connected.
