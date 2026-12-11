@@ -7,6 +7,7 @@ import {
   applyUntrustedVideoEditorCommand,
   createVideoEditorHistory,
   commitVideoEditorCommand,
+  commitVideoEditorBatch,
   undoVideoEditor,
   redoVideoEditor,
 } from "../lib/video-editor-commands.ts";
@@ -128,6 +129,40 @@ test("history supports bounded undo and redo", () => {
   assert.equal(history.present.title, "Second");
   history = redoVideoEditor(history);
   assert.equal(history.present.title, "Third");
+});
+
+test("a command batch is exactly one undoable history entry and redo restores the whole batch", () => {
+  const initial = createVideoEditorHistory(project());
+  const edited = commitVideoEditorBatch(initial, [
+    { type: "project.rename", title: "Atomic lesson title" },
+    { type: "scene.patch", sceneId: "a", patch: { subtitle: "Atomic subtitle" } },
+    { type: "scene.move", sceneId: "b", toIndex: 0 },
+  ]);
+  assert.equal(edited.present.title, "Atomic lesson title");
+  assert.equal(edited.present.scenes[0].id, "b");
+  assert.equal(edited.present.scenes[1].subtitle, "Atomic subtitle");
+  assert.equal(edited.past.length, 1);
+
+  const undone = undoVideoEditor(edited);
+  assert.equal(undone.present.title, "Lesson");
+  assert.deepEqual(undone.present.scenes.map((item) => item.id), ["a", "b"]);
+  assert.equal(undone.future.length, 1);
+
+  const redone = redoVideoEditor(undone);
+  assert.equal(redone.present.title, "Atomic lesson title");
+  assert.equal(redone.present.scenes[0].id, "b");
+  assert.equal(redone.present.scenes[1].subtitle, "Atomic subtitle");
+});
+
+test("a failed command batch cannot create a partial history checkpoint", () => {
+  const initial = createVideoEditorHistory(project());
+  assert.throws(() => commitVideoEditorBatch(initial, [
+    { type: "project.rename", title: "Must roll back" },
+    { type: "scene.delete", sceneId: "missing-scene" },
+  ]), /Scene not found/);
+  assert.equal(initial.present.title, "Lesson");
+  assert.equal(initial.past.length, 0);
+  assert.equal(initial.future.length, 0);
 });
 
 test("semantic diagrams and timed cues survive commands, duplication and validation", () => {
