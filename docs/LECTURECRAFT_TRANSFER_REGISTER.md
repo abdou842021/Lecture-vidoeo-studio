@@ -170,3 +170,15 @@ The GitHub Actions checks for the latest migration commit must be read after the
 - Editor-level scene merge now preserves visual layers from both source scenes and assigns unique IDs to imported layers.
 - These changes implement direct trim and keyboard editing in the destination's existing Next.js editor; they do not port the source React/TanStack UI components verbatim.
 - Still not verified in a browser: pointer capture across touch devices, trim/reorder gesture coexistence, keyboard behavior in modal dialogs, and full undo/redo regression. CI must be checked on this new head before claiming build health.
+
+## Command-engine source parity (2026-12-11, continued)
+
+Compared the source `editor/command-engine.ts` and its command behavior with the target `lib/video-editor-commands.ts`, then extended the target-native engine:
+
+- No-op rename, aspect-ratio, patch, and move commands now return the original project instead of creating redundant revisions/history entries.
+- Scene duplication and splitting reject empty IDs; scene merge validates the resulting scene duration against the same 30-minute ceiling as other scene operations.
+- Scene patching copies mutable bullets, caption cues, and visual-layer arrays rather than retaining caller-owned array/object references.
+- Splitting now distributes bullet points across the two resulting scenes and invalidates stale audio/caption timing.
+- Batch application now advances the project revision once per logical batch, and `commitVideoEditorBatch` records the entire batch as one undoable history entry. A failed command throws before a new project/history state is returned.
+
+Remaining command-engine gap: the command model remains a target-native helper and is not yet the sole state mutation path for the React editor. The source Zod command-schema has not been copied because the target does not currently depend on Zod; external/untrusted command ingress still needs a target-native validation boundary before an AI adapter or API is connected.
