@@ -1898,6 +1898,7 @@ export default function Home() {
                       {selected.grammarVisual.answer ? <div className="canvas-grammar-answer"><b>Practice answer</b><span>{selected.grammarVisual.answer.english}</span><small dir="rtl">{selected.grammarVisual.answer.arabic}</small></div> : null}
                     </div>
                   ) : resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
+                    <>
                     <div className="canvas-diagram-grid">
                       {(selected?.diagram?.nodes?.length ? selected.diagram.nodes.map((node) => node.label) : selectedBullets.slice(0, 3)).slice(0, 6).map((b, i) => (
                         <div key={selected?.diagram?.nodes?.[i]?.id ?? i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
@@ -1915,6 +1916,7 @@ export default function Home() {
                         ))}
                       </div>
                     ) : null}
+                    </>
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
                       {selectedBullets.slice(0, 3).map((b, i) => (
