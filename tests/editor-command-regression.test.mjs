@@ -129,6 +129,16 @@ test("semantic diagrams and timed cues survive commands, duplication and validat
   assert.equal(isValidVideoScene(scene("bad-cue", { cues: [{ atMs: -1, kind: "show-title" }] })), false);
 });
 
+test("grammar lesson data survives editor history and validation", () => {
+  const grammarVisual = { stage: "practice", translations: ["Choose the correct form", "اختر الصيغة الصحيحة"], answer: { english: "She is reading.", arabic: "إنها تقرأ.", revealAtMs: 3500 } };
+  const input = project([scene("grammar", { grammarVisual })]);
+  const duplicate = applyVideoEditorCommand(input, { type: "scene.duplicate", sceneId: "grammar", newId: "grammar-copy" });
+  assert.deepEqual(duplicate.scenes[1].grammarVisual, grammarVisual);
+  assert.notEqual(duplicate.scenes[1].grammarVisual.translations, duplicate.scenes[0].grammarVisual.translations);
+  assert.equal(isValidVideoScene(scene("valid-grammar", { grammarVisual })), true);
+  assert.equal(isValidVideoScene(scene("invalid-grammar", { grammarVisual: { ...grammarVisual, stage: "invented" } })), false);
+});
+
 test("untrusted commands reject malformed payloads before mutation", () => {
   const input = project();
   assert.throws(() => applyUntrustedVideoEditorCommand(input, {
