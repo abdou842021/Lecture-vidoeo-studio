@@ -182,3 +182,10 @@ Compared the source `editor/command-engine.ts` and its command behavior with the
 - Batch application now advances the project revision once per logical batch, and `commitVideoEditorBatch` records the entire batch as one undoable history entry. A failed command throws before a new project/history state is returned.
 
 Remaining command-engine gap: the command model remains a target-native helper and is not yet the sole state mutation path for the React editor. The source Zod command-schema has not been copied because the target does not currently depend on Zod; external/untrusted command ingress still needs a target-native validation boundary before an AI adapter or API is connected.
+
+## Narration duration alignment (2026-12-11)
+
+- Wired the existing narrated-scene duration helper into both single-scene TTS generation and batch voice generation.
+- A scene retains its current duration when it is already long enough; when narration exceeds it, the scene expands to cover the complete audio plus a 350 ms tail, rounded up to whole seconds for the editor's duration format.
+- This prevents short narration from unexpectedly shortening a deliberately longer scene and avoids cutting off the end of generated narration.
+- Actual playback/export timing still requires the pending end-to-end media workflow and a browser render; source-level wiring is not proof of a successful MP4.
