@@ -324,3 +324,12 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - The source repository contains 170 tracked files; many are framework scaffolding, generated artifacts, Supabase-specific integration, UI primitives or deployment configuration. These are not safe or meaningful to copy as same-path files into the Next.js/Remotion destination.
 - Transfer is being assessed by capability and dependency graph, not raw filename equality. The source files that contain reusable product behavior are being mapped to destination-native equivalents; incompatible Vite/TanStack/Drizzle/Lovable scaffolding and generated files are excluded unless a concrete runtime dependency is identified.
 - The source cloud/Supabase subsystem remains a major open capability and must be adapted only after checking destination auth, schema, storage policies and server-side secret handling.
+
+## Scene media relevance and aspect-ratio ranking — 2026-12-11
+
+- Adapted the source `src/video/media-relevance.ts` behavior into destination-native `lib/media-relevance.ts`: English/Arabic stop-word filtering, normalized query terms, scene query construction, descriptive overlap scoring, image-resolution weighting, aspect-fit weighting and provider-order fallback.
+- Integrated ranking into `components/FreeMediaLibrary.tsx`; results are re-ranked against the current search text rather than displayed solely in provider return order.
+- Passed the actual project output aspect ratio from `app/page.tsx` to the library, so landscape, portrait and square projects rank matching media dimensions appropriately.
+- Manual selection remains explicit; the ranking does not auto-attach a result based only on score. The source's stronger auto-attachment confidence gate is not needed by this destination's manual media-library workflow.
+- No new test framework was added: the destination package currently has no Vitest/Jest test runner. Build and real workflow checks are being used while a lightweight test strategy is evaluated.
+- Pending verification: current-head build, E2E, and manual review of ranking for Arabic/English queries and portrait/square assets.
