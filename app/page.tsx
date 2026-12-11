@@ -9,6 +9,7 @@ import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneCl
 import StudioWorkspaceNav, { type StudioWorkspace } from "@/components/StudioWorkspaceNav";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
+import { applyEditorSceneTransaction } from "@/lib/editor-scene-command-bridge";
 import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
 import { buildSceneSearchQuery } from "@/lib/media-relevance";
@@ -728,7 +729,11 @@ export default function Home() {
     editGroupRef.current = false;
     setHistory((items) => [...items.slice(-29), scenes]);
     setFuture([]);
-    setScenes(next);
+    try {
+      setScenes(applyEditorSceneTransaction(scenes, next));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The editor rejected this change.");
+    }
   }
 
   function addScene(kind: SceneKind = "text") {
@@ -914,7 +919,15 @@ export default function Home() {
       editTimerRef.current = null;
     }, 700);
     setFuture([]);
-    setScenes((current) => current.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene));
+    setScenes((current) => {
+      const desired = current.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene);
+      try {
+        return applyEditorSceneTransaction(current, desired);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The editor rejected this change.");
+        return current;
+      }
+    });
   }
 
   function undo() {
