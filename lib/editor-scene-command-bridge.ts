@@ -1,0 +1,112 @@
+import type { Scene as RemotionScene } from "../video-engine/remotion/types";
+import { applyVideoEditorBatch, type VideoEditorCommand, type VideoProjectDocument } from "./video-editor-commands";
+
+type EditorScene = {
+  id: number; title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
+  layout?: RemotionScene["layout"]; diagramType?: RemotionScene["diagramType"]; diagram?: RemotionScene["diagram"];
+  cues?: RemotionScene["cues"]; grammarVisual?: RemotionScene["grammarVisual"]; description: string; visualText: string;
+  bullets?: string[]; accentColor?: string; overlayOpacity?: number; fontScale?: RemotionScene["fontScale"];
+  textAlign?: RemotionScene["textAlign"]; mediaFit?: RemotionScene["mediaFit"]; assetUrl?: string;
+  captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; background: string;
+  themeId?: RemotionScene["themeId"]; transition: RemotionScene["transition"];
+  [key: string]: unknown;
+};
+
+const seconds = (value: string) => {
+  const [minutes, secs] = value.split(":").map(Number);
+  return Math.max(1, (minutes || 0) * 60 + (secs || 0));
+};
+const duration = (frames: number) => {
+  const total = Math.max(1, Math.round(frames / 30));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+};
+const visualKind = (kind: EditorScene["kind"]): RemotionScene["visualKind"] => ({
+  title: "title", text: "concept", diagram: "process", image: "data", video: "data", audio: "concept", caption: "quote",
+})[kind];
+
+function toEngineScene(scene: EditorScene): RemotionScene {
+  return {
+    id: String(scene.id), title: scene.title, subtitle: scene.visualText, bullets: [...(scene.bullets ?? [])],
+    narration: scene.description, durationInFrames: seconds(scene.duration) * 30, visualKind: visualKind(scene.kind),
+    layout: scene.layout, diagramType: scene.diagramType, diagram: scene.diagram, cues: scene.cues,
+    grammarVisual: scene.grammarVisual, background: ["navy", "blue", "light", "dark"].includes(scene.background) ? scene.background as RemotionScene["background"] : "navy",
+    themeId: scene.themeId, accent: scene.accentColor, overlayOpacity: scene.overlayOpacity, fontScale: scene.fontScale,
+    textAlign: scene.textAlign, mediaFit: scene.mediaFit, mediaSrc: scene.assetUrl,
+    mediaType: scene.kind === "video" ? "video" : scene.assetUrl ? "image" : undefined,
+    captions: scene.captions, layers: scene.layers, transition: scene.transition,
+  };
+}
+
+function fromEngineScene(engine: RemotionScene, original?: EditorScene): EditorScene {
+  const kindByVisual: Record<RemotionScene["visualKind"], EditorScene["kind"]> = {
+    title: "title", concept: "text", process: "diagram", quote: "caption", data: engine.mediaType === "video" ? "video" : "image",
+  };
+  return {
+    ...(original ?? { id: Number(engine.id), duration: "00:15", kind: "text", description: "", visualText: "", background: "navy", transition: "fade" }),
+    id: Number(engine.id), title: engine.title, visualText: engine.subtitle ?? original?.visualText ?? "",
+    bullets: [...engine.bullets], description: engine.narration ?? original?.description ?? "",
+    duration: duration(engine.durationInFrames), kind: original?.kind === "audio" ? "audio" : kindByVisual[engine.visualKind],
+    layout: engine.layout, diagramType: engine.diagramType, diagram: engine.diagram, cues: engine.cues,
+    grammarVisual: engine.grammarVisual, background: engine.background ?? original?.background ?? "navy",
+    themeId: engine.themeId, accentColor: engine.accent, overlayOpacity: engine.overlayOpacity,
+    fontScale: engine.fontScale, textAlign: engine.textAlign, mediaFit: engine.mediaFit,
+    ...(engine.mediaSrc !== undefined ? { assetUrl: engine.mediaSrc } : {}),
+    captions: engine.captions, layers: engine.layers, transition: engine.transition ?? "fade",
+  };
+}
+
+/** Apply an editor snapshot through the validated, atomic command engine while preserving target-only scene metadata. */
+export function applyEditorSceneTransaction<T extends EditorScene>(current: T[], desired: T[]): T[] {
+  if (!desired.length) throw new Error("A project must retain at least one scene.");
+  const project: VideoProjectDocument = {
+    id: "editor", title: "Editor transaction", aspectRatio: "16:9",
+    scenes: current.map(toEngineScene), revision: 0,
+  };
+  const commands: VideoEditorCommand[] = [];
+  const desiredIds = new Set(desired.map((scene) => String(scene.id)));
+  const currentIds = new Set(current.map((scene) => String(scene.id)));
+
+  for (const scene of current) {
+    if (!desiredIds.has(String(scene.id))) commands.push({ type: "scene.delete", sceneId: String(scene.id) });
+  }
+  for (let index = 0; index < desired.length; index += 1) {
+    const scene = desired[index]!;
+    const id = String(scene.id);
+    const previous = current.find((item) => String(item.id) === id);
+    const mapped = toEngineScene(scene);
+    if (!previous) {
+      commands.push({ type: "scene.add", scene: mapped, at: Math.min(index, current.length) });
+    } else {
+      const oldMapped = toEngineScene(previous);
+      const patch: Partial<Omit<RemotionScene, "id">> = {};
+      for (const key of Object.keys(mapped) as Array<keyof RemotionScene>) {
+        if (key === "id") continue;
+        const before = oldMapped[key];
+        const after = mapped[key];
+        if (JSON.stringify(before) !== JSON.stringify(after)) Object.assign(patch, { [key]: after });
+      }
+      if (Object.keys(patch).length) commands.push({ type: "scene.patch", sceneId: id, patch: patch as Partial<Omit<RemotionScene, "id">> });
+    }
+  }
+
+  // Reorder after additions/deletions so each destination index is valid.
+  const workingIds = current.filter((scene) => desiredIds.has(String(scene.id))).map((scene) => String(scene.id));
+  for (let i = 0; i < desired.length; i += 1) {
+    const id = String(desired[i]!.id);
+    if (!currentIds.has(id)) workingIds.splice(Math.min(i, workingIds.length), 0, id);
+  }
+  for (let index = 0; index < desired.length; index += 1) {
+    const id = String(desired[index]!.id);
+    const from = workingIds.indexOf(id);
+    if (from !== index) {
+      commands.push({ type: "scene.move", sceneId: id, toIndex: index });
+      workingIds.splice(from, 1);
+      workingIds.splice(index, 0, id);
+    }
+  }
+
+  if (!commands.length) return current;
+  const result = applyVideoEditorBatch(project, commands);
+  const originals = new Map(current.map((scene) => [String(scene.id), scene]));
+  return result.scenes.map((scene) => fromEngineScene(scene, originals.get(scene.id)) as T);
+}
