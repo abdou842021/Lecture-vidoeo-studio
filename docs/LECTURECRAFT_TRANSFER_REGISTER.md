@@ -294,3 +294,18 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Image OCR still requires the server-side `GEMINI_API_KEY`; selectable-text PDF extraction does not perform OCR on scanned pages. The upload UI must continue to show extraction warnings and users should review OCR output.
 - The target's 25 MB file cap and 1.5-million-character extraction cap intentionally differ from the source's 80,000-character browser extraction limit; do not lower the destination limits merely for literal parity.
 - The extraction route and the newly expanded upload picker still require CI/browser verification on the current migration head.
+
+## Production workspace navigation adaptation — 2026-12-11
+
+- Translated the source `StudioWorkspaceNav` behavior into a destination-native React component, `components/StudioWorkspaceNav.tsx`, and mounted it directly below the existing editor top bar.
+- Added five accessible workspace tabs: Edit, Media, Layouts (the source Motion workspace), Audio, and Deliver. Each tab routes to the destination's existing editor surface, media library, scene-template dialog, audio attachment picker, or export dialog rather than creating duplicate subsystems.
+- Added a hamburger project/studio menu for new scene, open projects, save-status feedback, settings, and export; added Library and Properties shortcuts that open the existing media library and settings/property surface.
+- Added responsive styling for narrow screens, horizontal tab scrolling, visible keyboard focus, menu dismissal on outside pointer press and Escape, and tab/menu ARIA roles.
+- This is a navigation/orchestration layer, not a claim that the destination now has a cloud project library or a separate audio/motion engine. The Open action opens the destination's existing local Projects dialog; Save reflects the existing automatic local persistence. The source's authenticated cloud-save behavior remains unimplemented.
+- Browser interaction and mobile visual regression tests remain required.
+
+## Verification update — migration head before workspace navigation
+
+- Build check run `48824212719`: **passed**.
+- End-to-end video/audio run `48824212627`: **passed**, including real TTS/media workflow, Remotion MP4 verification, and artifact upload.
+- These runs verify the earlier head `c81e4f90c4b44e8d3d35a55a89b13e12b32357b4`; they do not verify the new workspace-navigation commits. New CI runs are required for the current head.
