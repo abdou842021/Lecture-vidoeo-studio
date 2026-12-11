@@ -19,6 +19,11 @@ import {
   resolveNarratedSceneDurationMs,
 } from "../lib/video-timeline.ts";
 import {
+  buildVideoMediaCredits,
+  buildVideoProjectManifest,
+  buildVideoSubRip,
+} from "../lib/project-export-artifacts.ts";
+import {
   buildSceneSearchQuery,
   mediaSearchTerms,
   rankSceneMediaResults,
@@ -112,4 +117,55 @@ test("media rendition selection prefers the requested orientation and adequate d
     { url: "square.jpg", width: 1000, height: 1000 },
   ], "9:16");
   assert.equal(selected.url, "portrait.jpg");
+});
+
+
+test("scene-timed SRT export uses cumulative frame durations and sanitizes cue text", () => {
+  const result = buildVideoSubRip([
+    scene({ id: "one", durationInFrames: 90, subtitle: "Opening lesson" }),
+    scene({ id: "two", durationInFrames: 60, subtitle: "Second --> idea" }),
+    scene({ id: "three", durationInFrames: 30, subtitle: "   " }),
+  ]);
+  assert.match(result, /00:00:00,000 --> 00:00:03,000/);
+  assert.match(result, /00:00:03,000 --> 00:00:05,000/);
+  assert.match(result, /Second → idea/);
+  assert.equal((result.match(/ --> /g) ?? []).length, 2);
+});
+
+test("project manifest is portable and excludes private URLs and storage paths", () => {
+  const result = buildVideoProjectManifest({
+    title: "Lesson project",
+    aspectRatio: "9:16",
+    generatedAt: "2026-12-11T00:00:00.000Z",
+    scenes: [
+      scene({
+        id: "opening",
+        subtitle: "Introduction",
+        narration: "Explain the main idea.",
+        mediaSrc: "https://private.example/signed?token=secret",
+        audioSrc: "blob:temporary-audio",
+        mediaType: "image",
+        captions: [{ startMs: 0, endMs: 1000, text: "A caption" }],
+        layers: [createSceneVisualLayer("text", "layer-1")],
+      }),
+    ],
+  });
+  assert.equal(result.project.sceneCount, 1);
+  assert.equal(result.project.aspectRatio, "9:16");
+  assert.equal(result.scenes[0].durationMs, 3000);
+  const serialized = JSON.stringify(result);
+  assert.doesNotMatch(serialized, /private\.example|temporary-audio|storagePath|signed\?token/);
+  assert.match(serialized, /A caption/);
+});
+
+test("media credits deduplicate identical sources and disclose missing metadata", () => {
+  const result = buildVideoMediaCredits([
+    { creator: "Creator A", provider: "Provider", license: "CC BY", sourceUrl: "https://media.example/a" },
+    { creator: "Duplicate", provider: "Provider", license: "CC BY", sourceUrl: "https://media.example/a" },
+    { provider: "Archive" },
+  ]);
+  assert.equal((result.match(/https:\/\/media\.example\/a/g) ?? []).length, 1);
+  assert.match(result, /Creator A/);
+  assert.match(result, /Creator not listed/);
+  assert.match(buildVideoMediaCredits([]), /No external media attribution/);
 });
