@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { inspectEducationalVideo } from "../lib/video-quality.ts";
 
 import {
@@ -199,4 +200,11 @@ test("media credits deduplicate identical sources and disclose missing metadata"
   assert.match(result, /Creator A/);
   assert.match(result, /Creator not listed/);
   assert.match(buildVideoMediaCredits([]), /No external media attribution/);
+});
+
+test("Remotion diagram renderer keeps timed highlight-node cues reachable", async () => {
+  const renderer = await readFile(new URL("../video-engine/remotion/EducationalVideo.tsx", import.meta.url), "utf8");
+  assert.equal((renderer.match(/if \(scene\.diagram && scene\.diagram\.nodes\.length >= 1\)/g) ?? []).length, 1);
+  assert.match(renderer, /cue\.kind === "highlight-node"/);
+  assert.match(renderer, /stroke=\{highlighted \? "#ffffff" : "transparent"\}/);
 });
