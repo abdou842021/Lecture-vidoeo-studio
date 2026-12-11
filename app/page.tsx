@@ -9,6 +9,7 @@ import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs } from "@/lib/video-timeline";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
+import { LESSON_THEME_IDS, getLessonTheme, type LessonThemeId } from "@/lib/lesson-themes";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -65,6 +66,7 @@ type Scene = {
   captions?: CaptionCue[];
   layers?: SceneVisualLayer[];
   background: string;
+  themeId?: LessonThemeId;
   transition: TransitionKind;
 };
 
@@ -1313,6 +1315,7 @@ export default function Home() {
             layout: scene.layout,
             diagramType: scene.diagramType,
             background: scene.background,
+            themeId: scene.themeId,
             layers: normalizeSceneLayers(scene.layers),
             captions: scene.captions,
             mediaSrc: scene.assetUrl
@@ -1499,7 +1502,8 @@ export default function Home() {
   }
 
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
-  const accent = selected?.accentColor || "#82aaff";
+  const activeTheme = selected?.themeId ? getLessonTheme(selected.themeId) : undefined;
+  const accent = selected?.accentColor || activeTheme?.accent || "#82aaff";
   const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
@@ -1573,7 +1577,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(activeTheme ? { background: activeTheme.background, color: activeTheme.foreground } : {}) }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
@@ -1701,6 +1705,11 @@ export default function Home() {
               <label className="field-label">Canva layout</label>
               <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
                 {CANVA_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <label className="field-label">Educational theme</label>
+              <select className="studio-select" value={selected.themeId ?? ""} onChange={(event) => updateSelected({ themeId: event.target.value ? event.target.value as LessonThemeId : undefined })}>
+                <option value="">Use template background</option>
+                {LESSON_THEME_IDS.map((themeId) => <option key={themeId} value={themeId}>{getLessonTheme(themeId).label}</option>)}
               </select>
               <label className="field-label">Scene type</label>
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
