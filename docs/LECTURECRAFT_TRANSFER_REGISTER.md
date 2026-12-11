@@ -1,0 +1,92 @@
+# LectureCraft → Lecture Video: complete functional transfer register
+
+This register covers the relevant product behavior, implementation knowledge, design decisions, tests, research, and operational lessons found in LectureCraft. It is intentionally not a file-for-file port: Lecture Video remains a Next.js/React/Remotion application, so incompatible framework code is translated into its native architecture.
+
+## Transfer principle
+
+- Transfer every capability that improves lecture-to-video creation, editing, teaching quality, media, narration, preview, export, reliability, or project continuity.
+- Reuse an equivalent destination capability instead of creating a duplicate subsystem.
+- Translate behavior and contracts; do not transplant TanStack Start, Vite, Supabase browser clients, Drizzle, Lovable gateway code, or source-specific UI primitives.
+- Keep secrets out of Git and client code.
+- Delete a source implementation only after its destination equivalent is complete, verified, and recorded below.
+
+## Implemented on the migration branch in this pass
+
+| Capability | Destination implementation | State |
+|---|---|---|
+| Editable scene overlay layers | `video-engine/remotion/types.ts` adds optional backward-compatible `SceneVisualLayer[]`; `video-engine/remotion/EducationalVideo.tsx` renders sorted text/callout layers over the scene. | Implemented in render model; not yet exposed as a full interactive layer inspector in the UI. |
+| Teaching-scene presets | `lib/educational-presets.ts` provides concept, definition, process, comparison, cause/effect, worked-example, recap, and question/reveal presets; applying a preset preserves existing scene identity and content. | Implemented as reusable module; UI wiring and tests remain. |
+| Educational video preflight | `lib/video-quality.ts` checks scene identity, duration, narration fit, text density, empty visuals, and layer geometry, returning actionable issues and a score. | Implemented as reusable module; UI/export wiring and tests remain. |
+| Migration architecture specification | `docs/LECTURECRAFT_FEATURE_MIGRATION.md`. | Added. |
+
+## Source capability inventory and destination mapping
+
+### Studio editing and command model
+
+| LectureCraft source | Behavior to retain | Lecture Video mapping |
+|---|---|---|
+| `src/editor/command-engine.ts`, `command-schema.ts`, tests | Immutable scene commands, validated batches, unique IDs, bounded undo/redo, split/merge semantics, safe media/audio invalidation after script changes. | Translate commands to the existing editor/project representation; do not import source `StudioProject` types. Current destination editor has basic undo/redo and scene operations; the full command contract is still to be integrated. |
+| `src/video/scene-layers.ts`, `SceneLayersPanel.tsx` | Layer creation, selection, ordering, pointer positioning, keyboard nudging, z-order, text and callout overlays. | Renderer and data schema are implemented; interactive inspector, layer CRUD, drag/keyboard controls, and command-history integration remain. |
+| `SceneClipContextMenu.tsx`, `timeline.ts`, `TIMELINE_CONTROLS.md` | Context actions, clip trimming, snapping, duration limits, zoom-aware resize, keyboard shortcuts, safe focus handling. | Map to the existing scene editor/timeline; verify which controls already exist before adding. |
+| `StudioWorkspaceNav.tsx`, `WORKSPACE_UI.md` | Focused Edit/Media/Motion/Audio/Deliver workspaces, responsive panels, hamburger navigation, accessible roles and focus behavior. | Translate into the existing Next.js app shell; do not add a second shell. UI parity remains to be reviewed. |
+
+### Educational design and visual quality
+
+| LectureCraft source | Behavior to retain | Lecture Video mapping |
+|---|---|---|
+| `src/video/scene-presets.ts` and tests | Reusable lesson layouts, blank-scene behavior, preserve content, aspect-ratio compatibility. | Preset catalogue added in `lib/educational-presets.ts`; connect it to scene creation/patch UI and verify 16:9, 9:16, 1:1. |
+| `src/video/lesson-themes.ts` and tests | Named themes, accessible palette tokens, consistent background/type/accent/spacing, preview/export consistency. | Destination currently has four background palettes and per-scene styling; a complete shared theme resolver and theme presets are still to be integrated. |
+| `src/video/quality.ts`, `QualityReview.tsx`, tests | Pre-export checks for readability, timing, narration, missing visuals, text density, contrast, and actionable recommendations. | Initial deterministic checker added in `lib/video-quality.ts`; extend checks to contrast/theme and wire into preflight UI and export blocking/warnings. |
+| `LectureDirectorDialog.tsx`, `GROK_LECTURE_DIRECTOR.md` | Teacher-level source analysis: central idea, objectives, concepts, sequence, difficult points, misconceptions, source gaps, narration, scene purpose, diagram structure. | Merge these pedagogical requirements into `lib/video-director.ts` and `/api/video/storyboard` while retaining the destination's provider fallback. Full structured analysis panel remains. |
+| `src/video/GrammarScene.tsx`, `LessonComposition.tsx`, `LessonPlayerPreview.tsx` | Reusable animated educational scene rendering and synchronized preview. | Destination Remotion composition already serves preview/render; adapt only missing visual behaviors. |
+
+### Lecture ingestion, assets, narration, and export
+
+| LectureCraft source | Behavior to retain | Lecture Video mapping |
+|---|---|---|
+| `src/lib/lecture-extract.ts`, tests | Robust text extraction, Office ZIP validation, reading order, explicit unsupported formats, size limits, truncation warnings. | Destination `/api/documents/extract` already parses PDF/DOCX/PPTX/TXT and has image OCR support; compare edge cases and port missing validation/tests, not the browser-only parser wholesale. |
+| `src/lib/media-providers.ts`, `supabase/functions/lecture-media/*`, `MediaAssetControls.tsx`, `OpenMediaSearch.tsx` | Image generation, free media fallback, relevance scoring, aspect-aware search, source/license/author attribution. | Destination `media-search.ts`, `media-matcher.ts`, and media API routes already cover free providers and optional Cloudflare generation; retain attribution and port missing ranking/aspect-aware behavior after comparison. |
+| `src/video/AudioAssetControls.tsx`, `BackgroundMusicControls.tsx`, `supabase/functions/lecture-voice/*`, `narration.functions.ts` | Per-scene narration controls, project-level music, audio asset lifecycle, captions. | Destination TTS, asset-store, scene audio and Remotion audio exist; compare project-level music controls and durable asset lifecycle before porting. |
+| `src/video/export-artifacts.ts`, tests | SRT, portable project manifest, source-file metadata, media credits, privacy-safe export. | Destination already exports MP4/SRT/project metadata/credits in parts; reconcile schemas and ensure all artifacts use the same approved project snapshot. |
+| `src/video/browser-render.ts`, `register.tsx` | Browser preview/export parity and Remotion registration. | Destination uses Remotion and FFmpeg server-side; preserve one composition as the render source of truth. |
+
+### Cloud projects, diagnostics, and AI services
+
+| LectureCraft source | Behavior to retain | Lecture Video mapping |
+|---|---|---|
+| `src/lib/cloud-studio.ts`, `cloud-assets.ts`, `projects.ts`, `local-projects.ts` | Authenticated project ownership, save/load, stable scene IDs, asset linkage, deletion cleanup, local/cloud continuity. | Do not copy Supabase client/schema. Destination bridge project storage currently uses server filesystem under `RENDER_DATA_DIR`; persistence across ephemeral hosts and user-owned project library need a durable target-specific design. |
+| `src/lib/cloud-diagnostics.ts`, `CloudConnectionPanel.tsx`, `error-capture.ts`, `error-page.ts` | Distinguish ready/missing/blocked/error, safe diagnostics, clear actionable errors. | Adapt as server-only health/readiness endpoints with redacted provider status; no credential values in responses. |
+| `src/lib/lecture-ai.server.ts`, `lecture-ai.functions.ts`, Supabase AI functions | Provider adapters, structured analysis, validated scenes/diagrams, source-grounded teaching, provider/model reporting. | Use destination `generateWithFallback` and server routes. Do not add Lovable gateway or source Edge Functions. Structured teaching analysis remains to be wired. |
+| `supabase/functions/lecture-analyze/*`, `lecture-director/*`, `lecture-media/*`, `lecture-voice/*` | Server-side provider calls, input validation, auth, media and narration workflows. | Reimplement only missing behavior through Next.js route handlers and current destination service modules; do not deploy/copy Supabase-specific functions. |
+
+### Research and engineering lessons
+
+| LectureCraft material | Retain in Lecture Video |
+|---|---|
+| `docs/REFERENCE_PROJECT_REVIEW.md` | Shared project manifest, provider adapters/fallback, word-aware caption grouping, diagram layout, provenance, render preflight, durable render jobs, media host allowlists, MP4 fast-start, audio probing/normalization, small narration gaps, smallest sufficient media rendition. |
+| `docs/OPEN_SOURCE_DESIGN_ADAPTATION.md` | Adapt editor interaction patterns only after license review; no second canvas framework, app shell, database, or mandatory provider; AI changes must be previewed and approved. |
+| `docs/STUDIO_ENGINE.md` | Deterministic validated mutations, immutable snapshots, revision tracking, atomic batches, undo/redo, AI command proposals rather than arbitrary JSON mutation. |
+| `docs/TIMELINE_CONTROLS.md` | Direct clip trimming, snap behavior, drag/reorder separation, keyboard shortcuts, ignore shortcuts while typing. |
+| `docs/WORKSPACE_UI.md` | Responsive focused workspaces, accessible controls, visible focus, side panels on small screens. |
+| `docs/PLATFORM_AUDIT.md` | Preserve the documented bug findings, test evidence, deployment caveats, security limitations, and explicit non-implemented features; never turn an audit recommendation into a false implementation claim. |
+| `roadmap.md` and source tests | Carry forward unfinished work, acceptance criteria, edge cases, and regression scenarios. Translate test intent into destination tests rather than copying framework-specific tests. |
+
+## Source material intentionally not copied as product code
+
+- TanStack Start/Vite router output, generated route tree, Vite config, Lovable project metadata and Lovable error reporting.
+- Supabase client initialization, generated Supabase database types, Drizzle schema/migrations, and Supabase Edge Function deployment files. Their product behavior is mapped above, but the infrastructure is incompatible with the target architecture.
+- Generated AI gateway model declarations, lockfiles, UI primitives, and generic components that duplicate Next.js/Lucide or are unrelated to the video workflow.
+- Third-party reference-project source code and assets. Their design/engineering patterns are retained as descriptions; direct reuse requires exact license and dependency review.
+- Any secret values or provider credentials.
+
+## Deletion gate for LectureCraft
+
+No source file is eligible for deletion merely because a destination module with a similar name exists. Delete a source implementation only when all of the following are recorded: (1) mapped destination implementation, (2) equivalent behavior for its important edge cases, (3) automated tests or reproducible verification, (4) destination build and render checks pass, and (5) no remaining source dependency. Until then, keep LectureCraft intact as a recoverable reference.
+
+## Current honest status
+
+- A working migration branch exists in Lecture Video.
+- Visual layer data and Remotion rendering, an educational preset catalogue, and a deterministic video quality checker have been added on that branch.
+- The preset and quality modules are not yet connected to the full editor UI/export flow.
+- Command engine parity, interactive layer editing, themes, structured teacher analysis, durable user project persistence, diagnostics, and full regression tests remain open.
+- No LectureCraft files have been deleted. No production build, browser render, or end-to-end test has been run for this branch yet.
