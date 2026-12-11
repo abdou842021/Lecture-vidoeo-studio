@@ -165,10 +165,10 @@ async function searchOpenverse(query: string): Promise<MediaAsset[]> {
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
 
-async function searchUnsplash(query: string): Promise<MediaAsset[]> {
+async function searchUnsplash(query: string, aspectRatio: MediaAspectRatio): Promise<MediaAsset[]> {
   const key = process.env.UNSPLASH_ACCESS_KEY;
   if (!key) return [];
-  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=landscape&content_filter=high", {
+  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=${aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "squarish" : "landscape"}&content_filter=high", {
     Authorization: "Client-ID " + key, "Accept-Version": "v1"
   });
   return (data.results || []).map((item: any) => ({
@@ -197,7 +197,7 @@ export async function searchFreeMedia(rawQuery: string, aspectRatio: MediaAspect
 
   const providers: Record<string, string> = {};
   const [pexels, pixabay, commons, openverse, unsplash] = await Promise.allSettled([
-    searchPexels(query, aspectRatio), searchPixabay(query, aspectRatio), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
+    searchPexels(query, aspectRatio), searchPixabay(query, aspectRatio), searchCommons(query), searchOpenverse(query), searchUnsplash(query, aspectRatio)
   ]);
 
   const results: MediaAsset[] = [];
