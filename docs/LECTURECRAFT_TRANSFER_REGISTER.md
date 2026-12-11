@@ -22,6 +22,12 @@ This register covers the relevant product behavior, implementation knowledge, de
 
 | Visual-layer editing primitives | `lib/visual-layers.ts` validates and normalizes overlay payloads, creates safe defaults, produces percentage-based preview styles, and reorders layers. | Added as a target-native utility; the app inspector and export payload still need end-to-end wiring and tests. |
 
+| Shared lesson themes and accessibility tokens | `lib/lesson-themes.ts` provides four palettes, a safe default resolver, and WCAG-style contrast calculation. | Added as reusable target-native theme tokens; the Remotion renderer/editor still need to consume the resolver consistently. |
+| Media relevance and rendition selection | `lib/media-intelligence.ts` ports bilingual search-term extraction, scene query construction, result relevance ranking, minimum-match selection, and aspect-aware rendition choice. | Added as reusable utilities; existing media-search route integration and attribution parity still require verification. |
+| Timeline calculations | `lib/video-timeline.ts` ports frame/time conversion, timeline clip sizing, duration resizing, and narration-tail duration calculations. | Added as reusable utilities; existing timeline UI interaction parity remains to be wired and tested. |
+| Portable export artifacts | `lib/project-export-artifacts.ts` creates scene-timed SRT, privacy-conscious project manifests, and media-credit text for the target VideoScene schema. | Added as reusable utilities; UI download controls and full attribution persistence still require integration. |
+| Expanded educational preflight | `lib/video-quality.ts` now also checks repeated media, repetitive visual modes, theme contrast, and caption timing alongside the initial checks. | Added to the deterministic report; export blocking policy and tests remain. |
+
 ## Source capability inventory and destination mapping
 
 ### Studio editing and command model
