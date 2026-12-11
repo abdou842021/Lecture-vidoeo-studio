@@ -253,7 +253,8 @@ export default function Home() {
   const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
-  const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + durationSeconds(scene.duration), 0) * timelineZoom * 0.8);
+  const timelineClipWidth = (scene: Scene) => Math.max(130, durationSeconds(scene.duration) * timelineZoom * 0.8);
+  const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + timelineClipWidth(scene), 0) + scenes.length * 5 + 50);
   const resolvedLayout: SceneLayout =
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
@@ -1714,9 +1715,9 @@ export default function Home() {
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
+            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
               <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
-            <div className="track-row text-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ flex: durationSeconds(scene.duration) }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
+            <div className="track-row text-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
             <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: durationSeconds(scene.duration) }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
