@@ -22,6 +22,7 @@ export type ProducedScene = {
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
   diagram?: { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
   cues?: { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string }[];
+  grammarVisual?: { stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice"; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
   visualText: string;
   bullets?: string[];
   description: string;
@@ -176,6 +177,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "diagramType (optional if diagram: flowchart, comparison, timeline, cards), " +
     "diagram (optional semantic graph: nodes [{id,label,x,y}] and edges [{from,to,label}]; use only source-supported relationships), " +
     "cues (optional timed visual events [{atMs,kind,target,text}] using show-title, show-bullet, highlight-node, show-caption), " +
+    "grammarVisual (optional for language lessons: {stage, translations, answer:{english,arabic,revealAtMs}}; stages title, usage, formula, affirmative, negative, question, spelling, keywords, practice), " +
     "visualText (short impactful on-screen headline, max 10 words), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
@@ -262,6 +264,13 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       if (!Number.isFinite(atMs) || atMs < 0 || !["show-title", "show-bullet", "highlight-node", "show-caption"].includes(kind)) return [];
       return [{ atMs, kind: kind as "show-title" | "show-bullet" | "highlight-node" | "show-caption", ...(cue.target ? { target: String(cue.target).slice(0, 80) } : {}), ...(cue.text ? { text: String(cue.text).slice(0, 300) } : {}) }];
     }).sort((a, b) => a.atMs - b.atMs) : undefined;
+    const rawGrammar = raw.grammarVisual && typeof raw.grammarVisual === "object" && !Array.isArray(raw.grammarVisual) ? raw.grammarVisual as Record<string, unknown> : null;
+    const grammarStages = ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"];
+    const grammarStage = String(rawGrammar?.stage ?? "");
+    const grammarTranslations = Array.isArray(rawGrammar?.translations) ? rawGrammar.translations.map((value) => String(value).slice(0, 300)).slice(0, 12) : [];
+    const rawAnswer = rawGrammar?.answer && typeof rawGrammar.answer === "object" && !Array.isArray(rawGrammar.answer) ? rawGrammar.answer as Record<string, unknown> : null;
+    const revealAtMs = Number(rawAnswer?.revealAtMs);
+    const grammarVisual = grammarStages.includes(grammarStage) ? { stage: grammarStage as NonNullable<ProducedScene["grammarVisual"]>["stage"], translations: grammarTranslations, ...(rawAnswer ? { answer: { english: String(rawAnswer.english ?? "").slice(0, 500), arabic: String(rawAnswer.arabic ?? "").slice(0, 500), revealAtMs: Number.isFinite(revealAtMs) ? Math.max(0, revealAtMs) : 0 } } : {}) } : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
@@ -276,6 +285,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       ...(diagramType ? { diagramType } : {}),
       ...(diagram ? { diagram } : {}),
       ...(cues?.length ? { cues } : {}),
+      ...(grammarVisual ? { grammarVisual } : {}),
       visualText,
       ...(bullets?.length ? { bullets } : {}),
       description,
