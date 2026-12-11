@@ -764,7 +764,7 @@ export default function Home() {
   }
 
   function addScene(kind: SceneKind = "text") {
-    const id = Math.max(0, ...scenes.map((scene) => scene.id)) + 1;
+    const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
     const defaults: Record<SceneKind, { title: string; visualText: string; description: string; layout: SceneLayout; diagramType?: DiagramStyle }> = {
       title: { title: "Section title", layout: "hero-title", visualText: "Key Question or Concept", description: "Introduce this section and what learners will discover." },
       text: { title: "Concept explanation", layout: "recap-checklist", visualText: "Core takeaway in one clear line", description: "Explain the concept step-by-step with a concrete example." },
@@ -784,7 +784,7 @@ export default function Home() {
 
   function applyTemplateToSelected(tpl: typeof CANVA_TEMPLATES[number], createNew = false) {
     if (createNew || !selected) {
-      const id = Math.max(0, ...scenes.map((s) => s.id)) + 1;
+      const id = Math.max(Date.now(), ...scenes.map((s) => s.id)) + 1;
       const newScene: Scene = {
         id,
         title: tpl.name,
@@ -1488,7 +1488,7 @@ export default function Home() {
     if (!directorProposal) return;
     if (directorApplyMode === "replace" && scenes.length > 0 &&
       !window.confirm(`Replace all ${scenes.length} current scenes with this storyboard? You can undo the change afterward.`)) return;
-    const firstNewId = Math.max(0, ...scenes.map((scene) => scene.id)) + 1;
+    const firstNewId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
     const proposedScenes = directorApplyMode === "append"
       ? directorProposal.scenes.map((scene, index) => ({ ...scene, id: firstNewId + index }))
       : directorProposal.scenes;
