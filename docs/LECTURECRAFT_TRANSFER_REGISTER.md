@@ -505,3 +505,31 @@ This section supersedes earlier statements in this register that described the e
 - The destination render pipeline already loops background music to the MP4 duration, mixes it under scene narration with FFmpeg, applies the configured music volume, and verifies the resulting MP4 contains audio when expected.
 - These two latest editor changes have not yet received a completed current-head CI result. Do not mark the audio workflow fully verified until the latest Build and Video/Audio E2E workflows pass.
 - Still open: cloud-authenticated project and asset persistence on a separate destination-owned backend; full audit of remaining editor mutations and browser/mobile parity; full source-to-destination functional matrix review.
+
+## Authoritative functional status — 2026-12-11
+
+This matrix supersedes earlier interim status notes in this register.
+
+| Capability | Current status | Destination evidence / limitation |
+|---|---|---|
+| Scene creation, delete, duplicate, reorder, split, merge, trim and context actions | Implemented | Destination-native scene operations; merge preserves visual fallback, bullets, diagrams, layers and local media. |
+| Scene layers and inspector editing | Implemented | Layer CRUD, position, size, order and Remotion rendering are present. Manual pointer/keyboard review remains. |
+| Editor mutation and undo/redo | Functionally implemented; architecture partially unified | Scene snapshots are applied through the validated command bridge. Undo/redo restore matching narration assets; the UI still uses bounded snapshot arrays rather than the engine's native history object end-to-end. |
+| TTS and narration lifecycle | Implemented for supported providers | Gemini TTS validation/normalization, voice generation checkpoints and stale-audio invalidation are covered by regression and E2E workflows. |
+| Background music and local media | Implemented locally | IndexedDB storage, scene/media identity checks, split/merge handling, looping playback preview and MP4 mixing exist. This is browser-local, not cross-device cloud storage. |
+| Project backup import/export | Implemented with a media limitation | Versioned backup validation, unique scene IDs, destination schema validation, settings restore and separate-project import are present. Local binary media files are not embedded in the JSON backup and must be reattached unless separately available in the browser vault. |
+| Lecture intake and document workflows | Implemented in destination | PDF/DOCX/PPTX/TXT/MD/CSV/image intake, multi-document merge, duplicate cleanup, analysis, beautification, slide creation and video storyboard/auto-production paths exist. Scanned PDF OCR remains outside the source's completed extraction capability; image OCR is a separate path. |
+| AI Director, storyboard and educational presets | Implemented with review workflow | Structured analysis, storyboard generation, diagram proposals and scene presets are present; users retain control over applying generated changes. |
+| Media search, provenance and credits | Implemented; lifecycle audit partial | Provider/author/source/license fields and media-credit exports exist. A full manual save/reopen/import audit across every provider remains. |
+| Quality review and export diagnostics | Partially implemented | Scene timing, captions, empty visuals and related diagnostics exist. Full pre-export blocking and visual comparison against the final MP4 still need browser verification. |
+| Workspace parity and responsive interaction | Partially implemented; manual verification pending | Edit/media/audio/delivery and related tools exist. Desktop/mobile interaction review is still outstanding. |
+| Authenticated cloud projects and private cross-device assets | Missing — blocked on separate backend provisioning | The linked Supabase account has no dedicated Lecture Video Studio backend. The LectureCraft Supabase project must not be reused. A separate project, auth, private storage, RLS and destination credentials are required. |
+
+### Latest verification evidence
+
+- Verified code head: `f9365a299a0d5e0b54a262cacf6f9237aa2f6cf6`.
+- Build check passed: migration regression tests **34/34**, dependency-audit step completed, Node syntax check passed and `npm run build` passed.
+- Video/Audio E2E passed: real TTS, media and Present Continuous MP4 verification completed; the MP4 artifact upload step succeeded.
+- PR #8 remains a draft and is not merged. The LectureCraft source repository and its Supabase project were not modified.
+- The current migration is not complete until the cloud-backend gap is resolved and the pending browser/mobile/preview-parity checks are performed.
+
