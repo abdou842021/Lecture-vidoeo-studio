@@ -456,7 +456,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || currentProjectId === "default" || currentProjectId.startsWith("bridge-")) return;
+    if (!hydrated || currentProjectId.startsWith("bridge-")) return;
     let cancelled = false;
     const objectUrls: string[] = [];
     void listProjectMedia(currentProjectId).then((items) => {
@@ -906,7 +906,23 @@ export default function Home() {
   function duplicateScene() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    const copy = { ...selected, id, title: `${selected.title} copy` };
+    const mediaFile = localMediaFiles[selected.id];
+    const audioFile = localAudioFiles[selected.id];
+    const copy = {
+      ...selected,
+      id,
+      title: `${selected.title} copy`,
+      assetUrl: mediaFile ? URL.createObjectURL(mediaFile) : selected.assetUrl,
+      ttsAudioUrl: audioFile ? URL.createObjectURL(audioFile) : selected.ttsAudioUrl,
+    };
+    if (mediaFile) {
+      setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
+      void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
+    }
+    if (audioFile) {
+      setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
+      void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
+    }
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
@@ -918,6 +934,8 @@ export default function Home() {
     if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
     setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     setLocalAudioFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
+    void removeProjectMedia(currentProjectId, "scene-media", activeScene);
+    void removeProjectMedia(currentProjectId, "scene-audio", activeScene);
     const next = scenes.filter((scene) => scene.id !== activeScene);
     commit(next);
     setActiveScene(next[Math.max(0, activeIndex - 1)].id);
@@ -1447,6 +1465,7 @@ export default function Home() {
       try {
         const data = JSON.parse(String(reader.result || ""));
         if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
+        void clearProjectMedia(currentProjectId);
         setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
         setLocalMediaFiles({});
         setLocalAudioFiles({});
