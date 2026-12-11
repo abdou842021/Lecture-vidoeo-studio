@@ -437,7 +437,8 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load bridge project.");
       if (Array.isArray(data?.project?.scenes) && data.project.scenes.length) {
-        const importedScenes = validateImportedEditorScenes(data.project.scenes);
+        const importedScenes = data.project.scenes as Scene[];
+        validateImportedEditorScenes(importedScenes);
         const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
         const importedName = String(data.project.name || "AI Bridge Video").trim().slice(0, 200) || "AI Bridge Video";
         setCurrentProjectId(`bridge-${projectId}`);
