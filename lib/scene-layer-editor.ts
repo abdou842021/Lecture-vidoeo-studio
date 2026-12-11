@@ -64,7 +64,7 @@ export function moveSceneLayer(scene: VideoScene, id: string, direction: -1 | 1)
 
 export function moveSceneLayerToPointer(layer: SceneVisualLayer, clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }): SceneVisualLayer {
   if (rect.width <= 0 || rect.height <= 0) return layer;
-  return { ...layer, x: Math.round(clamp((clientX - rect.left) / rect.width * 100, 0, 100)), y: Math.round(clamp((clientY - rect.top) / rect.height * 100, 0, 100)) };
+  return { ...layer, x: Math.round(clamp((clientX - rect.left) / rect.width * 100, 0, 100 - layer.width)), y: Math.round(clamp((clientY - rect.top) / rect.height * 100, 0, 100 - layer.height)) };
 }
 
 export function nudgeSceneLayer(layer: SceneVisualLayer, key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown", step = 1): SceneVisualLayer {
