@@ -52,3 +52,20 @@ test("editor transaction keeps generated narration assets and invalidates them a
   assert.equal(scriptEdited[0].audioDurationSec, undefined);
   assert.equal(scriptEdited[0].captions, undefined);
 });
+
+
+test("undo/redo snapshot restoration can preserve the matching narration asset", () => {
+  const voiced = scene(1, "Voice scene", {
+    description: "Earlier narration.", ttsAudioId: "audio-old", ttsAudioUrl: "/api/audio/old",
+    ttsVoice: "gemini:kore", audioDurationSec: 9,
+    captions: [{ startMs: 0, endMs: 900, text: "Earlier" }],
+  });
+  const edited = scene(1, "Voice scene", {
+    description: "Edited narration.", ttsAudioId: undefined, ttsAudioUrl: undefined,
+  });
+  const restored = applyEditorSceneTransaction([edited], [voiced], { preserveAudioOnNarrationChange: true });
+  assert.equal(restored[0].description, "Earlier narration.");
+  assert.equal(restored[0].ttsAudioId, "audio-old");
+  assert.equal(restored[0].ttsAudioUrl, "/api/audio/old");
+  assert.equal(restored[0].captions[0].text, "Earlier");
+});
