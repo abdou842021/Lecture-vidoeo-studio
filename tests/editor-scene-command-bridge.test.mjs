@@ -31,3 +31,24 @@ test("invalid editor transaction is rejected atomically", () => {
   assert.throws(() => applyEditorSceneTransaction(before, [scene(1, ""), scene(2, "Two")]), /title cannot be empty/i);
   assert.deepEqual(before.map((item) => item.title), ["One", "Two"]);
 });
+
+test("editor transaction keeps generated narration assets and invalidates them after script edits", () => {
+  const original = [scene(1, "Voice scene", {
+    description: "Original narration.", ttsAudioId: "audio-1", ttsAudioUrl: "/api/audio/1",
+    ttsVoice: "gemini:kore", audioDurationSec: 12, captions: [{ startMs: 0, endMs: 1000, text: "Original" }],
+  })];
+  const voiceAdded = applyEditorSceneTransaction(original, [scene(1, "Voice scene", {
+    description: "Original narration.", ttsAudioId: "audio-2", ttsAudioUrl: "/api/audio/2",
+    ttsVoice: "gemini:kore", audioDurationSec: 14, captions: [{ startMs: 0, endMs: 1200, text: "Updated" }],
+  })]);
+  assert.equal(voiceAdded[0].ttsAudioId, "audio-2");
+  assert.equal(voiceAdded[0].ttsAudioUrl, "/api/audio/2");
+  const scriptEdited = applyEditorSceneTransaction(voiceAdded, [scene(1, "Voice scene", {
+    description: "A different narration.", ttsAudioId: "audio-2", ttsAudioUrl: "/api/audio/2",
+    ttsVoice: "gemini:kore", audioDurationSec: 14, captions: [{ startMs: 0, endMs: 1200, text: "Updated" }],
+  })]);
+  assert.equal(scriptEdited[0].ttsAudioId, undefined);
+  assert.equal(scriptEdited[0].ttsAudioUrl, undefined);
+  assert.equal(scriptEdited[0].audioDurationSec, undefined);
+  assert.equal(scriptEdited[0].captions, undefined);
+});
