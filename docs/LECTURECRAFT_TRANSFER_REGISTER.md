@@ -395,3 +395,9 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Pending verification: production build, E2E, and manual browser review of proposal review/apply flows.
 
 - Added responsive styling for the director's analysis/proposal review panel so long analyses remain scrollable within the dialog on smaller screens.
+
+## Migrated utility regression coverage — 2026-12-11
+
+- Added a Node built-in test suite and CI step for migrated layer normalization/CRUD, pointer and keyboard movement, contiguous timeline math, narration duration, media-query relevance, and aspect-aware rendition selection.
+- The first run exposed a test expectation error, not an implementation failure: the timeline resize helper converts 10 pixels at 100% zoom into one second, while the test initially supplied 100 pixels but expected one second.
+- Corrected the fixture to use a 10-pixel drag. The next current-head CI run must confirm the complete suite passes.
