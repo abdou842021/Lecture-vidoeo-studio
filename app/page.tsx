@@ -308,6 +308,54 @@ export default function Home() {
   }, [showSettingsModal]);
 
   useEffect(() => {
+    const handleEditorShortcuts = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        duplicateScene();
+        return;
+      }
+      if (event.altKey && event.key === "ArrowUp") {
+        event.preventDefault();
+        moveScene(-1);
+        return;
+      }
+      if (event.altKey && event.key === "ArrowDown") {
+        event.preventDefault();
+        moveScene(1);
+        return;
+      }
+      if (event.altKey && event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        if (!selected) return;
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const nextDuration = Math.min(30 * 60, Math.max(1, durationSeconds(selected.duration) + delta));
+        commit(scenes.map((scene) => scene.id === selected.id ? { ...scene, duration: formatDuration(nextDuration) } : scene));
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteScene();
+      }
+    };
+    window.addEventListener("keydown", handleEditorShortcuts);
+    return () => window.removeEventListener("keydown", handleEditorShortcuts);
+  }, [activeScene, activeIndex, scenes, selected, history, future]);
+
+  useEffect(() => {
     const player = previewAudioRef.current;
     if (player) {
       player.pause();
