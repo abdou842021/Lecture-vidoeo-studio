@@ -16,7 +16,7 @@ export type VideoProjectManifest = {
 };
 
 function safeText(value: string | undefined): string {
-  return (value ?? "").split(String.fromCharCode(0)).join("").replace(/\\r\\n?/g, "\\n").trim();
+  return (value ?? "").split(String.fromCharCode(0)).join("").replace(/\r\n?/g, "\n").trim();
 }
 
 function durationMs(scene: VideoScene): number {
@@ -43,11 +43,11 @@ export function buildVideoSubRip(scenes: VideoScene[]): string {
     const caption = safeText(scene.subtitle).replace(/-->/g, "→");
     if (caption) {
       cueNumber += 1;
-      cues.push([String(cueNumber), `${srtTimestamp(cursorMs)} --> ${srtTimestamp(cursorMs + duration)}`, caption].join("\\n"));
+      cues.push([String(cueNumber), srtTimestamp(cursorMs) + " --> " + srtTimestamp(cursorMs + duration), caption].join("\n"));
     }
     cursorMs += duration;
   }
-  return cues.length ? cues.join("\\n\\n") + "\\n" : "";
+  return cues.length ? cues.join("\n\n") + "\n" : "";
 }
 
 /** Produces a portable manifest without signed URLs, credentials, or storage paths. */
@@ -81,12 +81,12 @@ export function buildVideoMediaCredits(items: Array<{ creator?: string; provider
     const key = item.sourceUrl || [item.provider, item.creator, item.license].join("|");
     if (!unique.has(key)) unique.set(key, item);
   }
-  if (!unique.size) return "No external media attribution is recorded for this project.\\n";
+  if (!unique.size) return "No external media attribution is recorded for this project.\n";
   const lines = ["MEDIA CREDITS", ""];
   let index = 0;
   for (const item of unique.values()) {
     index += 1;
-    lines.push(`${index}. ${item.creator || "Creator not listed"}`, `   Provider: ${item.provider || "Not recorded"}`, `   License: ${item.license || "Check source license"}`, `   Source: ${item.sourceUrl || "Not recorded"}`, "");
+    lines.push(String(index) + ". " + (item.creator || "Creator not listed"), "   Provider: " + (item.provider || "Not recorded"), "   License: " + (item.license || "Check source license"), "   Source: " + (item.sourceUrl || "Not recorded"), "");
   }
-  return lines.join("\\n").trimEnd() + "\\n";
+  return lines.join("\n").trimEnd() + "\n";
 }
