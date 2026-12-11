@@ -51,7 +51,7 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
     if (!scene.title.trim()) {
       issues.push({ code: "scene.title.empty", severity: "warning", sceneId, message: "The scene has no title.", suggestion: "Add a concise title or remove the empty heading area." });
     }
-    const themeId = scene.background === "light" ? "clear-light" : scene.background === "blue" ? "calm-blue" : scene.background === "dark" ? "dark-lecture" : undefined;
+    const themeId = scene.background === "light" ? "clear-light" : scene.background === "blue" ? "calm-blue" : scene.background === "dark" || scene.background === "navy" ? "dark-lecture" : undefined;
     const theme = getLessonTheme(themeId);
     if (contrastRatio(theme.foreground, theme.background) < 4.5) issues.push({ code: "scene.contrast.low", severity: "warning", sceneId, message: "Text contrast may be insufficient for comfortable reading.", suggestion: "Use a high-contrast theme or adjust foreground/background colors." });
     if (scene.mediaSrc && previousMedia.has(scene.mediaSrc)) issues.push({ code: "scene.media.repeated", severity: "info", sceneId, message: "This scene reuses a visual asset already used earlier.", suggestion: "Consider a different visual where it improves understanding." });
