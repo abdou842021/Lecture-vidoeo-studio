@@ -54,6 +54,18 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
     const inferredThemeId = scene.background === "light" ? "clear-light" : scene.background === "blue" ? "calm-blue" : scene.background === "dark" || scene.background === "navy" ? "dark-lecture" : undefined;
     const theme = getLessonTheme(scene.themeId ?? inferredThemeId);
     if (contrastRatio(theme.foreground, theme.background) < 4.5) issues.push({ code: "scene.contrast.low", severity: "warning", sceneId, message: "Text contrast may be insufficient for comfortable reading.", suggestion: "Use a high-contrast theme or adjust foreground/background colors." });
+    if (scene.accent && /^#[0-9a-f]{6}$/i.test(scene.accent) && contrastRatio(scene.accent, theme.background) < 3) {
+      issues.push({ code: "scene.accent.contrast", severity: "warning", sceneId, message: "The scene accent may be difficult to distinguish from its background.", suggestion: "Choose a stronger accent color or a theme with clearer separation." });
+    }
+    if ((scene.layers?.length ?? 0) > 4) {
+      issues.push({ code: "scene.layers.dense", severity: "warning", sceneId, message: "This scene contains many overlay layers.", suggestion: "Keep only the overlays that directly support the lesson." });
+    }
+    if (scene.layout === "diagram-visual" && scene.bullets.length < 2) {
+      issues.push({ code: "scene.diagram.sparse", severity: "warning", sceneId, message: "A diagram layout has too little structured content.", suggestion: "Add at least two related points or choose a simpler visual layout." });
+    }
+    if (scene.subtitle && scene.subtitle.trim().length > 120) {
+      issues.push({ code: "scene.subtitle.long", severity: "warning", sceneId, message: "The scene subtitle may be too long for comfortable viewing.", suggestion: "Shorten it and move the explanation into narration." });
+    }
     if (scene.mediaSrc && previousMedia.has(scene.mediaSrc)) issues.push({ code: "scene.media.repeated", severity: "info", sceneId, message: "This scene reuses a visual asset already used earlier.", suggestion: "Consider a different visual where it improves understanding." });
     if (scene.mediaSrc) previousMedia.add(scene.mediaSrc);
     consecutiveVisualKinds = previousVisualKind === scene.visualKind ? consecutiveVisualKinds + 1 : 1;
