@@ -88,7 +88,7 @@ test("video timeline is contiguous and uses safe frame-rate fallbacks", () => {
 test("narration timing and timeline resizing respect duration bounds", () => {
   assert.equal(resolveNarratedSceneDurationMs(3000, 5000), 5350);
   assert.equal(resolveNarratedSceneDurationMs(3000, 0), 3000);
-  assert.equal(resizeTimelineClipDurationMs(5000, 100, 100), 6000);
+  assert.equal(resizeTimelineClipDurationMs(5000, 10, 100), 6000);
   assert.equal(resizeTimelineClipDurationMs(500, -5000, 100), 1000);
 });
 
