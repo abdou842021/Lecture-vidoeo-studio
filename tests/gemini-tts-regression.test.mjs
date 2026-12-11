@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { synthesizeSpeech, TTS_VOICES } from "../lib/tts.ts";
 
 test("Gemini TTS is exposed as a selectable narration provider", () => {
@@ -32,4 +33,10 @@ test("Gemini TTS enforces its per-scene text limit before making a provider requ
     if (previous === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previous;
   }
+});
+
+test("Gemini TTS is selectable in both editor voice controls", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /id: "gemini:kore"/);
+  assert.equal((page.match(/VOICE_OPTIONS\.map/g) ?? []).length, 3);
 });
