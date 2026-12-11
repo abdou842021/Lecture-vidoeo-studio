@@ -1,4 +1,5 @@
 import type { AspectRatio, VideoScene } from "@/video-engine/remotion/types";
+import { parseVideoEditorCommand, parseVideoEditorCommandBatch } from "@/lib/video-editor-command-schema";
 
 export type VideoProjectDocument = {
   id: string;
@@ -219,6 +220,16 @@ export function applyVideoEditorBatch(
   if (!commands.length || commands.length > 100) throw new Error("A batch must contain between 1 and 100 commands.");
   const result = commands.reduce((current, command) => applyVideoEditorCommand(current, command), project);
   return result === project ? project : { ...result, revision: project.revision + 1 };
+}
+
+/** Validate unknown input before applying a single editor operation. */
+export function applyUntrustedVideoEditorCommand(project: VideoProjectDocument, input: unknown): VideoProjectDocument {
+  return applyVideoEditorCommand(project, parseVideoEditorCommand(input));
+}
+
+/** Validate the complete transaction before any command is applied. */
+export function applyUntrustedVideoEditorBatch(project: VideoProjectDocument, input: unknown): VideoProjectDocument {
+  return applyVideoEditorBatch(project, parseVideoEditorCommandBatch(input));
 }
 
 export function createVideoEditorHistory(project: VideoProjectDocument, limit = 50): VideoEditorHistory {
