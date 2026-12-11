@@ -694,6 +694,7 @@ export default function Home() {
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
+    setBgMusicFile(undefined);
     setHistory([]);
     setFuture([]);
     setShowProjectsModal(false);
