@@ -228,6 +228,36 @@ const DiagramBlock: React.FC<{
   );
 };
 
+const GrammarVisualBlock: React.FC<{ scene: VideoScene; frame: number; fps: number; portrait: boolean; accent: string }> = ({ scene, frame, fps, portrait, accent }) => {
+  const visual = scene.grammarVisual!;
+  const elapsedMs = frame * 1000 / fps;
+  const revealAnswer = visual.stage === "practice" && visual.answer && elapsedMs >= visual.answer.revealAtMs;
+  const stageLabels: Record<string, string> = {
+    title: "LESSON OVERVIEW", usage: "WHEN TO USE IT", formula: "BUILD THE FORMULA",
+    affirmative: "AFFIRMATIVE FORM", negative: "NEGATIVE FORM", question: "QUESTION FORM",
+    spelling: "SPELLING RULES", keywords: "KEY EXPRESSIONS", practice: "TRY IT YOURSELF"
+  };
+  const rows = scene.bullets.slice(0, 6);
+  return <div style={{ position: "relative", zIndex: 3, width: "100%", display: "grid", gap: portrait ? 14 : 18, marginTop: 24 }}>
+    <div style={{ color: accent, fontSize: portrait ? 17 : 20, fontWeight: 850, letterSpacing: 2 }}>{stageLabels[visual.stage] ?? "LANGUAGE LAB"}</div>
+    {visual.stage === "formula" ? <div style={{ display: "grid", gridTemplateColumns: portrait ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 12 }}>
+      {rows.map((row, index) => <div key={index} style={{ background: "rgba(255,255,255,.11)", border: `2px solid ${accent}88`, borderRadius: 16, padding: portrait ? 15 : 22, textAlign: "center" }}><div style={{ color: accent, fontSize: 16, fontWeight: 800 }}>{index + 1}</div><div style={{ fontSize: portrait ? 22 : 30, fontWeight: 800 }}>{row}</div><div dir="rtl" style={{ marginTop: 8, fontSize: portrait ? 17 : 21, opacity: .9 }}>{visual.translations[index] ?? ""}</div></div>)}
+    </div> : <div style={{ display: "grid", gap: 12 }}>
+      {rows.map((row, index) => {
+        const start = index * Math.max(7, Math.floor(scene.durationInFrames / Math.max(2, rows.length + 1)));
+        const progress = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        return <div key={index} style={{ opacity: progress, transform: `translateY(${(1 - progress) * 14}px)`, display: "grid", gridTemplateColumns: "36px 1fr", gap: 12, alignItems: "start", padding: portrait ? "12px 14px" : "16px 20px", borderRadius: 14, background: "rgba(255,255,255,.10)", borderInlineStart: `4px solid ${accent}` }}>
+          <span style={{ color: accent, fontWeight: 900, fontSize: 20 }}>{index + 1}</span>
+          <div><div style={{ fontSize: portrait ? 20 : 27, fontWeight: 700, lineHeight: 1.3 }}>{row}</div>{visual.translations[index] ? <div dir="rtl" style={{ marginTop: 6, fontSize: portrait ? 16 : 20, color: "rgba(255,255,255,.82)" }}>{visual.translations[index]}</div> : null}</div>
+        </div>;
+      })}
+    </div>}
+    {visual.stage === "practice" && visual.answer ? <div style={{ marginTop: 8, border: `2px solid ${accent}`, borderRadius: 16, padding: 18, background: "rgba(255,255,255,.10)", textAlign: "center" }}>
+      {revealAnswer ? <><div style={{ color: accent, fontSize: 15, fontWeight: 850 }}>ANSWER</div><div style={{ fontSize: portrait ? 22 : 30, fontWeight: 800 }}>{visual.answer.english}</div><div dir="rtl" style={{ fontSize: portrait ? 18 : 22, marginTop: 8 }}>{visual.answer.arabic}</div></> : <div style={{ fontSize: portrait ? 19 : 24, fontWeight: 750 }}>Pause and think before revealing the answer.</div>}
+    </div> : null}
+  </div>;
+};
+
 const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, index }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -317,7 +347,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         }}
       />
 
-      {resolvedLayout === "split-media" && hasMedia ? (
+      {scene.grammarVisual ? <GrammarVisualBlock scene={scene} frame={frame} fps={fps} portrait={portrait} accent={accent} /> : resolvedLayout === "split-media" && hasMedia ? (
         <div
           style={{
             position: "relative",
