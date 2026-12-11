@@ -744,11 +744,21 @@ export default function Home() {
     }
     const nextSceneItem = scenes[activeIndex + 1];
     const combinedSec = durationSeconds(selected.duration) + durationSeconds(nextSceneItem.duration);
+    const existingLayerIds = new Set((selected.layers ?? []).map((layer) => layer.id));
+    const importedLayers = (nextSceneItem.layers ?? []).map((layer, index) => {
+      const baseId = `${nextSceneItem.id}-merged-${layer.id || index}`;
+      let id = baseId;
+      let suffix = 2;
+      while (existingLayerIds.has(id)) id = `${baseId}-${suffix++}`;
+      existingLayerIds.add(id);
+      return { ...layer, id };
+    });
     const merged: Scene = {
       ...selected,
       title: `${selected.title} + ${nextSceneItem.title}`.slice(0, 100),
       duration: formatDuration(combinedSec),
       description: [selected.description, nextSceneItem.description].filter(Boolean).join(" "),
+      layers: [...(selected.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
       ttsAudioId: undefined,
       ttsAudioUrl: undefined,
       captions: undefined
