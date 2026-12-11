@@ -309,3 +309,18 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Build check run `48824212719`: **passed**.
 - End-to-end video/audio run `48824212627`: **passed**, including real TTS/media workflow, Remotion MP4 verification, and artifact upload.
 - These runs verify the earlier head `c81e4f90c4b44e8d3d35a55a89b13e12b32357b4`; they do not verify the new workspace-navigation commits. New CI runs are required for the current head.
+
+## Visual-layer direct manipulation — 2026-12-11
+
+- Revisited the source `src/components/studio/SceneLayersPanel.tsx` and `src/video/scene-layers.ts` against the destination's existing `SceneLayerInspector` and `scene-layer-editor` utilities.
+- Adapted the missing direct-manipulation interaction into `components/SceneLayerInspector.tsx`: the selected overlay can now be repositioned by dragging its marker on a 16:9 positioning stage; arrow keys nudge it and Shift increases the movement step.
+- Reused destination-native `moveSceneLayerToPointer` and `nudgeSceneLayer` helpers, preserving the target schema and existing grouped edit/history flow instead of copying the source implementation verbatim.
+- Added responsive-sized positioning-stage styling and visible keyboard focus in `app/globals.css`.
+- The destination already had numeric geometry, color, opacity, alignment, rotation, layer ordering and deletion controls; this transfer closes the pointer/keyboard positioning gap, but it is not a full replacement of the source's separate multi-layer stage UI.
+- Pending verification: current-head build, E2E, browser pointer-capture behavior, keyboard interaction and visual regression.
+
+## File-by-file inventory clarification
+
+- The source repository contains 170 tracked files; many are framework scaffolding, generated artifacts, Supabase-specific integration, UI primitives or deployment configuration. These are not safe or meaningful to copy as same-path files into the Next.js/Remotion destination.
+- Transfer is being assessed by capability and dependency graph, not raw filename equality. The source files that contain reusable product behavior are being mapped to destination-native equivalents; incompatible Vite/TanStack/Drizzle/Lovable scaffolding and generated files are excluded unless a concrete runtime dependency is identified.
+- The source cloud/Supabase subsystem remains a major open capability and must be adapted only after checking destination auth, schema, storage policies and server-side secret handling.
