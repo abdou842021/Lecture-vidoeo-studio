@@ -189,3 +189,16 @@ Remaining command-engine gap: the command model remains a target-native helper a
 - A scene retains its current duration when it is already long enough; when narration exceeds it, the scene expands to cover the complete audio plus a 350 ms tail, rounded up to whole seconds for the editor's duration format.
 - This prevents short narration from unexpectedly shortening a deliberately longer scene and avoids cutting off the end of generated narration.
 - Actual playback/export timing still requires the pending end-to-end media workflow and a browser render; source-level wiring is not proof of a successful MP4.
+
+## End-to-end educational theme integration (2026-12-11)
+
+The source `video/lesson-themes.ts` defines four reusable lesson themes and diagram palettes. The target previously contained a matching theme catalogue, but it was not selectable in the editor or carried into Remotion scenes. The target now:
+
+- Exposes a per-scene Educational theme selector with a legacy-template-background option.
+- Applies selected theme background and foreground colors to the live editor preview.
+- Persists the optional `themeId` in the existing scene/project JSON shape without changing legacy scenes.
+- Carries validated theme IDs through the render payload into the Remotion `VideoScene` contract.
+- Applies the same theme colors in the MP4 composition and uses the theme diagram palette for animated diagram steps.
+- Passes the selected theme to quality review so contrast inspection evaluates the chosen theme rather than inferring only from the legacy background field.
+
+The four theme definitions remain target-native in `lib/lesson-themes.ts`. Browser preview/MP4 pixel parity still needs visual regression verification; no claim of that manual verification is made here.
