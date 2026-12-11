@@ -78,6 +78,20 @@ test("adjacent scene merge combines content and safely regenerates layer IDs", (
   assert.equal(input.scenes.length, 2);
 });
 
+test("adjacent merge adopts the second scene's media and diagram when the first has none", () => {
+  const diagram = { nodes: [{ id: "one", label: "One" }, { id: "two", label: "Two" }], edges: [{ from: "one", to: "two" }] };
+  const input = project([
+    scene("a", { mediaSrc: undefined, mediaType: undefined, diagram: undefined }),
+    scene("b", { mediaSrc: "https://media.example/lesson.png", mediaType: "image", diagram, visualKind: "process", layout: "diagram-visual", diagramType: "flowchart" }),
+  ]);
+  const merged = applyVideoEditorCommand(input, { type: "scene.merge-adjacent", firstSceneId: "a", secondSceneId: "b" });
+  assert.equal(merged.scenes[0].mediaSrc, "https://media.example/lesson.png");
+  assert.equal(merged.scenes[0].mediaType, "image");
+  assert.deepEqual(merged.scenes[0].diagram, diagram);
+  assert.equal(merged.scenes[0].visualKind, "process");
+  assert.equal(merged.scenes[0].layout, "diagram-visual");
+});
+
 test("scene split preserves total duration and invalidates stale audio and captions", () => {
   const input = project([scene("a", { durationInFrames: 180 })]);
   const split = applyVideoEditorCommand(input, { type: "scene.split", sceneId: "a", newSceneId: "a-2", atCharacter: 22 });
