@@ -1504,6 +1504,7 @@ export default function Home() {
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
   const activeTheme = selected?.themeId ? getLessonTheme(selected.themeId) : undefined;
   const accent = selected?.accentColor || activeTheme?.accent || "#82aaff";
+  const diagramPalette = activeTheme?.diagramPalette ?? [accent];
   const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
@@ -1613,7 +1614,7 @@ export default function Home() {
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
                       ))}
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
