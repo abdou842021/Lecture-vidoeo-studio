@@ -100,6 +100,18 @@ const DiagramBlock: React.FC<{
     };
   };
 
+  if (scene.diagram && scene.diagram.nodes.length >= 2) {
+    const nodes = scene.diagram.nodes.slice(0, 12);
+    const positioned = nodes.map((node, index) => ({ ...node, x: node.x ?? (nodes.length === 1 ? 50 : 12 + 76 * index / Math.max(1, nodes.length - 1)), y: node.y ?? (index % 2 === 0 ? 34 : 68) }));
+    const byId = new Map(positioned.map((node) => [node.id, node]));
+    const edges = scene.diagram.edges.filter((edge) => byId.has(edge.from) && byId.has(edge.to)).slice(0, 16);
+    return <svg viewBox="0 0 1000 560" role="img" aria-label={scene.title} style={{ position: "relative", zIndex: 2, width: "100%", maxHeight: portrait ? 620 : 480, overflow: "visible", marginTop: 18 }}>
+      <defs><marker id={`arrow-${scene.id.replace(/[^a-z0-9]/gi, "")}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L9 5 L0 10" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="1.5" /></marker></defs>
+      {edges.map((edge, index) => { const from = byId.get(edge.from)!, to = byId.get(edge.to)!; const progress = interpolate(frame, [index * 5, index * 5 + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }); return <g key={`${edge.from}-${edge.to}-${index}`} opacity={progress}><line x1={from.x! * 10} y1={from.y! * 5.6} x2={to.x! * 10} y2={to.y! * 5.6} stroke="rgba(255,255,255,.75)" strokeWidth="4" markerEnd={`url(#arrow-${scene.id.replace(/[^a-z0-9]/gi, "")})`} />{edge.label && <text x={(from.x! + to.x!) * 5} y={(from.y! + to.y!) * 2.8 - 14} textAnchor="middle" fill="white" fontSize="18">{edge.label}</text>}</g>; })}
+      {positioned.map((node, index) => { const progress = interpolate(frame, [index * 7, index * 7 + 16], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }); return <g key={node.id} opacity={progress} transform={`translate(${node.x! * 10} ${node.y! * 5.6}) scale(${0.85 + progress * 0.15})`}><rect x="-108" y="-40" width="216" height="80" rx="18" fill={palette[index % palette.length] ?? accent} /><text textAnchor="middle" dominantBaseline="middle" fill="#fff" fontSize="22" fontWeight="700">{node.label.slice(0, 34)}</text></g>; })}
+    </svg>;
+  }
+
   if (mode === "comparison") {
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 30 }}>
