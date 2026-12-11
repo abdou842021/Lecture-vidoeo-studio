@@ -378,3 +378,9 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - The latest production build exposed a malformed Unsplash URL expression in `lib/media-search.ts`: a JavaScript template interpolation had been placed inside a normal quoted string, causing a compile-time syntax error.
 - Replaced it with an explicit validated orientation variable (`portrait`, `squarish`, or `landscape`) and URL concatenation before calling the provider.
 - The correction is committed on the migration branch. A fresh build/E2E run is required to verify it; the prior failure remains recorded and is not described as passing.
+
+## Lesson-theme resolver hardening — 2026-12-11
+
+- During the source/destination comparison, found that the destination theme resolver used the JavaScript `in` operator against a normal object. Prototype property names such as `toString` could therefore be accepted as theme IDs and return a non-theme value.
+- Added `isLessonThemeId` using `Object.hasOwn` and routed `getLessonTheme` through that own-property check. Unknown and prototype-inherited names now fall back to the safe `clear-light` theme.
+- This is a destination correctness fix in the transferred theme subsystem; current CI verification is still pending.
