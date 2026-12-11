@@ -496,3 +496,12 @@ This section supersedes earlier statements in this register that described the e
 - Build check passed for commit `328c7ca2d175682576fc76854ebb986aa8766180`, which included the undo/redo and TTS-history changes. The E2E run for that commit was cancelled when newer commits superseded it. The subsequent import-hardening commits are not yet covered by a completed current-head Build/E2E run; do not claim them verified until fresh workflows complete.
 - Latest known migration branch head at this note: `3be49cb5036f2231b6f222a13ed78f5091ceb6d5`.
 
+
+
+## Audio workflow parity follow-up — 2026-12-11
+
+- Added an in-editor background-music preview with native playback controls, matching the source project's preview capability. The preview volume follows the export mix setting, and temporary object URLs are revoked when the selected file changes or is cleared.
+- Hardened batch narration history: the single undo checkpoint is now recorded before the first successful scene mutation, so partial batch progress remains reversible if a later synthesis request fails.
+- The destination render pipeline already loops background music to the MP4 duration, mixes it under scene narration with FFmpeg, applies the configured music volume, and verifies the resulting MP4 contains audio when expected.
+- These two latest editor changes have not yet received a completed current-head CI result. Do not mark the audio workflow fully verified until the latest Build and Video/Audio E2E workflows pass.
+- Still open: cloud-authenticated project and asset persistence on a separate destination-owned backend; full audit of remaining editor mutations and browser/mobile parity; full source-to-destination functional matrix review.
