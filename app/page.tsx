@@ -7,6 +7,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
+import { resizeTimelineClipDurationMs } from "@/lib/video-timeline";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -198,6 +199,8 @@ export default function Home() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [timelineZoom, setTimelineZoom] = useState(68);
+  const [trimPreview, setTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
+  const trimGestureRef = useRef<{ sceneId: number; pointerId: number; startX: number; originalDuration: string; previewDuration: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
@@ -253,7 +256,8 @@ export default function Home() {
   const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
-  const timelineClipWidth = (scene: Scene) => Math.max(130, durationSeconds(scene.duration) * timelineZoom * 0.8);
+  const displayedTimelineDuration = (scene: Scene) => trimPreview?.sceneId === scene.id ? trimPreview.duration : scene.duration;
+  const timelineClipWidth = (scene: Scene) => Math.max(130, durationSeconds(displayedTimelineDuration(scene)) * timelineZoom * 0.8);
   const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + timelineClipWidth(scene), 0) + scenes.length * 5 + 50);
   const resolvedLayout: SceneLayout =
     selected?.layout ??
@@ -665,6 +669,49 @@ export default function Home() {
     });
     setShowTemplatesModal(false);
     setNotice(`Applied educational preset "${preset.label}" to "${selected.title}".`);
+  }
+
+  function beginTimelineTrim(event: React.PointerEvent<HTMLButtonElement>, scene: Scene) {
+    if (event.button !== 0) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.right - event.clientX > 12) return;
+    event.preventDefault();
+    event.stopPropagation();
+    trimGestureRef.current = {
+      sceneId: scene.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      originalDuration: scene.duration,
+      previewDuration: scene.duration
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setTrimPreview({ sceneId: scene.id, duration: scene.duration });
+  }
+
+  function updateTimelineTrim(event: React.PointerEvent<HTMLButtonElement>) {
+    const gesture = trimGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const durationMs = resizeTimelineClipDurationMs(
+      durationSeconds(gesture.originalDuration) * 1000,
+      event.clientX - gesture.startX,
+      timelineZoom,
+      1000,
+      1000,
+      30 * 60 * 1000
+    );
+    const duration = formatDuration(Math.round(durationMs / 1000));
+    gesture.previewDuration = duration;
+    setTrimPreview({ sceneId: gesture.sceneId, duration });
+  }
+
+  function finishTimelineTrim(event: React.PointerEvent<HTMLButtonElement>, cancelled = false) {
+    const gesture = trimGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    trimGestureRef.current = null;
+    setTrimPreview(null);
+    if (cancelled || gesture.previewDuration === gesture.originalDuration) return;
+    commit(scenes.map((scene) => scene.id === gesture.sceneId ? { ...scene, duration: gesture.previewDuration } : scene));
+    setNotice(`Scene duration changed to ${gesture.previewDuration}.`);
   }
 
   function splitSelectedScene() {
@@ -1715,10 +1762,10 @@ export default function Home() {
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
+            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} onPointerDown={(event) => beginTimelineTrim(event, scene)} onPointerMove={updateTimelineTrim} onPointerUp={finishTimelineTrim} onPointerCancel={(event) => finishTimelineTrim(event, true)} title="Drag the right edge to trim this scene" className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
+              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayedTimelineDuration(scene)}</small><i className="clip-trim-handle" aria-hidden="true" /></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
             <div className="track-row text-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
-            <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: durationSeconds(scene.duration) }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
+            <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
       </section>
