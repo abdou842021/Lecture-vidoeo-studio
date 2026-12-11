@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  addSceneLayer,
+  createSceneVisualLayer,
+  moveSceneLayer,
+  moveSceneLayerToPointer,
+  normalizeSceneLayers,
+  nudgeSceneLayer,
+  removeSceneLayer,
+  updateSceneLayer,
+} from "../lib/scene-layer-editor.ts";
+import {
+  buildVideoTimeline,
+  frameToMilliseconds,
+  millisecondsToFrame,
+  resizeTimelineClipDurationMs,
+  resolveNarratedSceneDurationMs,
+} from "../lib/video-timeline.ts";
+import {
+  buildSceneSearchQuery,
+  mediaSearchTerms,
+  rankSceneMediaResults,
+  selectBestSceneMediaResult,
+  selectMediaRendition,
+} from "../lib/media-intelligence.ts";
+
+function scene(overrides = {}) {
+  return {
+    id: "scene-1",
+    title: "A lesson",
+    bullets: ["First point"],
+    durationInFrames: 90,
+    visualKind: "concept",
+    ...overrides,
+  };
+}
+
+test("scene layers are normalized, bounded, and de-duplicated", () => {
+  const layers = normalizeSceneLayers([
+    { id: "a", kind: "text", text: "Title", x: 140, y: -5, width: 40, height: 20, fontSize: 28, color: "#ffffff", backgroundColor: "transparent", opacity: 2, rotation: 240, zIndex: 90, align: "center" },
+    { id: "a", kind: "callout", text: "Duplicate", x: 0, y: 0, width: 20, height: 10, fontSize: 20, color: "#ffffff", backgroundColor: "#2457a6", opacity: 1, rotation: 0, zIndex: 1, align: "left" },
+    { id: "bad", kind: "text", text: 12 },
+  ]);
+  assert.equal(layers.length, 1);
+  assert.equal(layers[0].x, 60);
+  assert.equal(layers[0].y, 0);
+  assert.equal(layers[0].opacity, 1);
+  assert.equal(layers[0].rotation, 180);
+  assert.equal(layers[0].zIndex, 40);
+});
+
+test("scene layer CRUD and ordering preserve immutable scene data", () => {
+  const original = scene();
+  const first = createSceneVisualLayer("text", "layer-a");
+  const second = createSceneVisualLayer("callout", "layer-b", 1);
+  const added = addSceneLayer(addSceneLayer(original, first), second);
+  assert.equal(original.layers, undefined);
+  assert.equal(added.layers.length, 2);
+  const updated = updateSceneLayer(added, "layer-a", { text: "Updated title" });
+  assert.equal(updated.layers[0].text, "Updated title");
+  const moved = moveSceneLayer(updated, "layer-a", 1);
+  assert.equal(moved.layers[0].id, "layer-b");
+  const removed = removeSceneLayer(moved, "layer-b");
+  assert.deepEqual(removed.layers.map((item) => item.id), ["layer-a"]);
+  assert.throws(() => updateSceneLayer(added, "missing", { text: "x" }), /Layer not found/);
+});
+
+test("pointer movement and keyboard nudging keep layers inside the canvas", () => {
+  const layer = { ...createSceneVisualLayer("text", "layer"), x: 10, y: 10, width: 30, height: 20 };
+  const moved = moveSceneLayerToPointer(layer, 190, 190, { left: 0, top: 0, width: 200, height: 200 });
+  assert.deepEqual([moved.x, moved.y], [70, 80]);
+  const nudged = nudgeSceneLayer(moved, "ArrowRight", 5);
+  assert.equal(nudged.x, 70);
+  assert.equal(nudgeSceneLayer(nudged, "ArrowUp", 5).y, 75);
+});
+
+test("video timeline is contiguous and uses safe frame-rate fallbacks", () => {
+  const result = buildVideoTimeline([scene(), scene({ id: "scene-2", durationInFrames: 45 })], 0);
+  assert.deepEqual(result.scenes.map((item) => [item.from, item.durationInFrames]), [[0, 90], [90, 45]]);
+  assert.equal(result.durationInFrames, 135);
+  assert.equal(result.durationMs, 4500);
+  assert.equal(millisecondsToFrame(1000, 30), 30);
+  assert.equal(frameToMilliseconds(45, 30), 1500);
+});
+
+test("narration timing and timeline resizing respect duration bounds", () => {
+  assert.equal(resolveNarratedSceneDurationMs(3000, 5000), 5350);
+  assert.equal(resolveNarratedSceneDurationMs(3000, 0), 3000);
+  assert.equal(resizeTimelineClipDurationMs(5000, 100, 100), 6000);
+  assert.equal(resizeTimelineClipDurationMs(500, -5000, 100), 1000);
+});
+
+test("bilingual media query extraction and relevance ranking select meaningful assets", () => {
+  assert.deepEqual(mediaSearchTerms("The photosynthesis and chlorophyll"), ["photosynthesis", "chlorophyll"]);
+  const query = buildSceneSearchQuery("Photosynthesis", "Plants use light energy to make glucose.", "chlorophyll");
+  assert.match(query, /Photosynthesis/);
+  const ranked = rankSceneMediaResults("photosynthesis chlorophyll", [
+    { title: "City skyline", creator: "Urban collection", width: 1920, height: 1080 },
+    { title: "Chlorophyll in photosynthesis", creator: "Plant science", width: 1920, height: 1080 },
+  ]);
+  assert.equal(ranked[0].title, "Chlorophyll in photosynthesis");
+  assert.equal(selectBestSceneMediaResult(ranked, 21)?.title, "Chlorophyll in photosynthesis");
+  assert.equal(selectBestSceneMediaResult([{ matchScore: 95, matchLabel: "Provider order" }]), null);
+});
+
+test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
+  const selected = selectMediaRendition([
+    { url: "wide.jpg", width: 1920, height: 1080 },
+    { url: "portrait.jpg", width: 1080, height: 1920 },
+    { url: "square.jpg", width: 1000, height: 1000 },
+  ], "9:16");
+  assert.equal(selected.url, "portrait.jpg");
+});
