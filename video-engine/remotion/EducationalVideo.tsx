@@ -12,6 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
+import { getLessonTheme } from "@/lib/lesson-themes";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -216,15 +217,18 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
-  const accent = scene.accent ?? "#82aaff";
-
   const hasMedia = Boolean(scene.mediaSrc);
+  const lessonTheme = scene.themeId ? getLessonTheme(scene.themeId) : undefined;
+  const accent = scene.accent ?? lessonTheme?.accent ?? "#82aaff";
   const resolvedLayout: SceneLayout =
     scene.layout ??
     (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
 
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
-  const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const legacyTheme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const theme = lessonTheme
+    ? { bg: lessonTheme.background, ink: lessonTheme.foreground, subInk: lessonTheme.muted }
+    : legacyTheme;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const caption = activeCaptionText(scene, frameMs);
