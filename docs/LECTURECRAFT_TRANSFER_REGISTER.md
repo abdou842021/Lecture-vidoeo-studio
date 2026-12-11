@@ -154,3 +154,10 @@ The GitHub Actions checks for the latest migration commit must be read after the
 - Scene split now refuses durations too short to form two valid one-second scenes and computes the first/second frame counts so both halves meet the minimum while preserving the original total frame duration.
 - These are target command-engine corrections, not a claim that the source command schema or complete editor-history integration has been ported.
 - CI evidence for the previous head: the GitHub Build check completed successfully; the End-to-End Video & Audio Verification workflow was still running when inspected. The new commit requires its own CI result. No browser-level pass or rendered MP4 result is claimed here.
+
+## Timeline interaction follow-up (2026-12-11)
+
+- Connected the timeline zoom controls to actual clip sizing instead of changing only the shared preview zoom value.
+- Split timeline zoom state from canvas-preview zoom, so each workspace control now changes only its own view.
+- Video, caption, and audio clip columns now use the same duration-derived width at each timeline zoom level, preserving vertical alignment while zooming.
+- This closes the timeline zoom-display gap only. Trim handles, snapping, drag-to-reorder on the timeline, and keyboard timeline editing remain open and require separate implementation and interaction tests.
