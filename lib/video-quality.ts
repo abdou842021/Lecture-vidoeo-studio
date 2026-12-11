@@ -63,6 +63,23 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
     if (scene.layout === "diagram-visual" && scene.bullets.length < 2) {
       issues.push({ code: "scene.diagram.sparse", severity: "warning", sceneId, message: "A diagram layout has too little structured content.", suggestion: "Add at least two related points or choose a simpler visual layout." });
     }
+    if (scene.diagram) {
+      const nodes = scene.diagram.nodes ?? [];
+      const nodeIds = new Set(nodes.map((node) => node.id));
+      if (nodes.length < 2) issues.push({ code: "scene.diagram.nodes.few", severity: "warning", sceneId, message: "A semantic diagram needs at least two nodes.", suggestion: "Add related nodes or use a simpler visual layout." });
+      if (nodeIds.size !== nodes.length || nodes.some((node) => !node.id.trim() || !node.label.trim())) {
+        issues.push({ code: "scene.diagram.nodes.invalid", severity: "warning", sceneId, message: "Diagram nodes contain empty or duplicate identifiers or labels.", suggestion: "Give every node a unique ID and a readable label." });
+      }
+      if ((scene.diagram.edges ?? []).some((edge) => !nodeIds.has(edge.from) || !nodeIds.has(edge.to))) {
+        issues.push({ code: "scene.diagram.edges.invalid", severity: "warning", sceneId, message: "One or more diagram connections point to a missing node.", suggestion: "Connect each edge only to nodes present in this diagram." });
+      }
+    }
+    if (scene.cues?.some((cue) => !Number.isFinite(cue.atMs) || cue.atMs < 0 || cue.atMs >= duration / 30 * 1000)) {
+      issues.push({ code: "scene.cue.timing", severity: "warning", sceneId, message: "A visual cue falls outside the scene duration.", suggestion: "Move each cue into the scene's actual timeline range." });
+    }
+    if (scene.grammarVisual?.stage === "practice" && scene.grammarVisual.answer && scene.grammarVisual.answer.revealAtMs >= duration / 30 * 1000) {
+      issues.push({ code: "scene.grammar.answer.timing", severity: "warning", sceneId, message: "The practice answer is scheduled after the scene ends.", suggestion: "Reveal the answer before the end of the scene." });
+    }
     if (scene.subtitle && scene.subtitle.trim().length > 120) {
       issues.push({ code: "scene.subtitle.long", severity: "warning", sceneId, message: "The scene subtitle may be too long for comfortable viewing.", suggestion: "Shorten it and move the explanation into narration." });
     }
