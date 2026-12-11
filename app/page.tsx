@@ -879,7 +879,7 @@ export default function Home() {
     setNotice(`Scene duration changed to ${gesture.previewDuration}.`);
   }
 
-  function duplicateLocalMediaForSplit(source: Scene, newSceneId: number): string | undefined {
+  function copyLocalSceneMediaToId(source: Scene, newSceneId: number): string | undefined {
     if (!source.assetUrl?.startsWith("blob:")) return source.assetUrl;
     const file = localMediaFiles[source.id];
     if (!file || source.assetName !== file.name) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
@@ -905,7 +905,7 @@ export default function Home() {
     const newId = Math.max(Date.now(), ...scenes.map(s => s.id)) + 1;
     let secondAssetUrl: string | undefined;
     try {
-      secondAssetUrl = duplicateLocalMediaForSplit(selected, newId);
+      secondAssetUrl = copyLocalSceneMediaToId(selected, newId);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
       return;
@@ -935,11 +935,43 @@ export default function Home() {
       existingLayerIds.add(id);
       return { ...layer, id };
     });
+    const visualSource = selected.assetUrl || selected.diagram || selected.kind === "diagram" || selected.kind === "image" || selected.kind === "video"
+      ? selected
+      : nextSceneItem.assetUrl || nextSceneItem.diagram || nextSceneItem.kind === "diagram" || nextSceneItem.kind === "image" || nextSceneItem.kind === "video"
+        ? nextSceneItem
+        : selected;
+    let mergedAssetUrl = visualSource.assetUrl;
+    if (visualSource.id !== selected.id && visualSource.assetUrl) {
+      try {
+        mergedAssetUrl = copyLocalSceneMediaToId(visualSource, selected.id);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The following scene's media could not be retained during merge.");
+        return;
+      }
+    }
     const merged: Scene = {
       ...selected,
+      ...(visualSource.id !== selected.id ? {
+        kind: visualSource.kind,
+        layout: visualSource.layout ?? selected.layout,
+        diagramType: visualSource.diagramType,
+        diagram: visualSource.diagram,
+        background: visualSource.background,
+        accentColor: visualSource.accentColor,
+        mediaFit: visualSource.mediaFit,
+        assetUrl: mergedAssetUrl,
+        assetName: visualSource.assetName,
+        assetSourceUrl: visualSource.assetSourceUrl,
+        assetProvider: visualSource.assetProvider,
+        assetLicense: visualSource.assetLicense,
+        assetLicenseUrl: visualSource.assetLicenseUrl,
+        assetAuthor: visualSource.assetAuthor
+      } : { assetUrl: mergedAssetUrl }),
       title: `${selected.title} + ${nextSceneItem.title}`.slice(0, 100),
       duration: formatDuration(combinedSec),
       description: [selected.description, nextSceneItem.description].filter(Boolean).join(" "),
+      visualText: [selected.visualText, nextSceneItem.visualText].filter(Boolean).join("\n"),
+      bullets: [...(selected.bullets ?? []), ...(nextSceneItem.bullets ?? [])],
       layers: [...(selected.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
       ttsAudioId: undefined,
       ttsAudioUrl: undefined,
@@ -1101,7 +1133,7 @@ export default function Home() {
       const newId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
       let secondAssetUrl: string | undefined;
       try {
-        secondAssetUrl = duplicateLocalMediaForSplit(target, newId);
+        secondAssetUrl = copyLocalSceneMediaToId(target, newId);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
         return;
@@ -1136,11 +1168,43 @@ export default function Home() {
         existingLayerIds.add(id);
         return { ...layer, id };
       });
+      const visualSource = target.assetUrl || target.diagram || target.kind === "diagram" || target.kind === "image" || target.kind === "video"
+        ? target
+        : following.assetUrl || following.diagram || following.kind === "diagram" || following.kind === "image" || following.kind === "video"
+          ? following
+          : target;
+      let mergedAssetUrl = visualSource.assetUrl;
+      if (visualSource.id !== target.id && visualSource.assetUrl) {
+        try {
+          mergedAssetUrl = copyLocalSceneMediaToId(visualSource, target.id);
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "The following scene's media could not be retained during merge.");
+          return;
+        }
+      }
       const merged: Scene = {
         ...target,
+        ...(visualSource.id !== target.id ? {
+          kind: visualSource.kind,
+          layout: visualSource.layout ?? target.layout,
+          diagramType: visualSource.diagramType,
+          diagram: visualSource.diagram,
+          background: visualSource.background,
+          accentColor: visualSource.accentColor,
+          mediaFit: visualSource.mediaFit,
+          assetUrl: mergedAssetUrl,
+          assetName: visualSource.assetName,
+          assetSourceUrl: visualSource.assetSourceUrl,
+          assetProvider: visualSource.assetProvider,
+          assetLicense: visualSource.assetLicense,
+          assetLicenseUrl: visualSource.assetLicenseUrl,
+          assetAuthor: visualSource.assetAuthor
+        } : { assetUrl: mergedAssetUrl }),
         title: `${target.title} + ${following.title}`.slice(0, 100),
         duration: formatDuration(durationSeconds(target.duration) + durationSeconds(following.duration)),
         description: [target.description, following.description].filter(Boolean).join(" "),
+        visualText: [target.visualText, following.visualText].filter(Boolean).join("\n"),
+        bullets: [...(target.bullets ?? []), ...(following.bullets ?? [])],
         layers: [...(target.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
         ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined,
         audioDurationSec: undefined, captions: undefined,
