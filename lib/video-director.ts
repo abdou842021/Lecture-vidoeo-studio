@@ -54,9 +54,20 @@ export type AutoProduceOptions = {
   autoVoice?: boolean;
 };
 
+export type DirectorAnalysis = {
+  centralIdea: string;
+  learnerLevel: string;
+  learningObjectives: string[];
+  prerequisites: string[];
+  keyConcepts: Array<{ term: string; explanation: string }>;
+  likelyMisconceptions: string[];
+  sourceGaps: string[];
+};
+
 export type AutoProduceResult = {
   projectName: string;
   summary: string;
+  analysis: DirectorAnalysis;
   scenes: ProducedScene[];
   provider: string;
   model: string;
@@ -154,7 +165,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "Keep diagrams semantically meaningful: labels must be short, relationships must be accurate, and avoid decorative diagrams that add no information. Maintain progression from simple to complex and avoid repeating the same point across adjacent scenes. " +
     "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
     "Return ONLY valid JSON with keys: " +
-    "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
+    "projectName (concise title), summary (1-2 sentence overview), analysis (object with centralIdea, learnerLevel, learningObjectives array, prerequisites array, keyConcepts array of {term, explanation}, likelyMisconceptions array, and sourceGaps array), and scenes (array of " + requestedCount + " objects). " +
+    "Keep analysis grounded only in the supplied lecture; if the source does not support an answer, use an empty array or state the gap instead of inventing details. " +
     "Each scene MUST have: " +
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
@@ -182,6 +194,15 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const parsed = JSON.parse(cleanedJson) as {
     projectName?: string;
     summary?: string;
+    analysis?: {
+      centralIdea?: unknown;
+      learnerLevel?: unknown;
+      learningObjectives?: unknown;
+      prerequisites?: unknown;
+      keyConcepts?: unknown;
+      likelyMisconceptions?: unknown;
+      sourceGaps?: unknown;
+    };
     scenes?: Array<Record<string, unknown>>;
   };
 
@@ -326,9 +347,30 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     return sum + m * 60 + sec;
   }, 0);
 
+  const cleanList = (value: unknown, limit = 8): string[] => Array.isArray(value)
+    ? value.map((item) => String(item).trim().slice(0, 300)).filter(Boolean).slice(0, limit)
+    : [];
+  const rawConcepts = Array.isArray(parsed.analysis?.keyConcepts) ? parsed.analysis.keyConcepts : [];
+  const analysis: DirectorAnalysis = {
+    centralIdea: String(parsed.analysis?.centralIdea || parsed.summary || parsed.projectName || "").trim().slice(0, 400),
+    learnerLevel: String(parsed.analysis?.learnerLevel || "Not specified").trim().slice(0, 120),
+    learningObjectives: cleanList(parsed.analysis?.learningObjectives),
+    prerequisites: cleanList(parsed.analysis?.prerequisites),
+    keyConcepts: rawConcepts.slice(0, 12).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as Record<string, unknown>;
+      const term = String(record.term || "").trim().slice(0, 120);
+      const explanation = String(record.explanation || "").trim().slice(0, 300);
+      return term ? [{ term, explanation }] : [];
+    }),
+    likelyMisconceptions: cleanList(parsed.analysis?.likelyMisconceptions),
+    sourceGaps: cleanList(parsed.analysis?.sourceGaps),
+  };
+
   return {
     projectName: String(parsed.projectName || "AI Lecture Video").trim().slice(0, 140),
     summary: String(parsed.summary || "").trim().slice(0, 500),
+    analysis,
     scenes: cleanScenes,
     provider: aiResult.provider,
     model: aiResult.model,
