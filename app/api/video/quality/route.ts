@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
         visualKind: ["title", "concept", "process", "quote", "data"].includes(String(item.visualKind)) ? item.visualKind as VideoScene["visualKind"] : "concept",
         layout: typeof item.layout === "string" ? item.layout as VideoScene["layout"] : undefined,
         diagramType: typeof item.diagramType === "string" ? item.diagramType as VideoScene["diagramType"] : undefined,
+        background: ["navy", "blue", "light", "dark"].includes(String(item.background)) ? item.background as VideoScene["background"] : undefined,
         mediaSrc: typeof item.mediaSrc === "string" ? item.mediaSrc : undefined,
         layers: Array.isArray(item.layers) ? item.layers.slice(0, 20) as VideoScene["layers"] : undefined,
         captions: Array.isArray(item.captions) ? item.captions.slice(0, 200) as VideoScene["captions"] : undefined,
