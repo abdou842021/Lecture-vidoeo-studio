@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { rankMediaForQuery } from "@/lib/media-relevance";
 import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from "lucide-react";
 
 export type FreeMediaAsset = {
@@ -45,7 +46,7 @@ export default function FreeMediaLibrary({
   const [error, setError] = useState("");
 
   const visibleResults = useMemo(
-    () => results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)),
+    () => rankMediaForQuery(query, results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider))),
     [results, kind, provider]
   );
 
