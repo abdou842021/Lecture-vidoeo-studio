@@ -41,6 +41,11 @@ const diagramSchema = z.object({
   });
 });
 const visualCueSchema = z.object({ atMs: z.number().finite().min(0), kind: z.enum(["show-title", "show-bullet", "highlight-node", "show-caption"]), target: z.string().max(80).optional(), text: z.string().max(300).optional() }).strict();
+const grammarVisualSchema = z.object({
+  stage: z.enum(["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"]),
+  translations: z.array(z.string().max(300)).max(12),
+  answer: z.object({ english: z.string().max(500), arabic: z.string().max(500), revealAtMs: z.number().finite().min(0) }).strict().optional(),
+}).strict();
 
 const videoSceneSchema = z.object({
   id: z.string().trim().min(1).max(120),
@@ -54,6 +59,7 @@ const videoSceneSchema = z.object({
   diagramType: z.enum(["flowchart", "comparison", "timeline", "cards"]).optional(),
   diagram: diagramSchema.optional(),
   cues: z.array(visualCueSchema).max(100).optional(),
+  grammarVisual: grammarVisualSchema.optional(),
   background: z.enum(["navy", "blue", "light", "dark"]).optional(),
   themeId: z.enum(["clear-light", "calm-blue", "high-contrast", "dark-lecture"]).optional(),
   accent: hexColor.optional(),
