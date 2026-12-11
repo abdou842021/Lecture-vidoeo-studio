@@ -31,11 +31,13 @@ type SearchResponse = {
 export default function FreeMediaLibrary({
   onClose,
   onSelect,
-  initialQuery = ""
+  initialQuery = "",
+  aspectRatio = "16:9"
 }: {
   onClose: () => void;
   onSelect: (asset: FreeMediaAsset) => void;
   initialQuery?: string;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
@@ -46,8 +48,8 @@ export default function FreeMediaLibrary({
   const [error, setError] = useState("");
 
   const visibleResults = useMemo(
-    () => rankMediaForQuery(query, results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider))),
-    [results, kind, provider]
+    () => rankMediaForQuery(query, results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)), aspectRatio),
+    [results, kind, provider, query, aspectRatio]
   );
 
   async function selectAsset(asset: FreeMediaAsset) {
