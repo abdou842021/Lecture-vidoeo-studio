@@ -1561,7 +1561,7 @@ export default function Home() {
                     const layers = normalizeSceneLayers(selected?.layers).map((item) => item.id === layer.id ? { ...item, ...changes } : item);
                     updateSelected({ layers });
                   }}
-                  style={{ position: "absolute", left: layer.x + "%", top: layer.y + "%", width: layer.width + "%", minHeight: layer.height + "%", zIndex: 20 + layer.zIndex, transform: "rotate(" + layer.rotation + "deg)", opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: 700, textAlign: layer.align, padding: layer.kind === "callout" ? 10 : 2, borderRadius: 10, overflowWrap: "anywhere", whiteSpace: "pre-wrap", cursor: "grab", touchAction: "none", outline: "none" }}
+                  style={{ position: "absolute", left: layer.x + "%", top: layer.y + "%", width: layer.width + "%", minHeight: layer.height + "%", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: layer.align === "left" ? "flex-start" : layer.align === "right" ? "flex-end" : "center", zIndex: 5 + layer.zIndex, transform: "rotate(" + layer.rotation + "deg)", opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: layer.kind === "callout" ? 800 : 650, textAlign: layer.align, padding: "1.1% 1.4%", borderRadius: layer.kind === "callout" ? 18 : 8, overflowWrap: "anywhere", whiteSpace: "pre-wrap", cursor: "grab", touchAction: "none", outline: "none" }}
                 >{layer.text}</div>
               ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
