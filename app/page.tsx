@@ -6,6 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
+import StudioWorkspaceNav, { type StudioWorkspace } from "@/components/StudioWorkspaceNav";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
@@ -193,6 +194,8 @@ export default function Home() {
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
   const [showBeautifier, setShowBeautifier] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<StudioWorkspace>("edit");
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showDirectorModal, setShowDirectorModal] = useState(false);
@@ -1720,6 +1723,27 @@ export default function Home() {
           </button>
         </div>
       </header>
+
+      <StudioWorkspaceNav
+        activeWorkspace={activeWorkspace}
+        menuOpen={workspaceMenuOpen}
+        onToggleMenu={() => setWorkspaceMenuOpen(value => !value)}
+        onSelect={(workspace) => {
+          setActiveWorkspace(workspace);
+          if (workspace === "edit") { setShowMediaLibrary(false); setShowTemplatesModal(false); setShowExportModal(false); }
+          if (workspace === "media") setShowMediaLibrary(true);
+          if (workspace === "motion") setShowTemplatesModal(true);
+          if (workspace === "audio") audioRef.current?.click();
+          if (workspace === "deliver") setShowExportModal(true);
+        }}
+        onNewScene={() => { addScene("text"); setActiveWorkspace("edit"); }}
+        onOpen={() => setShowProjectsModal(true)}
+        onSave={() => setNotice("Your project is saved automatically in this browser.")}
+        onSettings={() => setShowSettingsModal(true)}
+        onExport={() => setShowExportModal(true)}
+        onToggleLibrary={() => setShowMediaLibrary(true)}
+        onToggleInspector={() => setShowSettingsModal(true)}
+      />
 
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
       <div className="workspace">
