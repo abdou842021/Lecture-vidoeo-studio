@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildVideoProjectManifest } from "../lib/project-export-artifacts.ts";
 
 import {
   addSceneLayer,
@@ -108,6 +109,22 @@ test("bilingual media query extraction and relevance ranking select meaningful a
   assert.equal(ranked[0].title, "Chlorophyll in photosynthesis");
   assert.equal(selectBestSceneMediaResult(ranked, 21)?.title, "Chlorophyll in photosynthesis");
   assert.equal(selectBestSceneMediaResult([{ matchScore: 95, matchLabel: "Provider order" }]), null);
+});
+
+test("portable project manifests preserve semantic diagrams, cues and grammar teaching data", () => {
+  const scene = {
+    id: "grammar-1", title: "Present continuous", subtitle: "Actions happening now",
+    bullets: ["Subject + be + verb-ing"], narration: "Explain the present continuous.",
+    durationInFrames: 150, visualKind: "process", layout: "diagram-visual",
+    diagramType: "flowchart",
+    diagram: { nodes: [{ id: "subject", label: "Subject", x: 20, y: 40 }, { id: "verb", label: "Be + verb-ing", x: 80, y: 40 }], edges: [{ from: "subject", to: "verb", label: "combines with" }] },
+    cues: [{ atMs: 1200, kind: "highlight-node", target: "verb" }],
+    grammarVisual: { stage: "practice", translations: ["Choose the correct form", "اختر الصيغة الصحيحة"], answer: { english: "She is reading.", arabic: "إنها تقرأ.", revealAtMs: 3500 } }
+  };
+  const manifest = buildVideoProjectManifest({ title: "Grammar lesson", scenes: [scene] });
+  assert.deepEqual(manifest.scenes[0].diagram, scene.diagram);
+  assert.deepEqual(manifest.scenes[0].cues, scene.cues);
+  assert.deepEqual(manifest.scenes[0].grammarVisual, scene.grammarVisual);
 });
 
 test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
