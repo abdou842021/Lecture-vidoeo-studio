@@ -943,6 +943,8 @@ export default function Home() {
       layers: [...(selected.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
       ttsAudioId: undefined,
       ttsAudioUrl: undefined,
+      ttsVoice: undefined,
+      audioDurationSec: undefined,
       captions: undefined
     };
     const next = [...scenes];
