@@ -19,6 +19,9 @@ This register covers the relevant product behavior, implementation knowledge, de
 | Educational video preflight | `lib/video-quality.ts` checks scene identity, duration, narration fit, text density, empty visuals, and layer geometry, returning actionable issues and a score. | Implemented as reusable module; UI/export wiring and tests remain. |
 | Migration architecture specification | `docs/LECTURECRAFT_FEATURE_MIGRATION.md`. | Added. |
 
+
+| Visual-layer editing primitives | `lib/visual-layers.ts` validates and normalizes overlay payloads, creates safe defaults, produces percentage-based preview styles, and reorders layers. | Added as a target-native utility; the app inspector and export payload still need end-to-end wiring and tests. |
+
 ## Source capability inventory and destination mapping
 
 ### Studio editing and command model
@@ -86,7 +89,7 @@ No source file is eligible for deletion merely because a destination module with
 ## Current honest status
 
 - A working migration branch exists in Lecture Video.
-- Visual layer data and Remotion rendering, an educational preset catalogue, and a deterministic video quality checker have been added on that branch.
+- Visual layer data and Remotion rendering, validated visual-layer utilities, an educational preset catalogue, and a deterministic video quality checker have been added on that branch.
 - The preset and quality modules are not yet connected to the full editor UI/export flow.
 - Command engine parity, interactive layer editing, themes, structured teacher analysis, durable user project persistence, diagnostics, and full regression tests remain open.
 - No LectureCraft files have been deleted. No production build, browser render, or end-to-end test has been run for this branch yet.
