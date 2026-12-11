@@ -6,6 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
+import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -1515,7 +1516,7 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
-              {selected?.layers?.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
+              {normalizeSceneLayers(selected?.layers).sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
                 <div key={layer.id} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, minHeight: `${layer.height}%`, zIndex: 20 + layer.zIndex, transform: `rotate(${layer.rotation}deg)`, opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: 700, textAlign: layer.align, padding: layer.kind === "callout" ? 10 : 2, borderRadius: 10, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{layer.text}</div>
               ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
