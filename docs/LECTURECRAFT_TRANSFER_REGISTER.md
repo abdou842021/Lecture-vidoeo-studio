@@ -147,3 +147,10 @@ No source files have been deleted. The source repository remains the complete re
 ## Current verification boundary
 
 The GitHub Actions checks for the latest migration commit must be read after the commit is pushed. A successful source edit or a green typecheck alone is not evidence of a browser interaction test or a completed MP4 render. Full production readiness remains unclaimed.
+
+## Command-engine parity follow-up (2026-12-11)
+
+- Scene merge now preserves visual layers from both adjacent scenes and assigns collision-safe IDs to layers imported from the second scene; narration remains combined and generated audio/captions are invalidated because their timing no longer matches.
+- Scene split now refuses durations too short to form two valid one-second scenes and computes the first/second frame counts so both halves meet the minimum while preserving the original total frame duration.
+- These are target command-engine corrections, not a claim that the source command schema or complete editor-history integration has been ported.
+- CI evidence for the previous head: the GitHub Build check completed successfully; the End-to-End Video & Audio Verification workflow was still running when inspected. The new commit requires its own CI result. No browser-level pass or rendered MP4 result is claimed here.
