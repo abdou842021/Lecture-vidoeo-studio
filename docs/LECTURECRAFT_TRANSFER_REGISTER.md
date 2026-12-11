@@ -341,3 +341,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Passed the project's actual ratio from the media library to the API and included it in the search cache key, preventing portrait/landscape result collisions.
 - Pexels and Pixabay requests now request the closest supported orientation; Pixabay video rendition selection uses dimensions rather than always preferring the large rendition.
 - Pending verification: current-head production build and E2E, plus provider-response checks. Third-party APIs may omit rendition dimensions; the helper has a URL-presence fallback for such results.
+
+## Provider rendition and orientation adaptation — 2026-12-11
+
+- Extended the destination media-search request with a validated output ratio and included it in cache identity.
+- Adapted source rendition selection to destination provider schemas, including Pexels `link` and Pixabay `url` renditions.
+- Both Pexels photo/video search and Pixabay photo search now request the closest supported orientation. Pexels video files and Pixabay video renditions are selected by dimensions and target ratio, preferring the smallest rendition that meets the output frame requirement.
+- Provider responses without dimensions fall back to the first usable media URL instead of failing selection.
+- This completes the source's core `media-query.ts` / `media-relevance.ts` behavior in the destination's existing server-side search route, without copying its Supabase Edge Function or TanStack components.
