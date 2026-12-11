@@ -216,6 +216,7 @@ export default function Home() {
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
+  const layerDragRef = useRef<{ id: string; pointerId: number; startX: number; startY: number; originX: number; originY: number; width: number; height: number } | null>(null);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
   const [directorBusy, setDirectorBusy] = useState(false);
   const [assistantInstruction, setAssistantInstruction] = useState("");
@@ -1517,7 +1518,51 @@ export default function Home() {
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
               {normalizeSceneLayers(selected?.layers).sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
-                <div key={layer.id} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, minHeight: `${layer.height}%`, zIndex: 20 + layer.zIndex, transform: `rotate(${layer.rotation}deg)`, opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: 700, textAlign: layer.align, padding: layer.kind === "callout" ? 10 : 2, borderRadius: 10, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{layer.text}</div>
+                <div
+                  key={layer.id}
+                  role="group"
+                  aria-label={"Editable " + layer.kind + " layer: " + layer.text.slice(0, 80)}
+                  tabIndex={0}
+                  title="Drag to move. Use arrow keys to nudge; hold Shift for larger steps."
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    const canvas = event.currentTarget.parentElement;
+                    if (!canvas) return;
+                    const rect = canvas.getBoundingClientRect();
+                    layerDragRef.current = { id: layer.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: layer.x, originY: layer.y, width: rect.width, height: rect.height };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    event.currentTarget.style.cursor = "grabbing";
+                    event.preventDefault();
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = layerDragRef.current;
+                    if (!drag || drag.id !== layer.id || drag.pointerId !== event.pointerId || !selected) return;
+                    const dx = ((event.clientX - drag.startX) / Math.max(1, drag.width)) * 100;
+                    const dy = ((event.clientY - drag.startY) / Math.max(1, drag.height)) * 100;
+                    const nextX = Math.max(0, Math.min(100 - layer.width, drag.originX + dx));
+                    const nextY = Math.max(0, Math.min(100 - layer.height, drag.originY + dy));
+                    const layers = normalizeSceneLayers(selected.layers).map((item) => item.id === layer.id ? { ...item, x: nextX, y: nextY } : item);
+                    updateSelected({ layers });
+                  }}
+                  onPointerUp={(event) => {
+                    if (layerDragRef.current?.id === layer.id && layerDragRef.current.pointerId === event.pointerId) layerDragRef.current = null;
+                    event.currentTarget.style.cursor = "grab";
+                  }}
+                  onPointerCancel={() => { layerDragRef.current = null; }}
+                  onKeyDown={(event) => {
+                    const delta = event.shiftKey ? 5 : 1;
+                    const changes: Partial<SceneVisualLayer> = {};
+                    if (event.key === "ArrowLeft") changes.x = Math.max(0, layer.x - delta);
+                    else if (event.key === "ArrowRight") changes.x = Math.min(100 - layer.width, layer.x + delta);
+                    else if (event.key === "ArrowUp") changes.y = Math.max(0, layer.y - delta);
+                    else if (event.key === "ArrowDown") changes.y = Math.min(100 - layer.height, layer.y + delta);
+                    else return;
+                    event.preventDefault();
+                    const layers = normalizeSceneLayers(selected?.layers).map((item) => item.id === layer.id ? { ...item, ...changes } : item);
+                    updateSelected({ layers });
+                  }}
+                  style={{ position: "absolute", left: layer.x + "%", top: layer.y + "%", width: layer.width + "%", minHeight: layer.height + "%", zIndex: 20 + layer.zIndex, transform: "rotate(" + layer.rotation + "deg)", opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: 700, textAlign: layer.align, padding: layer.kind === "callout" ? 10 : 2, borderRadius: 10, overflowWrap: "anywhere", whiteSpace: "pre-wrap", cursor: "grab", touchAction: "none", outline: "none" }}
+                >{layer.text}</div>
               ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
