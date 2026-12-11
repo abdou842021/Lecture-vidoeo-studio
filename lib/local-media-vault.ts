@@ -91,13 +91,23 @@ export async function clearProjectMedia(projectId: string): Promise<void> {
   if (!projectId.trim()) return;
   const db = await openDatabase();
   try {
-    const records = await listProjectMedia(projectId);
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, "readwrite");
       const store = transaction.objectStore(STORE_NAME);
-      for (const { record } of records) store.delete(record.key);
+      const request = store.getAll();
+
+      request.onsuccess = () => {
+        for (const record of request.result as LocalMediaRecord[]) {
+          if (record.projectId === projectId) store.delete(record.key);
+        }
+      };
+      request.onerror = () => {
+        try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
+        reject(request.error ?? new Error("Could not read this project's local media."));
+      };
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not clear this project's local media."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Clearing this project's local media was cancelled."));
     });
   } finally {
     db.close();
