@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyEditorSceneTransaction } from "../lib/editor-scene-command-bridge.ts";
+
+const scene = (id, title, overrides = {}) => ({
+  id, title, duration: "00:10", kind: "text", layout: "recap-checklist",
+  description: `Narration for ${title}.`, visualText: `Visual for ${title}`,
+  bullets: ["First", "Second"], background: "navy", transition: "fade",
+  assetName: `custom-${id}.txt`, ...overrides,
+});
+
+test("editor transaction applies edits and preserves target-only scene metadata", () => {
+  const before = [scene(1, "One"), scene(2, "Two", { kind: "image", assetUrl: "https://example.test/image.png" })];
+  const after = [scene(2, "Two updated", { kind: "image", assetUrl: "https://example.test/image.png" }), scene(1, "One")];
+  const result = applyEditorSceneTransaction(before, after);
+  assert.deepEqual(result.map((item) => item.id), [2, 1]);
+  assert.equal(result[0].title, "Two updated");
+  assert.equal(result[0].assetName, "custom-2.txt");
+  assert.equal(result[0].assetUrl, "https://example.test/image.png");
+});
+
+test("editor transaction adds and removes scenes without deleting the final scene first", () => {
+  const result = applyEditorSceneTransaction([scene(1, "Old")], [scene(2, "New")]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, 2);
+  assert.equal(result[0].title, "New");
+});
+
+test("invalid editor transaction is rejected atomically", () => {
+  const before = [scene(1, "One"), scene(2, "Two")];
+  assert.throws(() => applyEditorSceneTransaction(before, [scene(1, ""), scene(2, "Two")]), /title cannot be empty/i);
+  assert.deepEqual(before.map((item) => item.title), ["One", "Two"]);
+});
