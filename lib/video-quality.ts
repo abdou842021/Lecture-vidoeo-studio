@@ -1,5 +1,5 @@
 import type { VideoScene } from "@/video-engine/remotion/types";
-import { contrastRatio, getLessonTheme } from "@/lib/lesson-themes";
+import { contrastRatio, getLessonTheme } from "./lesson-themes.ts";
 
 export type VideoQualitySeverity = "error" | "warning" | "info";
 export type VideoQualityIssue = {
