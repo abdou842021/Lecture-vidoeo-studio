@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inspectEducationalVideo } from "../lib/video-quality.ts";
+import { contrastRatio, getLessonTheme, LESSON_THEME_IDS } from "../lib/lesson-themes.ts";
 
 import {
   addSceneLayer,
@@ -43,6 +44,17 @@ function scene(overrides = {}) {
     ...overrides,
   };
 }
+
+test("all lesson themes preserve readable text and accent contrast with a safe fallback", () => {
+  for (const id of LESSON_THEME_IDS) {
+    const theme = getLessonTheme(id);
+    assert.ok(contrastRatio(theme.foreground, theme.background) >= 4.5, `${id} foreground contrast`);
+    assert.ok(contrastRatio(theme.accent, theme.background) >= 3, `${id} accent contrast`);
+    assert.ok(theme.diagramPalette.length >= 4, `${id} diagram palette`);
+  }
+  assert.equal(getLessonTheme().id, "clear-light");
+  assert.equal(getLessonTheme("unknown-theme").id, "clear-light");
+});
 
 test("scene layers are normalized, bounded, and de-duplicated", () => {
   const layers = normalizeSceneLayers([
