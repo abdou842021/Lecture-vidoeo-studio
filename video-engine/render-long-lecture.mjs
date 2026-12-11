@@ -87,6 +87,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     layout,
     diagramType,
     background,
+    themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(scene.themeId)) ? String(scene.themeId) : undefined,
     accent,
     overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
     fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
