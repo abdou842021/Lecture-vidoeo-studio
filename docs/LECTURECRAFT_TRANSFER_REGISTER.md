@@ -286,3 +286,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Added explicit handling for read failure, transaction abort, and transaction failure so callers receive a rejected promise rather than a false success.
 - This reduces the window for races between listing and deletion and avoids opening a second database connection during a clear operation.
 - The change is source-reviewed but still requires the next CI build and a browser-level IndexedDB regression test; it does not change the browser-local-only persistence boundary.
+## Lecture document extraction parity review — 2026-12-11
+
+- Compared LectureCraft's `src/lib/lecture-extract.ts` and its extraction tests with the destination's `app/api/documents/extract/route.ts`.
+- The destination already has a server-side extraction pipeline for searchable PDF, DOCX, PPTX, TXT, Markdown, CSV, and PNG/JPG/WebP OCR, with file-size and expanded-PPTX limits, page/slide markers, warnings for scanned or textless pages, and a 1.5-million-character processing cap. This is a target-native implementation and is broader than the source's browser-side text extraction formats.
+- Found a user-facing mismatch: the extraction API accepted PPTX, Markdown, CSV, and images, but the file picker exposed only PDF, DOCX, and TXT. Updated `LectureBeautifierWorkspace` to advertise and allow all formats supported by the API.
+- Image OCR still requires the server-side `GEMINI_API_KEY`; selectable-text PDF extraction does not perform OCR on scanned pages. The upload UI must continue to show extraction warnings and users should review OCR output.
+- The target's 25 MB file cap and 1.5-million-character extraction cap intentionally differ from the source's 80,000-character browser extraction limit; do not lower the destination limits merely for literal parity.
+- The extraction route and the newly expanded upload picker still require CI/browser verification on the current migration head.
