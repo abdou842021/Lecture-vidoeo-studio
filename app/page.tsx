@@ -540,8 +540,8 @@ export default function Home() {
       if (mediaUrls.size || audioUrls.size) {
         setScenes((current) => current.map((scene) => ({
           ...scene,
-          ...(mediaUrls.has(scene.id) ? { assetUrl: mediaUrls.get(scene.id), assetName: mediaFiles[scene.id]?.name } : {}),
-          ...(audioUrls.has(scene.id) ? { ttsAudioUrl: audioUrls.get(scene.id), ttsVoice: audioFiles[scene.id]?.name } : {})
+          ...(mediaUrls.has(scene.id) && mediaFiles[scene.id]?.name === scene.assetName && (!scene.assetUrl || scene.assetUrl.startsWith("blob:")) ? { assetUrl: mediaUrls.get(scene.id), assetName: mediaFiles[scene.id]?.name } : {}),
+          ...(audioUrls.has(scene.id) && audioFiles[scene.id]?.name === scene.ttsVoice && (!scene.ttsAudioUrl || scene.ttsAudioUrl.startsWith("blob:")) ? { ttsAudioUrl: audioUrls.get(scene.id), ttsVoice: audioFiles[scene.id]?.name } : {})
         })));
       }
     }).catch((error) => {
@@ -872,6 +872,16 @@ export default function Home() {
     setNotice(`Scene duration changed to ${gesture.previewDuration}.`);
   }
 
+  function duplicateLocalMediaForSplit(source: Scene, newSceneId: number): string | undefined {
+    if (!source.assetUrl?.startsWith("blob:")) return source.assetUrl;
+    const file = localMediaFiles[source.id];
+    if (!file) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
+    const url = URL.createObjectURL(file);
+    setLocalMediaFiles((current) => ({ ...current, [newSceneId]: file }));
+    void saveProjectMedia(currentProjectId, "scene-media", file, newSceneId);
+    return url;
+  }
+
   function splitSelectedScene() {
     if (!selected) return;
     const totalSec = durationSeconds(selected.duration);
@@ -886,9 +896,16 @@ export default function Home() {
     const secA = Math.max(2, Math.floor(totalSec / 2));
     const secB = Math.max(2, totalSec - secA);
     const newId = Math.max(Date.now(), ...scenes.map(s => s.id)) + 1;
+    let secondAssetUrl: string | undefined;
+    try {
+      secondAssetUrl = duplicateLocalMediaForSplit(selected, newId);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
+      return;
+    }
 
-    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
-    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined };
+    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined };
     const next = [...scenes];
     next.splice(activeIndex, 1, firstScene, secondScene);
     commit(next);
@@ -1010,11 +1027,7 @@ export default function Home() {
 
   function deleteScene() {
     if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
-    if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
-    setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
-    setLocalAudioFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
-    void removeProjectMedia(currentProjectId, "scene-media", activeScene);
-    void removeProjectMedia(currentProjectId, "scene-audio", activeScene);
+    // Keep deleted-scene media in the local vault while the scene remains undoable.
     const next = scenes.filter((scene) => scene.id !== activeScene);
     commit(next);
     setActiveScene(next[Math.max(0, activeIndex - 1)].id);
@@ -1069,6 +1082,13 @@ export default function Home() {
       const firstSeconds = Math.max(2, Math.floor(totalSec / 2));
       const secondSeconds = Math.max(2, totalSec - firstSeconds);
       const newId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+      let secondAssetUrl: string | undefined;
+      try {
+        secondAssetUrl = duplicateLocalMediaForSplit(target, newId);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
+        return;
+      }
       const firstScene: Scene = {
         ...target, title: `${target.title} (1)`, duration: formatDuration(firstSeconds),
         description: firstText, ttsAudioId: undefined, ttsAudioUrl: undefined,
@@ -1076,7 +1096,7 @@ export default function Home() {
       };
       const secondScene: Scene = {
         ...target, id: newId, title: `${target.title} (2)`, duration: formatDuration(secondSeconds),
-        description: secondText, ttsAudioId: undefined, ttsAudioUrl: undefined,
+        description: secondText, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined,
         ttsVoice: undefined, audioDurationSec: undefined, captions: undefined,
       };
       const next = [...scenes];
@@ -1132,12 +1152,7 @@ export default function Home() {
         setNotice("A project must contain at least one scene.");
         return;
       }
-      if (target.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(target.assetUrl);
-      if (target.ttsAudioUrl?.startsWith("blob:")) URL.revokeObjectURL(target.ttsAudioUrl);
-      setLocalMediaFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
-      setLocalAudioFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
-      void removeProjectMedia(currentProjectId, "scene-media", sceneId);
-      void removeProjectMedia(currentProjectId, "scene-audio", sceneId);
+      // Keep deleted-scene media while undo can still restore this scene.
       const next = scenes.filter((scene) => scene.id !== sceneId);
       commit(next);
       setActiveScene(next[Math.max(0, index - 1)].id);
@@ -1718,12 +1733,14 @@ export default function Home() {
         form.append("project-music", bgMusicFile, bgMusicFile.name);
       }
       for (const [sceneId, file] of Object.entries(localMediaFiles)) {
-        if (scenes.some(scene => scene.id === Number(sceneId))) {
+        const scene = scenes.find((item) => item.id === Number(sceneId));
+        if (scene?.assetUrl?.startsWith("blob:") && scene.assetName === file.name) {
           form.append(`asset-${sceneId}`, file, file.name);
         }
       }
       for (const [sceneId, file] of Object.entries(localAudioFiles)) {
-        if (scenes.some(scene => scene.id === Number(sceneId))) {
+        const scene = scenes.find((item) => item.id === Number(sceneId));
+        if (scene?.ttsAudioUrl?.startsWith("blob:") && scene.ttsVoice === file.name) {
           form.append(`asset-audio-${sceneId}`, file, file.name);
         }
       }
