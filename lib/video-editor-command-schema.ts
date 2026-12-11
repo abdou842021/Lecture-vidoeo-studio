@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { VideoEditorCommand } from "./video-editor-commands";
+import type { VideoEditorCommand } from "./video-editor-commands.ts";
 import type { VideoScene } from "../video-engine/remotion/types";
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
