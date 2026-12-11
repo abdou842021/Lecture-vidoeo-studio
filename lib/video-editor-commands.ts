@@ -1,5 +1,5 @@
-import type { AspectRatio, VideoScene } from "@/video-engine/remotion/types";
-import { parseVideoEditorCommand, parseVideoEditorCommandBatch } from "@/lib/video-editor-command-schema";
+import type { AspectRatio, VideoScene } from "../video-engine/remotion/types";
+import { parseVideoEditorCommand, parseVideoEditorCommandBatch } from "./video-editor-command-schema";
 
 export type VideoProjectDocument = {
   id: string;
