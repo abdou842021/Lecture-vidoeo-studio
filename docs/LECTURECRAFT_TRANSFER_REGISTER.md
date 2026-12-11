@@ -533,3 +533,38 @@ This matrix supersedes earlier interim status notes in this register.
 - PR #8 remains a draft and is not merged. The LectureCraft source repository and its Supabase project were not modified.
 - The current migration is not complete until the cloud-backend gap is resolved and the pending browser/mobile/preview-parity checks are performed.
 
+## Authoritative status correction — 2026-12-11
+
+This section supersedes earlier status bullets in this register where they conflict. The earlier notes were written before the latest editor integration and must not be read as the current state.
+
+### Confirmed implemented in the destination branch
+
+| Capability | Current target evidence | Remaining boundary |
+|---|---|---|
+| Layer editor | `components/SceneLayerInspector.tsx` is mounted in `app/page.tsx`; layer edits use `updateSelected`; preview and `video-engine/render-long-lecture.mjs` carry layer data; server render payload validates and normalizes it. | Real browser pointer/keyboard interaction and preview-vs-MP4 visual comparison remain acceptance tests. |
+| Scene command transactions | `lib/editor-scene-command-bridge.ts` translates editor snapshots into validated atomic command batches. `updateSelected`, undo/redo, AI storyboard replacement, AI-produced projects, Bridge imports, and TTS result application use this bridge. | Not every non-edit state transition should be treated as a user edit: project hydration, local-media URL restoration, and project switching intentionally replace/load state. Audit those separately from edit-history commands. |
+| Undo/redo | Scene snapshots are retained for grouped edits, TTS generation, undo and redo reapply through the command bridge. | Full browser regression coverage for every scene operation and concurrent async edits remains. |
+| Educational quality review | `lib/video-quality.ts`, `app/api/video/quality/route.ts`, and the quality-review UI in `app/page.tsx` are connected. Findings include timing, narration fit, text density, empty visuals, contrast, diagrams, captions, and layers. | The UI currently reports errors/warnings; a policy that blocks export for selected critical errors and browser acceptance coverage remain. |
+| Background music | The editor stores music in IndexedDB, restores it for the active local project, exposes add/change/clear controls and volume, and submits the music file with the MP4 render request. | Cross-device persistence is not provided by IndexedDB. Verify the final MP4 audio mix on the current CI head, not only UI wiring. |
+| Media provenance | Scene records retain author, provider, source URL, license and license URL; merge operations preserve the selected asset metadata; media-credit export deduplicates records. | Missing provenance is represented as incomplete metadata; validate attribution survives project backup/restore and every media replacement workflow. |
+| Portable artifacts | The target provides SRT, portable JSON manifest, media-credit text and project backup export. | Word-level speech alignment is not claimed; SRT uses scene timing. |
+| Local project continuity | Project metadata autosaves to browser localStorage and binary music/media/narration assets are stored in IndexedDB. | This is same-browser storage, not authenticated cloud project storage or recovery on another device. |
+
+### Still missing or not yet proven equivalent
+
+1. **Authenticated cloud project library and durable asset storage:** no independent target backend has been provisioned. Do not connect to the source LectureCraft Supabase project. A target-owned backend, private storage, ownership policies, asset cleanup and cross-device recovery are still required.
+2. **Responsive workspace parity:** verify Edit/Media/Motion/Audio/Deliver navigation and focused mobile panels with real browser tests; do not count component presence as parity.
+3. **Complete command-engine acceptance:** test atomic batch rollback, split/merge, reorder, scene deletion, layer edits, AI proposal acceptance/rejection, undo/redo and narration/media invalidation together.
+4. **Render parity and audio QA:** verify music loop/level, scene narration, captions, preview timing and exported MP4 on representative portrait, square and landscape projects.
+5. **Extraction and media edge cases:** fixture-test malformed Office documents, scanned PDF messaging, long-document truncation, provider failures, missing licenses and source URL persistence.
+6. **Accessibility and mobile interaction:** keyboard focus, touch dragging, reduced viewport layouts, shortcut suppression while typing, and context-menu behavior remain to be demonstrated.
+
+### Non-transfer decisions
+
+- Source framework code (TanStack Start, Vite, Drizzle and Supabase client/Edge Function deployment) is intentionally not copied. Its product behavior is reimplemented in the target architecture where feasible.
+- Source credentials, secrets and source-user data are never copied.
+- A helper module or matching filename is not proof of parity; each row requires behavior and tests.
+
+### Latest CI evidence previously observed
+
+The latest observed PR checks for head `eb6b19d6c71d2dfa1360f7492a7e98e0d4448b68` completed successfully: Build check and End-to-End Video & Audio Verification. This evidence applies only to that exact head; re-check Actions after every later commit.
