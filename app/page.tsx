@@ -5,6 +5,7 @@ import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
+import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
@@ -202,6 +203,7 @@ export default function Home() {
   const [zoom, setZoom] = useState(68);
   const [timelineZoom, setTimelineZoom] = useState(68);
   const [trimPreview, setTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
+  const [clipContextMenu, setClipContextMenu] = useState<{ sceneId: number; x: number; y: number } | null>(null);
   const trimGestureRef = useRef<{ sceneId: number; pointerId: number; startX: number; originalDuration: string; previewDuration: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -880,6 +882,109 @@ export default function Home() {
     const next = [...scenes];
     [next[activeIndex], next[target]] = [next[target], next[activeIndex]];
     commit(next);
+  }
+
+  function handleClipContextAction(action: SceneClipAction, sceneId: number) {
+    const index = scenes.findIndex((scene) => scene.id === sceneId);
+    if (index < 0) return;
+    const target = scenes[index];
+
+    if (action === "duplicate") {
+      const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+      const copy = { ...target, id, title: `${target.title} copy` };
+      const next = [...scenes];
+      next.splice(index + 1, 0, copy);
+      commit(next);
+      setActiveScene(id);
+      setNotice(`Duplicated "${target.title}".`);
+      return;
+    }
+
+    if (action === "split") {
+      const totalSec = durationSeconds(target.duration);
+      if (totalSec < 4) {
+        setNotice("Scene is too short to split (minimum 4 seconds).");
+        return;
+      }
+      const sentences = target.description.split(/(?<=[.!?؟؛\\n])\\s+/).map((part) => part.trim()).filter(Boolean);
+      const midpoint = Math.max(1, Math.ceil(sentences.length / 2));
+      const firstText = sentences.length > 1 ? sentences.slice(0, midpoint).join(" ") : target.description;
+      const secondText = sentences.length > 1 ? sentences.slice(midpoint).join(" ") : target.description;
+      const firstSeconds = Math.max(2, Math.floor(totalSec / 2));
+      const secondSeconds = Math.max(2, totalSec - firstSeconds);
+      const newId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+      const firstScene: Scene = {
+        ...target, title: `${target.title} (1)`, duration: formatDuration(firstSeconds),
+        description: firstText, ttsAudioId: undefined, ttsAudioUrl: undefined,
+        ttsVoice: undefined, audioDurationSec: undefined, captions: undefined,
+      };
+      const secondScene: Scene = {
+        ...target, id: newId, title: `${target.title} (2)`, duration: formatDuration(secondSeconds),
+        description: secondText, ttsAudioId: undefined, ttsAudioUrl: undefined,
+        ttsVoice: undefined, audioDurationSec: undefined, captions: undefined,
+      };
+      const next = [...scenes];
+      next.splice(index, 1, firstScene, secondScene);
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice(`Split "${target.title}" into two scenes.`);
+      return;
+    }
+
+    if (action === "merge-next") {
+      const following = scenes[index + 1];
+      if (!following) return;
+      const existingLayerIds = new Set((target.layers ?? []).map((layer) => layer.id));
+      const importedLayers = (following.layers ?? []).map((layer, layerIndex) => {
+        const baseId = `${following.id}-merged-${layer.id || layerIndex}`;
+        let id = baseId;
+        let suffix = 2;
+        while (existingLayerIds.has(id)) id = `${baseId}-${suffix++}`;
+        existingLayerIds.add(id);
+        return { ...layer, id };
+      });
+      const merged: Scene = {
+        ...target,
+        title: `${target.title} + ${following.title}`.slice(0, 100),
+        duration: formatDuration(durationSeconds(target.duration) + durationSeconds(following.duration)),
+        description: [target.description, following.description].filter(Boolean).join(" "),
+        layers: [...(target.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
+        ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined,
+        audioDurationSec: undefined, captions: undefined,
+      };
+      const next = [...scenes];
+      next.splice(index, 2, merged);
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice("Merged the selected scene with the next scene.");
+      return;
+    }
+
+    if (action === "move-earlier" || action === "move-later") {
+      const destination = index + (action === "move-earlier" ? -1 : 1);
+      if (destination < 0 || destination >= scenes.length) return;
+      const next = [...scenes];
+      [next[index], next[destination]] = [next[destination], next[index]];
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice("Scene order updated.");
+      return;
+    }
+
+    if (action === "delete") {
+      if (scenes.length <= 1) {
+        setNotice("A project must contain at least one scene.");
+        return;
+      }
+      if (target.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(target.assetUrl);
+      if (target.ttsAudioUrl?.startsWith("blob:")) URL.revokeObjectURL(target.ttsAudioUrl);
+      setLocalMediaFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
+      setLocalAudioFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
+      const next = scenes.filter((scene) => scene.id !== sceneId);
+      commit(next);
+      setActiveScene(next[Math.max(0, index - 1)].id);
+      setNotice(`Deleted "${target.title}".`);
+    }
   }
 
   function reorderScene(draggedId: number, targetId: number) {
@@ -1832,7 +1937,7 @@ export default function Home() {
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} onPointerDown={(event) => beginTimelineTrim(event, scene)} onPointerMove={updateTimelineTrim} onPointerUp={finishTimelineTrim} onPointerCancel={(event) => finishTimelineTrim(event, true)} title="Drag the right edge to trim this scene" className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
+            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} onPointerDown={(event) => beginTimelineTrim(event, scene)} onPointerMove={updateTimelineTrim} onPointerUp={finishTimelineTrim} onPointerCancel={(event) => finishTimelineTrim(event, true)} title="Drag the right edge to trim this scene" className={activeScene === scene.id ? "clip active" : "clip"} onContextMenu={(event) => { event.preventDefault(); setActiveScene(scene.id); setClipContextMenu({ sceneId: scene.id, x: Math.min(event.clientX, window.innerWidth - 248), y: Math.min(event.clientY, window.innerHeight - 286) }); }} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
               <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayedTimelineDuration(scene)}</small><i className="clip-trim-handle" aria-hidden="true" /></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
             <div className="track-row text-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
             <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
@@ -1840,6 +1945,25 @@ export default function Home() {
         </div>
       </section>
 
+      {clipContextMenu && (() => {
+        const menuIndex = scenes.findIndex((scene) => scene.id === clipContextMenu.sceneId);
+        const menuScene = scenes[menuIndex];
+        if (!menuScene) return null;
+        return (
+          <SceneClipContextMenu
+            sceneId={menuScene.id}
+            x={clipContextMenu.x}
+            y={clipContextMenu.y}
+            canMoveEarlier={menuIndex > 0}
+            canMoveLater={menuIndex < scenes.length - 1}
+            canMergeNext={menuIndex < scenes.length - 1}
+            canDelete={scenes.length > 1}
+            canSplit={durationSeconds(menuScene.duration) >= 4}
+            onClose={() => setClipContextMenu(null)}
+            onAction={handleClipContextAction}
+          />
+        );
+      })()}
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
