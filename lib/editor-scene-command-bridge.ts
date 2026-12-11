@@ -58,6 +58,21 @@ function fromEngineScene(engine: RemotionScene, original?: EditorScene): EditorS
   };
 }
 
+/** Strictly validates untrusted project-backup scenes before they replace an editor project. */
+export function validateImportedEditorScenes<T extends EditorScene>(scenes: T[]): void {
+  if (!Array.isArray(scenes) || scenes.length < 1 || scenes.length > 120) {
+    throw new Error("An imported project must contain between 1 and 120 scenes.");
+  }
+  const ids = new Set<string>();
+  for (const scene of scenes) {
+    const mapped = toEngineScene(scene);
+    if (ids.has(mapped.id) || !isValidVideoScene(mapped)) {
+      throw new Error(`Scene ${mapped.id} contains invalid or unsupported editor data.`);
+    }
+    ids.add(mapped.id);
+  }
+}
+
 /** Apply an editor snapshot through the validated, atomic command engine while preserving target-only scene metadata. */
 export function applyEditorSceneTransaction<T extends EditorScene>(
   current: T[],
@@ -71,9 +86,6 @@ export function applyEditorSceneTransaction<T extends EditorScene>(
   };
   const commands: VideoEditorCommand[] = [];
   const desiredEngineScenes = desired.map(toEngineScene);
-  for (const scene of desiredEngineScenes) {
-    if (!isValidVideoScene(scene)) throw new Error(`Scene ${scene.id} contains invalid or unsupported editor data.`);
-  }
   const desiredIds = new Set(desired.map((scene) => String(scene.id)));
   const currentIds = new Set(current.map((scene) => String(scene.id)));
 
