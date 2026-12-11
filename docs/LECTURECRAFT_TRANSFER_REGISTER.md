@@ -202,3 +202,5 @@ The source `video/lesson-themes.ts` defines four reusable lesson themes and diag
 - Passes the selected theme to quality review so contrast inspection evaluates the chosen theme rather than inferring only from the legacy background field.
 
 The four theme definitions remain target-native in `lib/lesson-themes.ts`. Browser preview/MP4 pixel parity still needs visual regression verification; no claim of that manual verification is made here.
+
+- Follow-up parity check: the editor's live diagram cards now use the selected theme's diagram palette as well, so the four-color palette is reflected in both preview and Remotion output rather than only in the exported video.
