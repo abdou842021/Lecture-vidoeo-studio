@@ -86,7 +86,14 @@ export function applyVideoEditorCommand(
       const current = scenes[index]!;
       const patchEntries = Object.entries(command.patch);
       if (patchEntries.every(([key, value]) => Object.is(current[key as keyof VideoScene], value))) return project;
-      const updated = { ...current, ...command.patch, id: current.id };
+      const updated: VideoScene = {
+        ...current,
+        ...command.patch,
+        id: current.id,
+        ...(command.patch.bullets ? { bullets: [...command.patch.bullets] } : {}),
+        ...(command.patch.captions ? { captions: command.patch.captions.map((cue) => ({ ...cue })) } : {}),
+        ...(command.patch.layers ? { layers: command.patch.layers.map((layer) => ({ ...layer })) } : {}),
+      };
       validateScene(updated);
       scenes[index] = updated;
       next = { ...project, scenes };
@@ -175,13 +182,22 @@ export function applyVideoEditorCommand(
         Math.max(MIN_FRAMES, Math.round(source.durationInFrames * ratio)),
       );
       const secondFrames = source.durationInFrames - firstFrames;
-      const firstScene = { ...source, narration: firstText, durationInFrames: firstFrames, audioSrc: undefined, captions: undefined };
+      const bulletSplit = Math.ceil(source.bullets.length / 2);
+      const firstScene: VideoScene = {
+        ...source,
+        narration: firstText,
+        bullets: source.bullets.slice(0, bulletSplit),
+        durationInFrames: firstFrames,
+        audioSrc: undefined,
+        captions: undefined,
+      };
       const secondScene: VideoScene = {
         ...source,
         id: command.newSceneId,
         title: source.title + " (continued)",
         subtitle: undefined,
         narration: secondText,
+        bullets: source.bullets.slice(bulletSplit),
         durationInFrames: secondFrames,
         audioSrc: undefined,
         captions: undefined,
