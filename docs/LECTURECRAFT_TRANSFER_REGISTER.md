@@ -411,3 +411,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Changed only the two command modules' imports from TypeScript path aliases to equivalent relative imports so Node's built-in test runner can load the same production modules. Runtime behavior and the Next.js alias configuration are unchanged.
 - The command engine remains a validated reusable module; the main editor's ordinary UI mutations still use its existing `commit` / `updateSelected` state pathway. Do not claim the command engine is yet the single mutation path for all editor controls.
 - Current migration head after this addition: `2e5ea036c8705a6fe4e97d8fd687fc9cac5cc20`. GitHub Actions runs for this exact head were not yet visible at the time of this register update; treat the new command tests and current-head build as pending until their run results are reported.
+
+
+## Command-test CI failure and ESM import correction — 2026-12-11
+
+- The first current-head Build check reached the new migration test step and failed before executing the new command cases: Node 22 could not resolve the extensionless runtime import `./video-editor-command-schema` from `lib/video-editor-commands.ts`.
+- The seven existing migration utility tests passed in that same run; the new command test file failed to load, so no command-engine test result was claimed.
+- Corrected the runtime import to `./video-editor-command-schema.ts` in commit `7753624d73b58dcb655ab65e7382a1d2fb4f8b62`. This is a Node ESM resolution fix; the import remains compatible with the TypeScript/Next.js toolchain.
+- A fresh Build and End-to-End workflow run for the corrected head is still required. Do not report the correction as verified until those workflows finish.
