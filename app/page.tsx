@@ -1060,7 +1060,7 @@ export default function Home() {
         startMs,
         endMs: cursorMs,
         durationMs,
-        title: scene.title.replace(/\\u0000/g, "").trim(),
+        title: scene.title.replace(/\u0000/g, "").trim(),
         narration: scene.description.trim(),
         caption: scene.visualText.trim(),
         bullets: sceneBullets(scene),
@@ -1117,7 +1117,7 @@ export default function Home() {
       if (item.licenseUrl) lines.push(`   License URL: ${item.licenseUrl}`);
       lines.push("");
     }
-    const text = unique.size ? lines.join("\\n").trimEnd() + "\\n" : "No external media attribution is recorded for this project.\\n";
+    const text = unique.size ? lines.join("\n").trimEnd() + "\n" : "No external media attribution is recorded for this project.\n";
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
