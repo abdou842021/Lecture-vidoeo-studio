@@ -232,3 +232,27 @@ This helper is not yet connected to a complete import/export UI workflow, and no
 - The render then failed because `video-engine/remotion/EducationalVideo.tsx` imported `@/lib/lesson-themes`. The standalone Remotion bundler does not inherit the Next.js TypeScript path alias configuration.
 - Corrected the renderer import to the repository-relative path `../../lib/lesson-themes` in commit `6dd5f34d1bc2b04eb928e3486655d088bd69149d`.
 - A new PR workflow run is required to verify the correction. The previous E2E result remains a failure and must not be reported as passed until the new run completes.
+
+## Latest verification and source inventory comparison — 2026-12-11
+
+### CI evidence for migration head `7be1c9b2e7ea557aab5fa5ddf1c93377e9166ef3`
+
+- Build check for pull request #8: **passed** (run 48820576355), including dependency audit, Node syntax check for the render script, and `npm run build`.
+- End-to-End Video & Audio Verification on the migration branch push: **passed** (run 48820571003). FFmpeg installation, dependency installation, Remotion Chromium setup, the real TTS/media/MP4 verification script, and artifact upload all completed successfully.
+- A duplicate pull-request-triggered E2E run (48820576472) was still in progress when this entry was recorded. The successful push-triggered run is valid evidence for the exact same commit SHA.
+- This verifies the CI sample render path; it is not a manual browser QA pass, nor proof that every project workflow or every user-uploaded asset combination works.
+
+### Source inventory review
+
+Compared the source repository tree at `ec5206698d7704afcc5bd1720c67110a9b5047ed` with the target tree at the verified migration head. The source tree contained 145 entries and the target tree 127 entries. A filtered review of 111 source application/code files found numerous source paths absent by name in the target. This is expected in part because the source uses TanStack Start, Supabase, Drizzle, and a different component stack; path absence is not by itself proof that a feature is missing. Each behavior must be mapped to a target-native equivalent and tested.
+
+### Confirmed gaps from the source behavior review
+
+- **Scene context menu:** source `components/studio/SceneClipContextMenu.tsx` provides a right-click action menu for duplicate, split, merge, reorder, and delete. The target currently exposes these operations through inspector/timeline buttons and keyboard shortcuts, but a matching right-click context menu has not been confirmed.
+- **Audio asset controls:** source `video/AudioAssetControls.tsx` supports per-scene audio upload, duration metadata, and cloud asset records. The target has scene audio upload/TTS and duration alignment through its existing local render pipeline; durable authenticated asset records are not equivalent and remain unimplemented.
+- **Background music:** source `video/BackgroundMusicControls.tsx` supports private cloud upload, replace/remove, and saved volume. The target already supports local background-music selection, volume, upload with render request, and FFmpeg mixing in `video-engine/render-long-lecture.mjs`; durable cloud persistence and reopen-after-refresh behavior remain unimplemented.
+- **Cloud project/assets:** source `lib/cloud-studio.ts` and `lib/cloud-assets.ts` depend on authenticated Supabase project and storage behavior. The target's local/browser and filesystem persistence is a different model. No equivalent authenticated cloud recovery and private asset library has been verified. Do not copy source Supabase credentials or platform wiring.
+- **Timeline:** target already has zoom, trim, split/merge, move, keyboard shortcuts, and undo/redo paths recorded above. Snap-to-grid, drag-to-reorder, touch pointer behavior, and full browser regression still need verification.
+- **Source-specific generic UI primitives and generated framework files:** intentionally not copied; use the target's existing design system and framework rather than duplicating the source runtime.
+
+No source files were removed. Do not treat the filtered path comparison as a transfer-completion percentage. Remaining work is tracked by behavior and acceptance evidence, not by file count.
