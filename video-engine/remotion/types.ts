@@ -9,6 +9,23 @@ export type SceneLayout =
   | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
 
+export type SceneVisualLayer = {
+  id: string;
+  kind: "text" | "callout";
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  color: string;
+  backgroundColor: string;
+  opacity: number;
+  rotation: number;
+  zIndex: number;
+  align: "left" | "center" | "right";
+};
+
 export type CaptionCue = {
   startMs: number;
   endMs: number;
@@ -38,6 +55,8 @@ export type VideoScene = {
   captions?: CaptionCue[];
   showCaptions?: boolean;
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
+  /** Optional editable overlays; omitted in legacy projects. */
+  layers?: SceneVisualLayer[];
 };
 
 export type EducationalVideoProps = {
