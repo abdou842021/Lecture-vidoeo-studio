@@ -1,4 +1,4 @@
-import type { Scene as RemotionScene } from "../video-engine/remotion/types";
+import type { VideoScene as RemotionScene } from "../video-engine/remotion/types";
 import { applyVideoEditorBatch, type VideoEditorCommand, type VideoProjectDocument } from "./video-editor-commands";
 
 type EditorScene = {
