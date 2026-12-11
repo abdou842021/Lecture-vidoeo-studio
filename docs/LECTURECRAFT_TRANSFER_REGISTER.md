@@ -364,3 +364,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Added `selectMediaRendition` to choose a video file by output orientation and adequate resolution instead of always taking the provider's largest rendition.
 - The UI still requires a deliberate user selection; no search result is attached automatically.
 - CI on commit `ec357a1f0859d484f81867a0a3716bec11f3fe54` passed both production build and end-to-end video/audio verification. The media-search changes after that commit require their own fresh workflow run.
+
+## Media provider compatibility review — 2026-12-11
+
+- Compared the source `src/video/media-query.ts` rendition-selection contract against the destination implementation.
+- Found and corrected a provider-shape mismatch before verification: Pexels video renditions expose their media URL as `link`, while Pixabay uses `url`. The destination selector now accepts both forms, preventing valid Pexels videos from being discarded during aspect-aware selection.
+- This correction is included in `lib/media-relevance.ts`; it is a compatibility fix discovered by the file-by-file comparison, not a new UI feature.
+- Current media-provider path is now: scene-aware query → ratio-aware provider request → aspect/size rendition choice → relevance ranking → user-confirmed attach.
+- Fresh CI results for the latest media-provider changes are not yet available; do not treat the earlier successful build/E2E run as covering these commits.
