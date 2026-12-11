@@ -891,7 +891,17 @@ export default function Home() {
 
     if (action === "duplicate") {
       const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
-      const copy = { ...target, id, title: `${target.title} copy` };
+      const mediaFile = localMediaFiles[sceneId];
+      const audioFile = localAudioFiles[sceneId];
+      const copy = {
+        ...target,
+        id,
+        title: `${target.title} copy`,
+        assetUrl: mediaFile ? URL.createObjectURL(mediaFile) : target.assetUrl,
+        ttsAudioUrl: audioFile ? URL.createObjectURL(audioFile) : target.ttsAudioUrl,
+      };
+      if (mediaFile) setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
+      if (audioFile) setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
       const next = [...scenes];
       next.splice(index + 1, 0, copy);
       commit(next);
