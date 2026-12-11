@@ -50,6 +50,8 @@ function cloneScene(scene: VideoScene, id = scene.id): VideoScene {
     id,
     bullets: [...scene.bullets],
     captions: scene.captions?.map((cue) => ({ ...cue })),
+    diagram: scene.diagram ? { nodes: scene.diagram.nodes.map((node) => ({ ...node })), edges: scene.diagram.edges.map((edge) => ({ ...edge })) } : undefined,
+    cues: scene.cues?.map((cue) => ({ ...cue })),
     layers: scene.layers?.map((layer) => ({ ...layer })),
   };
 }
@@ -93,6 +95,8 @@ export function applyVideoEditorCommand(
         id: current.id,
         ...(command.patch.bullets ? { bullets: [...command.patch.bullets] } : {}),
         ...(command.patch.captions ? { captions: command.patch.captions.map((cue) => ({ ...cue })) } : {}),
+        ...(command.patch.diagram ? { diagram: { nodes: command.patch.diagram.nodes.map((node) => ({ ...node })), edges: command.patch.diagram.edges.map((edge) => ({ ...edge })) } } : {}),
+        ...(command.patch.cues ? { cues: command.patch.cues.map((cue) => ({ ...cue })) } : {}),
         ...(command.patch.layers ? { layers: command.patch.layers.map((layer) => ({ ...layer })) } : {}),
       };
       validateScene(updated);
