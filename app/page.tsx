@@ -1254,6 +1254,7 @@ export default function Home() {
   async function voiceAllScenes(onlyMissing = false) {
     setTtsBusy(true);
     let okCount = 0;
+    let historyRecorded = false;
     try {
       for (const scene of scenes) {
         if (!scene.description.trim()) continue;
@@ -1267,6 +1268,11 @@ export default function Home() {
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
         const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
         const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(scene.duration) * 1000, audioDurationMs) / 1000));
+        if (!historyRecorded) {
+          setHistory((items) => [...items.slice(-29), scenes]);
+          setFuture([]);
+          historyRecorded = true;
+        }
         setScenes(current => {
           const desired = current.map(s => s.id === scene.id ? {
             ...s,
@@ -1286,8 +1292,6 @@ export default function Home() {
         okCount += 1;
       }
       if (okCount > 0) {
-        setHistory((items) => [...items.slice(-29), scenes]);
-        setFuture([]);
         setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
       }
     } catch (err) {
