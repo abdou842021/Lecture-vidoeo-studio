@@ -1048,6 +1048,86 @@ export default function Home() {
     setNotice("SRT subtitles downloaded.");
   }
 
+  function downloadProjectManifest() {
+    let cursorMs = 0;
+    const manifestScenes = scenes.map((scene, position) => {
+      const durationMs = Math.max(1000, durationSeconds(scene.duration) * 1000);
+      const startMs = cursorMs;
+      cursorMs += durationMs;
+      return {
+        id: String(scene.id),
+        position,
+        startMs,
+        endMs: cursorMs,
+        durationMs,
+        title: scene.title.replace(/\\u0000/g, "").trim(),
+        narration: scene.description.trim(),
+        caption: scene.visualText.trim(),
+        bullets: sceneBullets(scene),
+        layout: scene.layout ?? null,
+        visualKind: scene.kind,
+        diagramType: scene.diagramType ?? null,
+        mediaAttached: Boolean(scene.assetUrl),
+        narrationAttached: Boolean(scene.ttsAudioUrl || scene.ttsAudioId),
+        attribution: scene.assetUrl ? {
+          creator: scene.assetAuthor || null,
+          provider: scene.assetProvider || null,
+          license: scene.assetLicense || null,
+          sourceUrl: scene.assetSourceUrl || null,
+          licenseUrl: scene.assetLicenseUrl || null
+        } : null
+      };
+    });
+    const manifest = {
+      format: "lecture-video-studio-project",
+      formatVersion: 1,
+      generatedAt: new Date().toISOString(),
+      project: { title: projectName.trim(), aspectRatio, sceneCount: manifestScenes.length, durationMs: cursorMs },
+      scenes: manifestScenes
+    };
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}.manifest.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("Portable project manifest downloaded. Temporary media URLs and local file paths are excluded.");
+  }
+
+  function downloadMediaCredits() {
+    const unique = new Map<string, { creator: string; provider: string; license: string; sourceUrl: string; licenseUrl: string }>();
+    for (const scene of scenes) {
+      if (!scene.assetUrl && !scene.assetSourceUrl) continue;
+      const entry = {
+        creator: scene.assetAuthor || "Creator not listed",
+        provider: scene.assetProvider || "Not recorded",
+        license: scene.assetLicense || "Check source license",
+        sourceUrl: scene.assetSourceUrl || "Not recorded",
+        licenseUrl: scene.assetLicenseUrl || ""
+      };
+      const key = entry.sourceUrl !== "Not recorded" ? entry.sourceUrl : [entry.provider, entry.creator, entry.license].join("|");
+      if (!unique.has(key)) unique.set(key, entry);
+    }
+    const lines = ["MEDIA CREDITS", projectName.trim(), ""];
+    let index = 0;
+    for (const item of unique.values()) {
+      index += 1;
+      lines.push(`${index}. ${item.creator}`, `   Provider: ${item.provider}`, `   License: ${item.license}`, `   Source: ${item.sourceUrl}`);
+      if (item.licenseUrl) lines.push(`   License URL: ${item.licenseUrl}`);
+      lines.push("");
+    }
+    const text = unique.size ? lines.join("\\n").trimEnd() + "\\n" : "No external media attribution is recorded for this project.\\n";
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-media-credits.txt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("Media credits downloaded.");
+  }
+
   function downloadStandaloneHtmlLesson() {
     const safeTitle = projectName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const safeScenes = JSON.stringify(sanitizeScenesForStorage(scenes)).replace(/</g, "\\u003c");
@@ -1729,6 +1809,8 @@ export default function Home() {
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
                 <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
+                <button onClick={downloadProjectManifest}><Download size={14} /> Project manifest (.json)</button>
+                <button onClick={downloadMediaCredits}><FileImage size={14} /> Media credits (.txt)</button>
                 <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
               </div>
             </div>
