@@ -512,7 +512,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
             borderRadius: layer.kind === "callout" ? 18 : 8,
             fontSize: Math.max(12, Math.min(72, layer.fontSize)),
             fontWeight: layer.kind === "callout" ? 800 : 650,
-            transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+            transform: `rotate(${layer.rotation}deg)`,
             zIndex: 5 + Math.max(0, Math.min(50, layer.zIndex)),
             overflowWrap: "anywhere",
             pointerEvents: "none",
