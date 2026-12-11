@@ -85,6 +85,9 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
       if ([layer.x, layer.y, layer.width, layer.height, layer.opacity, layer.rotation].some((value) => !Number.isFinite(value))) {
         issues.push({ code: "layer.geometry.invalid", severity: "error", sceneId, message: "A visual layer has invalid geometry or opacity.", suggestion: "Use finite numeric values and keep positions within the canvas." });
       }
+      else if (layer.x < 0 || layer.y < 0 || layer.width < 5 || layer.height < 3 || layer.x + layer.width > 100 || layer.y + layer.height > 100) {
+        issues.push({ code: "layer.geometry.outside", severity: "warning", sceneId, message: "A visual layer extends beyond the scene canvas.", suggestion: "Move or resize the layer so its full bounds remain visible." });
+      }
     }
   }
 
