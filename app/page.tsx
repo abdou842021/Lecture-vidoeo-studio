@@ -1202,6 +1202,9 @@ export default function Home() {
             visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
             layout: scene.layout,
             diagramType: scene.diagramType,
+            background: scene.background,
+            layers: normalizeSceneLayers(scene.layers),
+            captions: scene.captions,
             mediaSrc: scene.assetUrl
           }))
         })
