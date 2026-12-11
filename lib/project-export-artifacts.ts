@@ -1,4 +1,92 @@
 import type { VideoScene } from "@/video-engine/remotion/types";
-export function buildVideoSubRip(scenes:VideoScene[]){let cursor=0,n=0;const stamp=(ms:number)=>{const t=Math.max(0,Math.floor(ms));const h=Math.floor(t/3600000),m=Math.floor(t%3600000/60000),s=Math.floor(t%60000/1000),v=t%1000;return [h,m,s].map(x=>String(x).padStart(2,"0")).join(":")+","+String(v).padStart(3,"0");};const out:string[]=[];for(const scene of scenes){const duration=Math.max(1000,Math.round(scene.durationInFrames/30*1000));const caption=(scene.subtitle??"").replace(/\\u0000/g,"").trim().replace(/-->/g,"→");if(caption){n++;out.push([String(n),stamp(cursor)+" --> "+stamp(cursor+duration),caption].join("\\n"));}cursor+=duration;}return out.length?out.join("\\n\\n")+"\\n":"";}
-export function buildVideoProjectManifest(input:{title:string;aspectRatio?:string;scenes:VideoScene[];generatedAt?:string}){let cursor=0;const scenes=input.scenes.map((s,i)=>{const duration=Math.max(1000,Math.round(s.durationInFrames/30*1000));const start=cursor;cursor+=duration;return{id:s.id,position:i,startMs:start,endMs:cursor,durationMs:duration,title:s.title.replace(/\\u0000/g,"").trim(),subtitle:(s.subtitle??"").trim(),narration:(s.narration??"").trim(),visualKind:s.visualKind,layout:s.layout??null,diagramType:s.diagramType??null,mediaAttached:Boolean(s.mediaSrc),captions:s.captions??[],layers:s.layers??[]};});return{format:"lecture-video-studio-project",formatVersion:1,generatedAt:input.generatedAt??new Date().toISOString(),project:{title:input.title.trim(),aspectRatio:input.aspectRatio??"16:9",sceneCount:scenes.length,durationMs:cursor},scenes};}
-export function buildVideoMediaCredits(items:Array<{creator?:string;provider?:string;license?:string;sourceUrl?:string}>){const unique=new Map<string,typeof items[number]>();for(const x of items){const key=x.sourceUrl||[x.provider,x.creator,x.license].join("|");if(!unique.has(key))unique.set(key,x);}if(!unique.size)return "No external media attribution is recorded for this project.\\n";const lines=["MEDIA CREDITS",""];let i=0;for(const x of unique.values()){i++;lines.push(`${i}. ${x.creator||"Creator not listed"}`,`   Provider: ${x.provider||"Not recorded"}`,`   License: ${x.license||"Check source license"}`,`   Source: ${x.sourceUrl||"Not recorded"}`,"");}return lines.join("\\n").trimEnd()+"\\n";}
+
+export type VideoProjectManifest = {
+  format: "lecture-video-studio-project";
+  formatVersion: 1;
+  generatedAt: string;
+  project: { title: string; aspectRatio: string; sceneCount: number; durationMs: number };
+  scenes: Array<{
+    id: string; position: number; startMs: number; endMs: number; durationMs: number;
+    title: string; subtitle: string; narration: string; bullets: string[];
+    visualKind: VideoScene["visualKind"]; layout: VideoScene["layout"] | null;
+    diagramType: VideoScene["diagramType"] | null; themeId: VideoScene["themeId"] | null;
+    mediaAttached: boolean; mediaType: VideoScene["mediaType"] | null;
+    captions: NonNullable<VideoScene["captions"]>; layers: NonNullable<VideoScene["layers"]>;
+  }>;
+};
+
+function safeText(value: string | undefined): string {
+  return (value ?? "").split(String.fromCharCode(0)).join("").replace(/\\r\\n?/g, "\\n").trim();
+}
+
+function durationMs(scene: VideoScene): number {
+  const frames = Number.isFinite(scene.durationInFrames) ? scene.durationInFrames : 0;
+  return Math.max(1_000, Math.round((frames / 30) * 1_000));
+}
+
+function srtTimestamp(milliseconds: number): string {
+  const total = Math.max(0, Math.floor(milliseconds));
+  const hours = Math.floor(total / 3_600_000);
+  const minutes = Math.floor((total % 3_600_000) / 60_000);
+  const seconds = Math.floor((total % 60_000) / 1_000);
+  const millis = total % 1_000;
+  return [hours, minutes, seconds].map((value) => String(value).padStart(2, "0")).join(":") + "," + String(millis).padStart(3, "0");
+}
+
+/** Creates scene-timed SRT captions; this does not claim word-level speech alignment. */
+export function buildVideoSubRip(scenes: VideoScene[]): string {
+  let cursorMs = 0;
+  let cueNumber = 0;
+  const cues: string[] = [];
+  for (const scene of scenes) {
+    const duration = durationMs(scene);
+    const caption = safeText(scene.subtitle).replace(/-->/g, "→");
+    if (caption) {
+      cueNumber += 1;
+      cues.push([String(cueNumber), `${srtTimestamp(cursorMs)} --> ${srtTimestamp(cursorMs + duration)}`, caption].join("\\n"));
+    }
+    cursorMs += duration;
+  }
+  return cues.length ? cues.join("\\n\\n") + "\\n" : "";
+}
+
+/** Produces a portable manifest without signed URLs, credentials, or storage paths. */
+export function buildVideoProjectManifest(input: { title: string; aspectRatio?: string; scenes: VideoScene[]; generatedAt?: string }): VideoProjectManifest {
+  let cursorMs = 0;
+  const scenes = input.scenes.map((scene, position) => {
+    const duration = durationMs(scene);
+    const startMs = cursorMs;
+    cursorMs += duration;
+    return {
+      id: safeText(scene.id), position, startMs, endMs: cursorMs, durationMs: duration,
+      title: safeText(scene.title), subtitle: safeText(scene.subtitle), narration: safeText(scene.narration),
+      bullets: scene.bullets.map(safeText), visualKind: scene.visualKind, layout: scene.layout ?? null,
+      diagramType: scene.diagramType ?? null, themeId: scene.themeId ?? null,
+      mediaAttached: Boolean(scene.mediaSrc), mediaType: scene.mediaType ?? null,
+      captions: (scene.captions ?? []).map((cue) => ({ ...cue, text: safeText(cue.text) })),
+      layers: (scene.layers ?? []).map((layer) => ({ ...layer, text: safeText(layer.text) })),
+    };
+  });
+  return {
+    format: "lecture-video-studio-project", formatVersion: 1,
+    generatedAt: input.generatedAt ?? new Date().toISOString(),
+    project: { title: safeText(input.title), aspectRatio: input.aspectRatio ?? "16:9", sceneCount: scenes.length, durationMs: cursorMs },
+    scenes,
+  };
+}
+
+export function buildVideoMediaCredits(items: Array<{ creator?: string; provider?: string; license?: string; sourceUrl?: string }>): string {
+  const unique = new Map<string, typeof items[number]>();
+  for (const item of items) {
+    const key = item.sourceUrl || [item.provider, item.creator, item.license].join("|");
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  if (!unique.size) return "No external media attribution is recorded for this project.\\n";
+  const lines = ["MEDIA CREDITS", ""];
+  let index = 0;
+  for (const item of unique.values()) {
+    index += 1;
+    lines.push(`${index}. ${item.creator || "Creator not listed"}`, `   Provider: ${item.provider || "Not recorded"}`, `   License: ${item.license || "Check source license"}`, `   Source: ${item.sourceUrl || "Not recorded"}`, "");
+  }
+  return lines.join("\\n").trimEnd() + "\\n";
+}
