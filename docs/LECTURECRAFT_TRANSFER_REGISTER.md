@@ -256,3 +256,9 @@ Compared the source repository tree at `ec5206698d7704afcc5bd1720c67110a9b5047ed
 - **Source-specific generic UI primitives and generated framework files:** intentionally not copied; use the target's existing design system and framework rather than duplicating the source runtime.
 
 No source files were removed. Do not treat the filtered path comparison as a transfer-completion percentage. Remaining work is tracked by behavior and acceptance evidence, not by file count.
+
+## Background music volume boundary fix — 2026-12-11
+
+- The editor settings allow a music volume of 0%, but the FFmpeg export mixer previously clamped every value to a minimum of 5%, making the UI's mute setting ineffective in the final MP4.
+- Updated `video-engine/render-long-lecture.mjs` to accept finite volume values from 0 through 0.8, retain the 0.18 default for invalid values, and preserve the existing upper bound.
+- This is a source-level defect correction. The next E2E run must verify that a zero-volume music track produces a valid output with the expected audio stream; no dedicated zero-volume fixture has passed yet.
