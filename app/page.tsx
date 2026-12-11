@@ -727,10 +727,12 @@ export default function Home() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    setHistory((items) => [...items.slice(-29), scenes]);
-    setFuture([]);
     try {
-      setScenes(applyEditorSceneTransaction(scenes, next));
+      const validated = applyEditorSceneTransaction(scenes, next);
+      if (validated === scenes) return;
+      setHistory((items) => [...items.slice(-29), scenes]);
+      setFuture([]);
+      setScenes(validated);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The editor rejected this change.");
     }
