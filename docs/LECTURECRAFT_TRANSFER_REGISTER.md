@@ -356,3 +356,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Adapted source checks that map cleanly to the destination schema: low-contrast accent colors, excessive overlay-layer density, sparse diagram-layout content, and overlong scene subtitles.
 - Retained the destination's existing frame-based timing, caption-cue validation, narration overflow, repeated-media, visual repetition, and bounded geometry checks; the source's Blob/browser MP4 verification is not copied because the destination verifies rendered MP4 artifacts in its server-side E2E pipeline.
 - The destination quality checker remains advisory and non-destructive; it reports issues without rewriting lesson content.
+
+## Media relevance integration and provider rendition selection — 2026-12-11
+
+- Completed the previously added relevance helper integration: when opening the free-media library for a selected scene, the search phrase is now assembled from its explicit media query, visual text, title and a small number of meaningful narration/description terms. English and Arabic stop words are filtered.
+- Extended provider requests to carry the validated output ratio (16:9, 9:16 or 1:1). Pexels now requests matching image/video orientation; Pixabay requests vertical/horizontal images and selects the closest suitable video rendition; results cache is partitioned by query and ratio.
+- Added `selectMediaRendition` to choose a video file by output orientation and adequate resolution instead of always taking the provider's largest rendition.
+- The UI still requires a deliberate user selection; no search result is attached automatically.
+- CI on commit `ec357a1f0859d484f81867a0a3716bec11f3fe54` passed both production build and end-to-end video/audio verification. The media-search changes after that commit require their own fresh workflow run.
