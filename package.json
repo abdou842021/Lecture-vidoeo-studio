@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:migration": "node --experimental-strip-types --test tests/migration-regression.test.mjs tests/editor-command-regression.test.mjs tests/gemini-tts-regression.test.mjs",
+    "test:migration": "node --experimental-strip-types --test tests/migration-regression.test.mjs tests/editor-command-regression.test.mjs tests/editor-scene-command-bridge.test.mjs tests/gemini-tts-regression.test.mjs",
     "video:render:lecture": "node video-engine/render-long-lecture.mjs",
     "video:studio": "remotion studio video-engine/remotion/index.ts",
     "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
