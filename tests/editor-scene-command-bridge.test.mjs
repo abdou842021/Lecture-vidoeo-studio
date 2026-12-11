@@ -69,3 +69,13 @@ test("undo/redo snapshot restoration can preserve the matching narration asset",
   assert.equal(restored[0].ttsAudioUrl, "/api/audio/old");
   assert.equal(restored[0].captions[0].text, "Earlier");
 });
+
+
+test("editor transactions reject malformed imported scene data before applying changes", () => {
+  const before = [scene(1, "Existing")];
+  assert.throws(
+    () => applyEditorSceneTransaction(before, [scene(2, "Imported", { kind: "unsupported" })]),
+    /invalid or unsupported editor data/i,
+  );
+  assert.deepEqual(before.map((item) => item.id), [1]);
+});
