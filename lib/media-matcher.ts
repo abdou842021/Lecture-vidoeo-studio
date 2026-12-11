@@ -1,5 +1,6 @@
 import { saveGeneratedImage } from "@/lib/asset-store";
 import { isRenderableMediaUrl, searchFreeMedia, type MediaAsset } from "@/lib/media-search";
+import { rankSceneMediaResults, selectBestSceneMediaResult } from "@/lib/media-intelligence";
 
 const UNSUPPORTED_EXT_RE = /\.(svg|tiff?|ogv|oga|pdf|djvu)(?:$|\?)/i;
 
@@ -29,6 +30,7 @@ export async function findBestStockMedia(options: {
   query: string;
   preferredKind?: "image" | "video";
   usedUrls?: Set<string>;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
 }): Promise<MediaAsset | null> {
   const query = options.query.replace(/\s+/g, " ").trim().slice(0, 100);
   if (query.length < 2) return null;
@@ -39,9 +41,11 @@ export async function findBestStockMedia(options: {
     .filter((asset) => isSafeRenderableAsset(asset))
     .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
     .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
+  const ranked = rankSceneMediaResults(query, candidates.map((asset) => ({ ...asset, creator: asset.author })), options.aspectRatio ?? "16:9");
+  const best = selectBestSceneMediaResult(ranked, 21);
 
-  if (candidates.length > 0) {
-    const picked = candidates[0];
+  if (best) {
+    const picked = candidates.find((asset) => asset.mediaUrl === best.mediaUrl)!;
     options.usedUrls?.add(picked.mediaUrl);
     return picked;
   }
@@ -55,8 +59,10 @@ export async function findBestStockMedia(options: {
       .filter((asset) => isSafeRenderableAsset(asset))
       .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
       .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
-    if (retryCandidates.length > 0) {
-      const picked = retryCandidates[0];
+    const retryRanked = rankSceneMediaResults(fallbackQuery, retryCandidates.map((asset) => ({ ...asset, creator: asset.author })), options.aspectRatio ?? "16:9");
+    const retryBest = selectBestSceneMediaResult(retryRanked, 21);
+    if (retryBest) {
+      const picked = retryCandidates.find((asset) => asset.mediaUrl === retryBest.mediaUrl)!;
       options.usedUrls?.add(picked.mediaUrl);
       return picked;
     }
