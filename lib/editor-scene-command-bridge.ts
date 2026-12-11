@@ -58,7 +58,11 @@ function fromEngineScene(engine: RemotionScene, original?: EditorScene): EditorS
 }
 
 /** Apply an editor snapshot through the validated, atomic command engine while preserving target-only scene metadata. */
-export function applyEditorSceneTransaction<T extends EditorScene>(current: T[], desired: T[]): T[] {
+export function applyEditorSceneTransaction<T extends EditorScene>(
+  current: T[],
+  desired: T[],
+  options: { preserveAudioOnNarrationChange?: boolean } = {},
+): T[] {
   if (!desired.length) throw new Error("A project must retain at least one scene.");
   const project: VideoProjectDocument = {
     id: "editor", title: "Editor transaction", aspectRatio: "16:9",
@@ -70,7 +74,7 @@ export function applyEditorSceneTransaction<T extends EditorScene>(current: T[],
 
   const metadataScenes = desired.map((scene) => {
     const previous = current.find((item) => item.id === scene.id);
-    return previous && previous.description !== scene.description
+    return previous && previous.description !== scene.description && !options.preserveAudioOnNarrationChange
       ? { ...scene, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined }
       : scene;
   });
