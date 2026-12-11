@@ -1575,17 +1575,37 @@ export default function Home() {
     reader.onload = () => {
       try {
         const data = JSON.parse(String(reader.result || ""));
-        if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
-        void clearProjectMedia(currentProjectId);
-        setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
+        if (data?.schemaVersion !== 1 || !Array.isArray(data?.scenes) || data.scenes.length < 1 || data.scenes.length > 120) {
+          throw new Error("Invalid project backup. Expected schema version 1 and between 1 and 120 scenes.");
+        }
+        const ids = new Set<number>();
+        const importedScenes = data.scenes.map((raw: unknown) => {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The backup contains an invalid scene.");
+          const scene = raw as Scene;
+          if (!Number.isSafeInteger(scene.id) || ids.has(scene.id)) throw new Error("The backup contains a missing or duplicate scene ID.");
+          ids.add(scene.id);
+          if (typeof scene.title !== "string" || !scene.title.trim() ||
+              typeof scene.description !== "string" || typeof scene.visualText !== "string" ||
+              !/^\\d{1,4}:\\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59) {
+            throw new Error("The backup contains an invalid scene title, narration, visual text, or duration.");
+          }
+          return scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene;
+        });
+        const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
+        const importedName = typeof data.name === "string" && data.name.trim()
+          ? data.name.trim().slice(0, 200)
+          : file.name.replace(/\\.lecture\\.json$/i, "").slice(0, 200);
+        setCurrentProjectId(`import-${crypto.randomUUID()}`);
+        setScenes(validatedScenes);
         setLocalMediaFiles({});
         setLocalAudioFiles({});
-        setProjectName(typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, ""));
+        setBgMusicFile(undefined);
+        setProjectName(importedName || "Imported educational video");
         if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
-        setActiveScene(data.scenes[0].id);
+        setActiveScene(validatedScenes[0].id);
         setHistory([]);
         setFuture([]);
-        setNotice("Project imported.");
+        setNotice("Project imported as a separate project. Your previous project and its local media remain intact.");
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "Could not import this project file.");
       }
