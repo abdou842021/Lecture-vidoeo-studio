@@ -62,10 +62,12 @@ export function applyVideoEditorCommand(
     case "project.rename": {
       const title = command.title.trim();
       if (!title) throw new Error("Project title cannot be empty.");
+      if (title === project.title) return project;
       next = { ...project, title };
       break;
     }
     case "project.set-aspect-ratio":
+      if (command.aspectRatio === project.aspectRatio) return project;
       next = { ...project, aspectRatio: command.aspectRatio };
       break;
     case "scene.add": {
@@ -82,6 +84,8 @@ export function applyVideoEditorCommand(
       const index = sceneIndex(project, command.sceneId);
       const scenes = [...project.scenes];
       const current = scenes[index]!;
+      const patchEntries = Object.entries(command.patch);
+      if (patchEntries.every(([key, value]) => Object.is(current[key as keyof VideoScene], value))) return project;
       const updated = { ...current, ...command.patch, id: current.id };
       validateScene(updated);
       scenes[index] = updated;
@@ -96,6 +100,7 @@ export function applyVideoEditorCommand(
     }
     case "scene.duplicate": {
       const index = sceneIndex(project, command.sceneId);
+      if (!command.newId.trim()) throw new Error("New scene ID cannot be empty.");
       if (project.scenes.some((scene) => scene.id === command.newId)) throw new Error("New scene ID already exists.");
       const scenes = [...project.scenes];
       scenes.splice(index + 1, 0, cloneScene(project.scenes[index]!, command.newId));
@@ -107,6 +112,7 @@ export function applyVideoEditorCommand(
       if (!Number.isInteger(command.toIndex) || command.toIndex < 0 || command.toIndex >= project.scenes.length) {
         throw new Error("Scene destination position is invalid.");
       }
+      if (index === command.toIndex) return project;
       const scenes = [...project.scenes];
       const [item] = scenes.splice(index, 1);
       if (item) scenes.splice(command.toIndex, 0, item);
@@ -140,6 +146,7 @@ export function applyVideoEditorCommand(
         captions: undefined,
         audioSrc: undefined,
       };
+      validateScene(merged);
       const scenes = [...project.scenes];
       scenes.splice(first, 2, merged);
       next = { ...project, scenes };
@@ -147,6 +154,7 @@ export function applyVideoEditorCommand(
     }
     case "scene.split": {
       const index = sceneIndex(project, command.sceneId);
+      if (!command.newSceneId.trim()) throw new Error("New scene ID cannot be empty.");
       if (project.scenes.some((scene) => scene.id === command.newSceneId)) throw new Error("New scene ID already exists.");
       const source = project.scenes[index]!;
       const narration = source.narration ?? "";
@@ -193,7 +201,8 @@ export function applyVideoEditorBatch(
   commands: VideoEditorCommand[],
 ): VideoProjectDocument {
   if (!commands.length || commands.length > 100) throw new Error("A batch must contain between 1 and 100 commands.");
-  return commands.reduce((current, command) => applyVideoEditorCommand(current, command), project);
+  const result = commands.reduce((current, command) => applyVideoEditorCommand(current, command), project);
+  return result === project ? project : { ...result, revision: project.revision + 1 };
 }
 
 export function createVideoEditorHistory(project: VideoProjectDocument, limit = 50): VideoEditorHistory {
@@ -202,6 +211,21 @@ export function createVideoEditorHistory(project: VideoProjectDocument, limit = 
 
 export function commitVideoEditorCommand(history: VideoEditorHistory, command: VideoEditorCommand): VideoEditorHistory {
   const next = applyVideoEditorCommand(history.present, command);
+  if (next === history.present) return history;
+  return {
+    past: [...history.past, history.present].slice(-history.limit),
+    present: next,
+    future: [],
+    limit: history.limit,
+  };
+}
+
+/** Apply a validated multi-command edit as one undoable history entry. */
+export function commitVideoEditorBatch(
+  history: VideoEditorHistory,
+  commands: VideoEditorCommand[],
+): VideoEditorHistory {
+  const next = applyVideoEditorBatch(history.present, commands);
   if (next === history.present) return history;
   return {
     past: [...history.past, history.present].slice(-history.limit),
