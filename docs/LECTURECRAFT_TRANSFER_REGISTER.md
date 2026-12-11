@@ -474,3 +474,17 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Added `tests/editor-scene-command-bridge.test.mjs` for edits/reordering, metadata retention, replacing the only scene, and atomic rejection. Added it to `npm run test:migration`.
 - Scope limitation: this is an integration step, not full command-engine parity. Legacy array-based undo/redo remains in the page; TTS/AI result handlers and some direct state updates still bypass the shared transaction adapter. Those paths must be migrated before the single-mutation-path item can be marked complete.
 - Current branch head at this update: `9719d667ed6b511067abba717c933f714f921006`. CI runs started for the immediately preceding commit were cancelled when newer commits superseded them. No passing build or end-to-end result has yet been confirmed for this head. Run both workflows after the integration settles, then fix any type/test/build failures before continuing to mark this area complete.
+
+## Latest editor-history migration update — 2026-12-11
+
+This section supersedes earlier statements in this register that described the editor's undo/redo and narration-result paths as wholly outside the validated command bridge.
+
+- The editor's undo and redo restoration now pass their target snapshots through `applyEditorSceneTransaction`, so restored states are validated and applied through the destination command engine rather than assigned directly.
+- History restoration has an explicit `preserveAudioOnNarrationChange` option. Ordinary narration edits still invalidate stale generated voice, duration and captions; undo/redo can restore the audio and captions that belong to the restored narration snapshot.
+- Single-scene TTS generation now records an undo checkpoint. Batch voice generation records one checkpoint for the completed batch.
+- Added a regression case proving that history restoration can recover the matching narration asset while ordinary script edits still invalidate stale audio.
+- The Node test runner exposed an extensionless runtime import in the editor bridge; it was corrected to `.ts` in commit `432270f8dc0b3f742d4217fba2fbd2ea6e694728`.
+- The immediately preceding Build workflow failed at the migration-test step because of that import-resolution error; the other 27 tests passed. The E2E workflow for that run was cancelled when the PR head advanced. The follow-up import-fix workflows were started, but the editor-history commits made them stale; fresh Build and E2E results are still required for the latest head.
+- Remaining editor work: audit every remaining direct state mutation (especially hydration/restoration and any non-scene project settings), ensure AI proposal application and scene/media operations consistently participate in one history policy, and verify the behavior in an actual browser.
+- Durable authenticated cloud projects and private asset storage remain unimplemented. The connected Supabase project belongs to LectureCraft and must not be reused for Lecture Video. This requires a separately provisioned destination-owned backend and credentials; no credentials have been invented or copied.
+
