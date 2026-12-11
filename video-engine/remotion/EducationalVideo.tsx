@@ -112,6 +112,23 @@ const DiagramBlock: React.FC<{
     </svg>;
   }
 
+  if (scene.diagram && scene.diagram.nodes.length >= 2) {
+    const nodes = scene.diagram.nodes.slice(0, 12).map((node, index, all) => ({
+      ...node,
+      x: node.x ?? (12 + 76 * index / Math.max(1, all.length - 1)),
+      y: node.y ?? (index % 2 === 0 ? 34 : 68),
+    }));
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const edges = scene.diagram.edges.filter((edge) => byId.has(edge.from) && byId.has(edge.to)).slice(0, 16);
+    const cueTimeMs = frame * 1000 / 30;
+    const activeNode = [...(scene.cues ?? [])].filter((cue) => cue.atMs <= cueTimeMs && cue.kind === "highlight-node").at(-1)?.target;
+    return <svg viewBox="0 0 1000 560" role="img" aria-label={scene.title} style={{ position: "relative", zIndex: 2, width: "100%", maxHeight: portrait ? 620 : 480, overflow: "visible", marginTop: 18 }}>
+      <defs><marker id={`arrow-${scene.id.replace(/[^a-z0-9]/gi, "")}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L9 5 L0 10" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="1.5" /></marker></defs>
+      {edges.map((edge, index) => { const from = byId.get(edge.from)!, to = byId.get(edge.to)!; const progress = interpolate(frame, [index * 5, index * 5 + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }); return <g key={`${edge.from}-${edge.to}-${index}`} opacity={progress}><line x1={from.x * 10} y1={from.y * 5.6} x2={to.x * 10} y2={to.y * 5.6} stroke="rgba(255,255,255,.75)" strokeWidth="4" markerEnd={`url(#arrow-${scene.id.replace(/[^a-z0-9]/gi, "")})`} />{edge.label && <text x={(from.x + to.x) * 5} y={(from.y + to.y) * 2.8 - 14} textAnchor="middle" fill="white" fontSize="18">{edge.label}</text>}</g>; })}
+      {nodes.map((node, index) => { const progress = interpolate(frame, [index * 7, index * 7 + 16], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }); const highlighted = activeNode === node.id; return <g key={node.id} opacity={progress} transform={`translate(${node.x * 10} ${node.y * 5.6}) scale(${0.85 + progress * 0.15})`}><rect x="-108" y="-40" width="216" height="80" rx="18" fill={itemColor(index)} stroke={highlighted ? "#ffffff" : "transparent"} strokeWidth={highlighted ? 7 : 0} /><text textAnchor="middle" dominantBaseline="middle" fill="#fff" fontSize="22" fontWeight="700">{node.label.slice(0, 34)}</text></g>; })}
+    </svg>;
+  }
+
   if (mode === "comparison") {
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 30 }}>
@@ -508,6 +525,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         </div>
       ) : null}
 
+      {(() => {
+        const cue = [...(scene.cues ?? [])].filter((item) => item.atMs <= frame * 1000 / 30 && item.text && ["show-title", "show-bullet", "show-caption"].includes(item.kind)).at(-1);
+        if (!cue?.text) return null;
+        return <div dir={hasArabic(cue.text) ? "rtl" : "ltr"} style={{ position: "absolute", left: "8%", right: "8%", top: cue.kind === "show-title" ? "7%" : undefined, bottom: cue.kind === "show-title" ? undefined : "7%", zIndex: 6, textAlign: "center", padding: "12px 20px", borderRadius: 14, background: "rgba(9,15,29,.9)", color: "#fff", fontSize: portrait ? 22 : 26, fontWeight: 700 }}>{cue.text}</div>;
+      })()}
       {scene.layers?.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
         <div
           key={layer.id}
