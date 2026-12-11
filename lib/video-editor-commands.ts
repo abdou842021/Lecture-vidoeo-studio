@@ -119,6 +119,16 @@ export function applyVideoEditorCommand(
       if (second !== first + 1) throw new Error("Only adjacent scenes can be merged.");
       const left = project.scenes[first]!;
       const right = project.scenes[second]!;
+      const leftLayers = left.layers ?? [];
+      const usedLayerIds = new Set(leftLayers.map((layer) => layer.id));
+      const rightLayers = (right.layers ?? []).map((layer, index) => {
+        const baseId = `${right.id}-merged-${layer.id || index}`;
+        let id = baseId;
+        let suffix = 2;
+        while (usedLayerIds.has(id)) id = `${baseId}-${suffix++}`;
+        usedLayerIds.add(id);
+        return { ...layer, id };
+      });
       const merged: VideoScene = {
         ...left,
         title: left.title || right.title,
@@ -126,6 +136,7 @@ export function applyVideoEditorCommand(
         bullets: [...left.bullets, ...right.bullets].slice(0, 8),
         narration: [left.narration, right.narration].filter(Boolean).join("\n\n"),
         durationInFrames: left.durationInFrames + right.durationInFrames,
+        layers: [...leftLayers.map((layer) => ({ ...layer })), ...rightLayers],
         captions: undefined,
         audioSrc: undefined,
       };
@@ -148,8 +159,14 @@ export function applyVideoEditorCommand(
       const secondText = narration.slice(splitAt).trim();
       if (!firstText || !secondText) throw new Error("The narration cannot be split into two non-empty parts.");
       const ratio = firstText.length / narration.length;
-      const firstFrames = Math.max(MIN_FRAMES, Math.round(source.durationInFrames * ratio));
-      const secondFrames = Math.max(MIN_FRAMES, source.durationInFrames - firstFrames);
+      if (source.durationInFrames < MIN_FRAMES * 2) {
+        throw new Error("A split requires at least two seconds of scene duration.");
+      }
+      const firstFrames = Math.min(
+        source.durationInFrames - MIN_FRAMES,
+        Math.max(MIN_FRAMES, Math.round(source.durationInFrames * ratio)),
+      );
+      const secondFrames = source.durationInFrames - firstFrames;
       const firstScene = { ...source, narration: firstText, durationInFrames: firstFrames, audioSrc: undefined, captions: undefined };
       const secondScene: VideoScene = {
         ...source,
