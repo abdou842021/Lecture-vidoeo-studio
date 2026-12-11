@@ -27,7 +27,7 @@ function sanitizeLayers(input) {
       id: item.id.slice(0, 100),
       kind: item.kind === "callout" ? "callout" : "text",
       text: item.text.slice(0, 500),
-      x: clamp(item.x, 0, 100), y: clamp(item.y, 0, 100),
+      x: clamp(item.x, 0, 100 - clamp(item.width, 5, 100, 40)), y: clamp(item.y, 0, 100 - clamp(item.height, 3, 100, 14)),
       width: clamp(item.width, 5, 100, 40), height: clamp(item.height, 3, 100, 14),
       fontSize: clamp(item.fontSize, 10, 100, 30),
       color: color(item.color, "#ffffff"),
