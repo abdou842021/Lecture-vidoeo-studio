@@ -198,6 +198,8 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [qualityReport, setQualityReport] = useState<{ score: number; sceneCount: number; totalDurationSeconds: number; errorCount: number; warningCount: number; issues: Array<{ code: string; severity: "error" | "warning" | "info"; sceneId?: string; message: string; suggestion: string }> } | null>(null);
+  const [qualityBusy, setQualityBusy] = useState(false);
   const [exportJobId, setExportJobId] = useState("");
   const [selectedVoice, setSelectedVoice] = useState("auto");
   const [selectedRate, setSelectedRate] = useState("+0%");
@@ -1096,6 +1098,40 @@ export default function Home() {
     reader.readAsText(file);
   }
 
+  async function runQualityReview() {
+    if (qualityBusy) return;
+    setQualityBusy(true);
+    setQualityReport(null);
+    try {
+      const response = await fetch("/api/video/quality", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenes: scenes.map((scene) => ({
+            id: String(scene.id),
+            title: scene.title,
+            subtitle: scene.visualText,
+            bullets: sceneBullets(scene),
+            narration: scene.description,
+            durationInFrames: durationSeconds(scene.duration) * 30,
+            visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
+            layout: scene.layout,
+            diagramType: scene.diagramType,
+            mediaSrc: scene.assetUrl
+          }))
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Quality review failed.");
+      setQualityReport(result.report);
+      setNotice(`Quality review complete: score ${result.report.score}/100.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Quality review failed.");
+    } finally {
+      setQualityBusy(false);
+    }
+  }
+
   async function exportVideo() {
     if (isExporting) {
       if (exportJobId) {
@@ -1672,6 +1708,22 @@ export default function Home() {
               </label>
             </div>
             <div className="export-hub-actions">
+              <button className="media-library-close" style={{ width: "100%", minHeight: 40, marginBottom: 10 }} onClick={() => void runQualityReview()} disabled={qualityBusy}>
+                {qualityBusy ? <LoaderCircle size={15} /> : <Check size={15} />} {qualityBusy ? "Reviewing scenes…" : "Run educational quality review"}
+              </button>
+              {qualityReport && (
+                <div className="inspector-section" role="status" style={{ marginBottom: 12 }}>
+                  <div className="section-label">PRE-EXPORT QUALITY · {qualityReport.score}/100</div>
+                  <p className="field-hint">{qualityReport.sceneCount} scenes · {Math.floor(qualityReport.totalDurationSeconds / 60)}m {qualityReport.totalDurationSeconds % 60}s · {qualityReport.errorCount} errors · {qualityReport.warningCount} warnings</p>
+                  {qualityReport.issues.slice(0, 8).map((issue, index) => (
+                    <div key={issue.code + "-" + (issue.sceneId || "") + "-" + index} style={{ padding: "8px 0", borderTop: "1px solid var(--border, #dce3ef)" }}>
+                      <strong>{issue.severity.toUpperCase()}: {issue.message}</strong>
+                      <p className="field-hint">{issue.suggestion}</p>
+                    </div>
+                  ))}
+                  {qualityReport.issues.length > 8 && <p className="field-hint">And {qualityReport.issues.length - 8} more findings.</p>}
+                </div>
+              )}
               <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
