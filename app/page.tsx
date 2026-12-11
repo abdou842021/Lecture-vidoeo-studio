@@ -37,6 +37,7 @@ type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
 type SceneDiagram = { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
 type VisualCue = { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string };
+type GrammarVisual = { stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice"; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
 
 type Scene = {
   id: number;
@@ -47,6 +48,7 @@ type Scene = {
   diagramType?: DiagramStyle;
   diagram?: SceneDiagram;
   cues?: VisualCue[];
+  grammarVisual?: GrammarVisual;
   description: string;
   visualText: string;
   bullets?: string[];
@@ -1435,6 +1437,8 @@ export default function Home() {
         diagramType: scene.diagramType ?? null,
         diagram: scene.diagram ?? null,
         cues: scene.cues ?? [],
+        grammarStage: scene.grammarVisual?.stage ?? null,
+        grammarVisual: scene.grammarVisual ?? null,
         mediaAttached: Boolean(scene.assetUrl),
         narrationAttached: Boolean(scene.ttsAudioUrl || scene.ttsAudioId),
         attribution: scene.assetUrl ? {
@@ -1568,6 +1572,7 @@ export default function Home() {
             diagramType: scene.diagramType,
             diagram: scene.diagram,
             cues: scene.cues,
+            grammarVisual: scene.grammarVisual,
             background: scene.background,
             themeId: scene.themeId,
             layers: normalizeSceneLayers(scene.layers),
