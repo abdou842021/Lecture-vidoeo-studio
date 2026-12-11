@@ -224,3 +224,11 @@ Reworked `lib/project-export-artifacts.ts` to:
 - Produce readable, deduplicated media-credit text with actual line breaks.
 
 This helper is not yet connected to a complete import/export UI workflow, and no dedicated automated unit tests currently cover these export helpers. CI has not yet reported a run for this latest commit.
+
+## CI failure investigation and correction — 2026-12-11
+
+- The production build check passed on the previous PR head.
+- The real 7-scene MP4 end-to-end job successfully prepared stock media, generated Arabic narration with the CI fallback, and synchronized scene captions before Remotion bundling.
+- The render then failed because `video-engine/remotion/EducationalVideo.tsx` imported `@/lib/lesson-themes`. The standalone Remotion bundler does not inherit the Next.js TypeScript path alias configuration.
+- Corrected the renderer import to the repository-relative path `../../lib/lesson-themes` in commit `6dd5f34d1bc2b04eb928e3486655d088bd69149d`.
+- A new PR workflow run is required to verify the correction. The previous E2E result remains a failure and must not be reported as passed until the new run completes.
