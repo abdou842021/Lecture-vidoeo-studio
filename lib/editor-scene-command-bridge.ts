@@ -1,5 +1,6 @@
 import type { VideoScene as RemotionScene } from "../video-engine/remotion/types";
 import { applyVideoEditorBatch, type VideoEditorCommand, type VideoProjectDocument } from "./video-editor-commands.ts";
+import { isValidVideoScene } from "./video-editor-command-schema.ts";
 
 type EditorScene = {
   id: number; title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
@@ -69,6 +70,10 @@ export function applyEditorSceneTransaction<T extends EditorScene>(
     scenes: current.map(toEngineScene), revision: 0,
   };
   const commands: VideoEditorCommand[] = [];
+  const desiredEngineScenes = desired.map(toEngineScene);
+  for (const scene of desiredEngineScenes) {
+    if (!isValidVideoScene(scene)) throw new Error(`Scene ${scene.id} contains invalid or unsupported editor data.`);
+  }
   const desiredIds = new Set(desired.map((scene) => String(scene.id)));
   const currentIds = new Set(current.map((scene) => String(scene.id)));
 
@@ -82,7 +87,7 @@ export function applyEditorSceneTransaction<T extends EditorScene>(
     const scene = metadataScenes[index]!;
     const id = String(scene.id);
     const previous = current.find((item) => String(item.id) === id);
-    const mapped = toEngineScene(scene);
+    const mapped = desiredEngineScenes[index]!;
     if (!previous) {
       commands.push({ type: "scene.add", scene: mapped });
     } else {
