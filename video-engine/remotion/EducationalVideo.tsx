@@ -12,7 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
-import { getLessonTheme } from "@/lib/lesson-themes";
+import { getLessonTheme } from "../../lib/lesson-themes";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
