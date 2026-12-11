@@ -349,3 +349,10 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Both Pexels photo/video search and Pixabay photo search now request the closest supported orientation. Pexels video files and Pixabay video renditions are selected by dimensions and target ratio, preferring the smallest rendition that meets the output frame requirement.
 - Provider responses without dimensions fall back to the first usable media URL instead of failing selection.
 - This completes the source's core `media-query.ts` / `media-relevance.ts` behavior in the destination's existing server-side search route, without copying its Supabase Edge Function or TanStack components.
+
+## Instructional visual-quality checks — 2026-12-11
+
+- Compared the source `src/video/quality.ts` with destination `lib/video-quality.ts`.
+- Adapted source checks that map cleanly to the destination schema: low-contrast accent colors, excessive overlay-layer density, sparse diagram-layout content, and overlong scene subtitles.
+- Retained the destination's existing frame-based timing, caption-cue validation, narration overflow, repeated-media, visual repetition, and bounded geometry checks; the source's Blob/browser MP4 verification is not copied because the destination verifies rendered MP4 artifacts in its server-side E2E pipeline.
+- The destination quality checker remains advisory and non-destructive; it reports issues without rewriting lesson content.
