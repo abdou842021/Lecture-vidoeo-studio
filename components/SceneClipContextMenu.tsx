@@ -40,8 +40,9 @@ export default function SceneClipContextMenu(props: Props) {
         onPointerDown={(event) => event.stopPropagation()}
         style={{
           position: "fixed",
-          left: Math.min(props.x, Math.max(8, window.innerWidth - 248)),
-          top: Math.min(props.y, Math.max(8, window.innerHeight - 286)),
+          left: props.x,
+          top: props.y,
+          maxWidth: "calc(100vw - 16px)",
           width: 236,
           padding: 6,
           border: "1px solid #d8e0eb",
