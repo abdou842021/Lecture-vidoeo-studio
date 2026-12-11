@@ -131,6 +131,7 @@ const CANVA_TEMPLATES: Array<{
 
 const VOICE_OPTIONS = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
+  { id: "gemini:kore", label: "Gemini TTS — Kore (multilingual)" },
   { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
   { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
   { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
