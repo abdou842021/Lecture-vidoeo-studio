@@ -936,20 +936,32 @@ export default function Home() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    if (!history.length) return;
-    setFuture((items) => [scenes, ...items]);
-    setScenes(history[history.length - 1]);
-    setHistory((items) => items.slice(0, -1));
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    try {
+      const restored = applyEditorSceneTransaction(scenes, previous);
+      setFuture((items) => [scenes, ...items]);
+      setScenes(restored);
+      setHistory((items) => items.slice(0, -1));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Undo could not be applied safely.");
+    }
   }
 
   function redo() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    if (!future.length) return;
-    setHistory((items) => [...items, scenes]);
-    setScenes(future[0]);
-    setFuture((items) => items.slice(1));
+    const next = future[0];
+    if (!next) return;
+    try {
+      const restored = applyEditorSceneTransaction(scenes, next);
+      setHistory((items) => [...items, scenes].slice(-30));
+      setScenes(restored);
+      setFuture((items) => items.slice(1));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Redo could not be applied safely.");
+    }
   }
 
   function duplicateScene() {
@@ -1193,6 +1205,8 @@ export default function Home() {
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
       const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
       const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(target.duration) * 1000, audioDurationMs) / 1000));
+      setHistory((items) => [...items.slice(-29), scenes]);
+      setFuture([]);
       setScenes(current => {
         const desired = current.map(s => s.id === target.id ? {
           ...s,
@@ -1253,7 +1267,11 @@ export default function Home() {
         });
         okCount += 1;
       }
-      if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      if (okCount > 0) {
+        setHistory((items) => [...items.slice(-29), scenes]);
+        setFuture([]);
+        setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice generation stopped.");
     } finally {
