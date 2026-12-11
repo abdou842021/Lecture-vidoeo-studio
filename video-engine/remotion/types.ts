@@ -43,6 +43,7 @@ export type VideoScene = {
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
   background?: "navy" | "blue" | "light" | "dark";
+  themeId?: "clear-light" | "calm-blue" | "high-contrast" | "dark-lecture";
   accent?: string;
   overlayOpacity?: number;
   fontScale?: "sm" | "md" | "lg" | "xl";
