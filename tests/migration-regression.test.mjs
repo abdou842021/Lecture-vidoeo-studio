@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { inspectEducationalVideo } from "../lib/video-quality.ts";
 
 import {
   addSceneLayer,
@@ -108,6 +109,20 @@ test("bilingual media query extraction and relevance ranking select meaningful a
   assert.equal(ranked[0].title, "Chlorophyll in photosynthesis");
   assert.equal(selectBestSceneMediaResult(ranked, 21)?.title, "Chlorophyll in photosynthesis");
   assert.equal(selectBestSceneMediaResult([{ matchScore: 95, matchLabel: "Provider order" }]), null);
+});
+
+test("educational preflight flags broken graph links and out-of-range visual teaching cues", () => {
+  const base = { id: "lesson", title: "Lesson", bullets: ["First", "Second"], durationInFrames: 90, visualKind: "process" };
+  const report = inspectEducationalVideo([{
+    ...base,
+    diagram: { nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }], edges: [{ from: "a", to: "missing" }] },
+    cues: [{ atMs: 4000, kind: "show-caption", text: "Late" }],
+    grammarVisual: { stage: "practice", translations: [], answer: { english: "Answer", arabic: "Translation", revealAtMs: 4000 } },
+  }]);
+  const codes = report.issues.map((issue) => issue.code);
+  assert.ok(codes.includes("scene.diagram.edges.invalid"));
+  assert.ok(codes.includes("scene.cue.timing"));
+  assert.ok(codes.includes("scene.grammar.answer.timing"));
 });
 
 test("portable project manifests preserve semantic diagrams, cues and grammar teaching data", () => {
