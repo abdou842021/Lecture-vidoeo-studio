@@ -9,7 +9,7 @@ import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneCl
 import StudioWorkspaceNav, { type StudioWorkspace } from "@/components/StudioWorkspaceNav";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
-import { applyEditorSceneTransaction } from "@/lib/editor-scene-command-bridge";
+import { applyEditorSceneTransaction, validateImportedEditorScenes } from "@/lib/editor-scene-command-bridge";
 import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
 import { buildSceneSearchQuery } from "@/lib/media-relevance";
@@ -1591,6 +1591,7 @@ export default function Home() {
           }
           return scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene;
         });
+        validateImportedEditorScenes(importedScenes);
         const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
         const importedName = typeof data.name === "string" && data.name.trim()
           ? data.name.trim().slice(0, 200)
