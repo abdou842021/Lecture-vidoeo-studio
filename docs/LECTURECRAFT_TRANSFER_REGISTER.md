@@ -126,3 +126,17 @@ The following source capabilities remain explicitly open and must not be marked 
 - Source-specific operational audit findings and acceptance tests translated into target-native tests.
 
 No source files have been deleted. The source repository remains the complete reference until every relevant behavior above is implemented and verified in the destination.
+
+
+## Follow-up implementation (2026-12-11, after the previous comparison)
+
+- Added `components/SceneLayerInspector.tsx`: a mounted editor panel for adding/removing text and callout layers; editing text, position, size, font size, rotation, opacity, colors and alignment; and changing z-order.
+- Extended the editor's persisted `Scene` shape with the existing backward-compatible `SceneVisualLayer[]` type. The inspector writes changes through the existing `updateSelected` path, so they participate in the editor's autosave and undo history.
+- Added normalized layer rendering to the live canvas preview.
+- Updated `video-engine/render-long-lecture.mjs` to sanitize and carry the same layer data into the Remotion `VideoScene` payload, closing the previous gap where layers could exist in editor state but be omitted from MP4 rendering.
+- The layer editor is now connected to both preview and the MP4 scene-conversion path. Pointer dragging, keyboard nudging, and automated regression coverage are still open; do not mark those subfeatures complete yet.
+- These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
+
+## Current verification boundary
+
+The GitHub Actions checks for the latest migration commit must be read after the commit is pushed. A successful source edit or a green typecheck alone is not evidence of a browser interaction test or a completed MP4 render. Full production readiness remains unclaimed.
