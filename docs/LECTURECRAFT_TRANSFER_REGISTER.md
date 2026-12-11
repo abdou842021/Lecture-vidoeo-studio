@@ -384,3 +384,12 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - During the source/destination comparison, found that the destination theme resolver used the JavaScript `in` operator against a normal object. Prototype property names such as `toString` could therefore be accepted as theme IDs and return a non-theme value.
 - Added `isLessonThemeId` using `Object.hasOwn` and routed `getLessonTheme` through that own-property check. Unknown and prototype-inherited names now fall back to the safe `clear-light` theme.
 - This is a destination correctness fix in the transferred theme subsystem; current CI verification is still pending.
+
+## Pedagogical AI Director analysis and approval — 2026-12-11
+
+- Adapted the source LectureCraft director's structured teaching-analysis behavior into the existing destination-native `/api/video/auto-produce` pipeline and `lib/video-director.ts`.
+- The AI response now includes a validated/sanitized analysis payload: central idea, learner level, learning objectives, prerequisites, key concepts with explanations, likely misconceptions, and source gaps. Lists and text are bounded before returning to the client.
+- Expanded the destination AI Director dialog with an optional lecture-source text field, preserving the existing prompt-only workflow. The request now passes both prompt and source text to the already-supported server route.
+- Changed the UI from immediate timeline replacement to a review-first proposal: users can inspect the teaching analysis, warnings and proposed scenes, then explicitly approve or discard. Approval supports replace or append; replacement is undoable and append assigns fresh scene IDs.
+- This is a destination-native adaptation; no TanStack server functions, Supabase client, or source component styles were copied.
+- Pending verification: production build, E2E, and manual browser review of proposal review/apply flows.
