@@ -7,7 +7,7 @@ type EditorScene = {
   cues?: RemotionScene["cues"]; grammarVisual?: RemotionScene["grammarVisual"]; description: string; visualText: string;
   bullets?: string[]; accentColor?: string; overlayOpacity?: number; fontScale?: RemotionScene["fontScale"];
   textAlign?: RemotionScene["textAlign"]; mediaFit?: RemotionScene["mediaFit"]; assetUrl?: string;
-  captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; ttsAudioUrl?: string; background: string;
+  captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; ttsAudioUrl?: string; ttsAudioId?: string; ttsVoice?: string; audioDurationSec?: number; background: string;
   themeId?: RemotionScene["themeId"]; transition: RemotionScene["transition"];
 };
 
