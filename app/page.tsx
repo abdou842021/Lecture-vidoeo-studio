@@ -437,16 +437,22 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load bridge project.");
       if (Array.isArray(data?.project?.scenes) && data.project.scenes.length) {
+        const importedScenes = validateImportedEditorScenes(data.project.scenes);
+        const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
+        const importedName = String(data.project.name || "AI Bridge Video").trim().slice(0, 200) || "AI Bridge Video";
         setCurrentProjectId(`bridge-${projectId}`);
-        setScenes(data.project.scenes);
-        setProjectName(String(data.project.name || "AI Bridge Video"));
-        setActiveScene(data.project.scenes[0].id);
+        setScenes(validatedScenes);
+        setProjectName(importedName);
+        setActiveScene(validatedScenes[0].id);
         setShowCaptions(data.project.showCaptions !== false);
-        setAspectRatio(data.project.aspectRatio || "16:9");
+        setAspectRatio(["16:9", "9:16", "1:1"].includes(data.project.aspectRatio) ? data.project.aspectRatio : "16:9");
+        setLocalMediaFiles({});
+        setLocalAudioFiles({});
+        setBgMusicFile(undefined);
         setHistory([]);
         setFuture([]);
         setShowBridgeModal(false);
-        setNotice(`Loaded "${data.project.name || "Bridge Video"}" (${data.project.scenes.length} scenes).`);
+        setNotice(`Loaded "${importedName}" (${validatedScenes.length} scenes).`);
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Failed to load bridge project.");
