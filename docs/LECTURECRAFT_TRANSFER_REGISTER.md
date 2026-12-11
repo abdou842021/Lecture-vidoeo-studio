@@ -211,3 +211,16 @@ The four theme definitions remain target-native in `lib/lesson-themes.ts`. Brows
 - Added strict discriminated validation for project rename/aspect ratio and scene add/patch/delete/duplicate/move/merge/split commands, including bounded scene durations, captions, layer geometry, colors, and the 20-layer limit.
 - Added bounded batch validation (1–100 commands) and explicit `applyUntrustedVideoEditorCommand` / `applyUntrustedVideoEditorBatch` entry points so untrusted payloads are parsed before reaching the immutable engine.
 - Added Zod as a target dependency. This is a validation utility; it does not yet replace the editor's current direct React state mutation path or imply that an AI command endpoint is already connected.
+
+## Export-artifact parity and defect correction (2026-12-11)
+
+Compared the target export helpers with the source `video/export-artifacts.ts`. The target helper contained escaped backslash sequences where actual line breaks are required, so generated SRT and media-credit files would contain literal `\\n` text instead of correctly separated lines. The NUL cleanup also matched the textual escape sequence rather than the actual NUL character.
+
+Reworked `lib/project-export-artifacts.ts` to:
+- Emit standards-shaped SRT entries with real CR/LF-safe text handling and scene-relative timing.
+- Remove actual NUL characters and normalize line endings in exported text.
+- Export a typed project manifest with stable scene ordering, start/end/duration, narration, bullets, theme, captions, layers, and media-presence metadata.
+- Keep signed media URLs, storage paths, and credentials out of the portable manifest.
+- Produce readable, deduplicated media-credit text with actual line breaks.
+
+This helper is not yet connected to a complete import/export UI workflow, and no dedicated automated unit tests currently cover these export helpers. CI has not yet reported a run for this latest commit.
