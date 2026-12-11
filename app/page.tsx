@@ -882,7 +882,7 @@ export default function Home() {
   function duplicateLocalMediaForSplit(source: Scene, newSceneId: number): string | undefined {
     if (!source.assetUrl?.startsWith("blob:")) return source.assetUrl;
     const file = localMediaFiles[source.id];
-    if (!file) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
+    if (!file || source.assetName !== file.name) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
     const url = URL.createObjectURL(file);
     setLocalMediaFiles((current) => ({ ...current, [newSceneId]: file }));
     void saveProjectMedia(currentProjectId, "scene-media", file, newSceneId);
@@ -1008,9 +1008,13 @@ export default function Home() {
 
   function duplicateScene() {
     if (!selected) return;
-    const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    const mediaFile = localMediaFiles[selected.id];
-    const audioFile = localAudioFiles[selected.id];
+    const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+    const storedMediaFile = localMediaFiles[selected.id];
+    const storedAudioFile = localAudioFiles[selected.id];
+    const mediaFile = selected.assetUrl?.startsWith("blob:") && selected.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
+    const audioFile = selected.ttsAudioUrl?.startsWith("blob:") && selected.ttsVoice === storedAudioFile?.name ? storedAudioFile : undefined;
+    if (selected.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The selected scene's local media is unavailable; reattach it before duplicating."); return; }
+    if (selected.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The selected scene's local narration is unavailable; reattach it before duplicating."); return; }
     const copy = {
       ...selected,
       id,
@@ -1055,8 +1059,12 @@ export default function Home() {
 
     if (action === "duplicate") {
       const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
-      const mediaFile = localMediaFiles[sceneId];
-      const audioFile = localAudioFiles[sceneId];
+      const storedMediaFile = localMediaFiles[sceneId];
+      const storedAudioFile = localAudioFiles[sceneId];
+      const mediaFile = target.assetUrl?.startsWith("blob:") && target.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
+      const audioFile = target.ttsAudioUrl?.startsWith("blob:") && target.ttsVoice === storedAudioFile?.name ? storedAudioFile : undefined;
+      if (target.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The scene's local media is unavailable; reattach it before duplicating."); return; }
+      if (target.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The scene's local narration is unavailable; reattach it before duplicating."); return; }
       const copy = {
         ...target,
         id,
@@ -1816,9 +1824,7 @@ export default function Home() {
 
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
-    const previousUrl = selected.assetUrl;
-    if (previousUrl?.startsWith("blob:")) URL.revokeObjectURL(previousUrl);
-    setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; });
+    // Keep the prior local file available to undo; export/restore checks the active asset identity.
     updateSelected({
       kind: asset.kind,
       layout: selected.layout ?? "split-media",
