@@ -116,6 +116,19 @@ test("history supports bounded undo and redo", () => {
   assert.equal(history.present.title, "Third");
 });
 
+test("semantic diagrams and timed cues survive commands, duplication and validation", () => {
+  const diagram = { nodes: [{ id: "cause", label: "Cause", x: 20, y: 30 }, { id: "effect", label: "Effect", x: 80, y: 70 }], edges: [{ from: "cause", to: "effect", label: "leads to" }] };
+  const cues = [{ atMs: 1200, kind: "highlight-node", target: "effect" }, { atMs: 1800, kind: "show-caption", text: "The result" }];
+  const input = project([scene("a", { diagram, cues })]);
+  const duplicated = applyVideoEditorCommand(input, { type: "scene.duplicate", sceneId: "a", newId: "copy" });
+  assert.deepEqual(duplicated.scenes[1].diagram, diagram);
+  assert.deepEqual(duplicated.scenes[1].cues, cues);
+  assert.notEqual(duplicated.scenes[1].diagram.nodes[0], duplicated.scenes[0].diagram.nodes[0]);
+  assert.equal(isValidVideoScene(scene("valid", { diagram, cues })), true);
+  assert.equal(isValidVideoScene(scene("bad-edge", { diagram: { nodes: diagram.nodes, edges: [{ from: "cause", to: "missing" }] } })), false);
+  assert.equal(isValidVideoScene(scene("bad-cue", { cues: [{ atMs: -1, kind: "show-title" }] })), false);
+});
+
 test("untrusted commands reject malformed payloads before mutation", () => {
   const input = project();
   assert.throws(() => applyUntrustedVideoEditorCommand(input, {
