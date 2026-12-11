@@ -1,0 +1,207 @@
+import type { AspectRatio, VideoScene } from "@/video-engine/remotion/types";
+
+export type VideoProjectDocument = {
+  id: string;
+  title: string;
+  aspectRatio: AspectRatio;
+  scenes: VideoScene[];
+  revision: number;
+};
+
+export type VideoEditorCommand =
+  | { type: "project.rename"; title: string }
+  | { type: "project.set-aspect-ratio"; aspectRatio: AspectRatio }
+  | { type: "scene.add"; scene: VideoScene; at?: number }
+  | { type: "scene.patch"; sceneId: string; patch: Partial<Omit<VideoScene, "id">> }
+  | { type: "scene.delete"; sceneId: string }
+  | { type: "scene.duplicate"; sceneId: string; newId: string }
+  | { type: "scene.move"; sceneId: string; toIndex: number }
+  | { type: "scene.merge-adjacent"; firstSceneId: string; secondSceneId: string }
+  | { type: "scene.split"; sceneId: string; newSceneId: string; atCharacter: number };
+
+export type VideoEditorHistory = {
+  past: VideoProjectDocument[];
+  present: VideoProjectDocument;
+  future: VideoProjectDocument[];
+  limit: number;
+};
+
+const MIN_FRAMES = 30;
+const MAX_FRAMES = 30 * 60 * 30;
+
+function sceneIndex(project: VideoProjectDocument, id: string): number {
+  const index = project.scenes.findIndex((scene) => scene.id === id);
+  if (index < 0) throw new Error(`Scene not found: ${id}`);
+  return index;
+}
+
+function validateScene(scene: VideoScene): void {
+  if (!scene.id.trim()) throw new Error("Scene ID cannot be empty.");
+  if (!Number.isFinite(scene.durationInFrames) || scene.durationInFrames < MIN_FRAMES || scene.durationInFrames > MAX_FRAMES) {
+    throw new Error("Scene duration must be between 1 second and 30 minutes.");
+  }
+  if (!scene.title.trim()) throw new Error("Scene title cannot be empty.");
+}
+
+function cloneScene(scene: VideoScene, id = scene.id): VideoScene {
+  return {
+    ...scene,
+    id,
+    bullets: [...scene.bullets],
+    captions: scene.captions?.map((cue) => ({ ...cue })),
+    layers: scene.layers?.map((layer) => ({ ...layer })),
+  };
+}
+
+export function applyVideoEditorCommand(
+  project: VideoProjectDocument,
+  command: VideoEditorCommand,
+): VideoProjectDocument {
+  let next: VideoProjectDocument;
+  switch (command.type) {
+    case "project.rename": {
+      const title = command.title.trim();
+      if (!title) throw new Error("Project title cannot be empty.");
+      next = { ...project, title };
+      break;
+    }
+    case "project.set-aspect-ratio":
+      next = { ...project, aspectRatio: command.aspectRatio };
+      break;
+    case "scene.add": {
+      validateScene(command.scene);
+      if (project.scenes.some((scene) => scene.id === command.scene.id)) throw new Error("Scene ID already exists.");
+      const at = command.at ?? project.scenes.length;
+      if (!Number.isInteger(at) || at < 0 || at > project.scenes.length) throw new Error("Scene insertion position is invalid.");
+      const scenes = [...project.scenes];
+      scenes.splice(at, 0, cloneScene(command.scene));
+      next = { ...project, scenes };
+      break;
+    }
+    case "scene.patch": {
+      const index = sceneIndex(project, command.sceneId);
+      const scenes = [...project.scenes];
+      const current = scenes[index]!;
+      const updated = { ...current, ...command.patch, id: current.id };
+      validateScene(updated);
+      scenes[index] = updated;
+      next = { ...project, scenes };
+      break;
+    }
+    case "scene.delete": {
+      sceneIndex(project, command.sceneId);
+      if (project.scenes.length <= 1) throw new Error("A project must retain at least one scene.");
+      next = { ...project, scenes: project.scenes.filter((scene) => scene.id !== command.sceneId) };
+      break;
+    }
+    case "scene.duplicate": {
+      const index = sceneIndex(project, command.sceneId);
+      if (project.scenes.some((scene) => scene.id === command.newId)) throw new Error("New scene ID already exists.");
+      const scenes = [...project.scenes];
+      scenes.splice(index + 1, 0, cloneScene(project.scenes[index]!, command.newId));
+      next = { ...project, scenes };
+      break;
+    }
+    case "scene.move": {
+      const index = sceneIndex(project, command.sceneId);
+      if (!Number.isInteger(command.toIndex) || command.toIndex < 0 || command.toIndex >= project.scenes.length) {
+        throw new Error("Scene destination position is invalid.");
+      }
+      const scenes = [...project.scenes];
+      const [item] = scenes.splice(index, 1);
+      if (item) scenes.splice(command.toIndex, 0, item);
+      next = { ...project, scenes };
+      break;
+    }
+    case "scene.merge-adjacent": {
+      const first = sceneIndex(project, command.firstSceneId);
+      const second = sceneIndex(project, command.secondSceneId);
+      if (second !== first + 1) throw new Error("Only adjacent scenes can be merged.");
+      const left = project.scenes[first]!;
+      const right = project.scenes[second]!;
+      const merged: VideoScene = {
+        ...left,
+        title: left.title || right.title,
+        subtitle: [left.subtitle, right.subtitle].filter(Boolean).join(" · ") || undefined,
+        bullets: [...left.bullets, ...right.bullets].slice(0, 8),
+        narration: [left.narration, right.narration].filter(Boolean).join("\n\n"),
+        durationInFrames: left.durationInFrames + right.durationInFrames,
+        captions: undefined,
+        audioSrc: undefined,
+      };
+      const scenes = [...project.scenes];
+      scenes.splice(first, 2, merged);
+      next = { ...project, scenes };
+      break;
+    }
+    case "scene.split": {
+      const index = sceneIndex(project, command.sceneId);
+      if (project.scenes.some((scene) => scene.id === command.newSceneId)) throw new Error("New scene ID already exists.");
+      const source = project.scenes[index]!;
+      const narration = source.narration ?? "";
+      if (!Number.isInteger(command.atCharacter) || command.atCharacter <= 0 || command.atCharacter >= narration.length) {
+        throw new Error("Split position must be inside the narration.");
+      }
+      const boundary = Math.max(narration.lastIndexOf(". ", command.atCharacter), narration.lastIndexOf("? ", command.atCharacter), narration.lastIndexOf("! ", command.atCharacter));
+      const splitAt = boundary >= Math.floor(command.atCharacter * 0.65) ? boundary + 1 : command.atCharacter;
+      const firstText = narration.slice(0, splitAt).trim();
+      const secondText = narration.slice(splitAt).trim();
+      if (!firstText || !secondText) throw new Error("The narration cannot be split into two non-empty parts.");
+      const ratio = firstText.length / narration.length;
+      const firstFrames = Math.max(MIN_FRAMES, Math.round(source.durationInFrames * ratio));
+      const secondFrames = Math.max(MIN_FRAMES, source.durationInFrames - firstFrames);
+      const firstScene = { ...source, narration: firstText, durationInFrames: firstFrames, audioSrc: undefined, captions: undefined };
+      const secondScene: VideoScene = {
+        ...source,
+        id: command.newSceneId,
+        title: source.title + " (continued)",
+        subtitle: undefined,
+        narration: secondText,
+        durationInFrames: secondFrames,
+        audioSrc: undefined,
+        captions: undefined,
+        layers: source.layers?.map((layer) => ({ ...layer, id: command.newSceneId + "-" + layer.id })),
+      };
+      const scenes = [...project.scenes];
+      scenes.splice(index, 1, firstScene, secondScene);
+      next = { ...project, scenes };
+      break;
+    }
+  }
+  return { ...next, revision: project.revision + 1 };
+}
+
+export function applyVideoEditorBatch(
+  project: VideoProjectDocument,
+  commands: VideoEditorCommand[],
+): VideoProjectDocument {
+  if (!commands.length || commands.length > 100) throw new Error("A batch must contain between 1 and 100 commands.");
+  return commands.reduce((current, command) => applyVideoEditorCommand(current, command), project);
+}
+
+export function createVideoEditorHistory(project: VideoProjectDocument, limit = 50): VideoEditorHistory {
+  return { past: [], present: project, future: [], limit: Math.max(1, Math.min(100, limit)) };
+}
+
+export function commitVideoEditorCommand(history: VideoEditorHistory, command: VideoEditorCommand): VideoEditorHistory {
+  const next = applyVideoEditorCommand(history.present, command);
+  if (next === history.present) return history;
+  return {
+    past: [...history.past, history.present].slice(-history.limit),
+    present: next,
+    future: [],
+    limit: history.limit,
+  };
+}
+
+export function undoVideoEditor(history: VideoEditorHistory): VideoEditorHistory {
+  if (!history.past.length) return history;
+  const previous = history.past[history.past.length - 1]!;
+  return { ...history, past: history.past.slice(0, -1), present: previous, future: [history.present, ...history.future].slice(0, history.limit) };
+}
+
+export function redoVideoEditor(history: VideoEditorHistory): VideoEditorHistory {
+  if (!history.future.length) return history;
+  const next = history.future[0]!;
+  return { ...history, past: [...history.past, history.present].slice(-history.limit), present: next, future: history.future.slice(1) };
+}
