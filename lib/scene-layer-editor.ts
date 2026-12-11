@@ -25,7 +25,7 @@ export function normalizeSceneLayers(input: unknown): SceneVisualLayer[] {
     const color = (v: unknown, fallback: string) => typeof v === "string" && (/^#[0-9a-f]{6}$/i.test(v) || v === "transparent") ? v : fallback;
     return [{
       id: layer.id.slice(0, 100), kind: layer.kind === "callout" ? "callout" : "text",
-      text: layer.text.slice(0, 500), x: clamp(Number(layer.x), 0, 100), y: clamp(Number(layer.y), 0, 100),
+      text: layer.text.slice(0, 500), x: clamp(Number(layer.x), 0, 100 - clamp(Number(layer.width), 5, 100)), y: clamp(Number(layer.y), 0, 100 - clamp(Number(layer.height), 3, 100)),
       width: clamp(Number(layer.width), 5, 100), height: clamp(Number(layer.height), 3, 100),
       fontSize: clamp(Number(layer.fontSize), 10, 100), color: color(layer.color, "#ffffff"),
       backgroundColor: color(layer.backgroundColor, "transparent"), opacity: clamp(Number(layer.opacity), 0, 1),
@@ -71,7 +71,7 @@ export function nudgeSceneLayer(layer: SceneVisualLayer, key: "ArrowLeft" | "Arr
   const delta = clamp(step, 1, 10);
   return {
     ...layer,
-    x: clamp(layer.x + (key === "ArrowLeft" ? -delta : key === "ArrowRight" ? delta : 0), 0, 100),
-    y: clamp(layer.y + (key === "ArrowUp" ? -delta : key === "ArrowDown" ? delta : 0), 0, 100)
+    x: clamp(layer.x + (key === "ArrowLeft" ? -delta : key === "ArrowRight" ? delta : 0), 0, 100 - layer.width),
+    y: clamp(layer.y + (key === "ArrowUp" ? -delta : key === "ArrowDown" ? delta : 0), 0, 100 - layer.height)
   };
 }
