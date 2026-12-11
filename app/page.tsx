@@ -35,6 +35,8 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type SceneDiagram = { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
+type VisualCue = { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string };
 
 type Scene = {
   id: number;
@@ -43,6 +45,8 @@ type Scene = {
   kind: SceneKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
+  diagram?: SceneDiagram;
+  cues?: VisualCue[];
   description: string;
   visualText: string;
   bullets?: string[];
@@ -1429,6 +1433,8 @@ export default function Home() {
         layout: scene.layout ?? null,
         visualKind: scene.kind,
         diagramType: scene.diagramType ?? null,
+        diagram: scene.diagram ?? null,
+        cues: scene.cues ?? [],
         mediaAttached: Boolean(scene.assetUrl),
         narrationAttached: Boolean(scene.ttsAudioUrl || scene.ttsAudioId),
         attribution: scene.assetUrl ? {
@@ -1560,6 +1566,8 @@ export default function Home() {
             visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
             layout: scene.layout,
             diagramType: scene.diagramType,
+            diagram: scene.diagram,
+            cues: scene.cues,
             background: scene.background,
             themeId: scene.themeId,
             layers: normalizeSceneLayers(scene.layers),
