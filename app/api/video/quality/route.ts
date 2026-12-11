@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { VideoScene } from "@/video-engine/remotion/types";
 import { inspectEducationalVideo } from "@/lib/video-quality";
+import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
         diagramType: typeof item.diagramType === "string" ? item.diagramType as VideoScene["diagramType"] : undefined,
         background: ["navy", "blue", "light", "dark"].includes(String(item.background)) ? item.background as VideoScene["background"] : undefined,
         mediaSrc: typeof item.mediaSrc === "string" ? item.mediaSrc : undefined,
-        layers: Array.isArray(item.layers) ? item.layers.slice(0, 20) as VideoScene["layers"] : undefined,
+        layers: normalizeSceneLayers(item.layers),
         captions: Array.isArray(item.captions) ? item.captions.slice(0, 200) as VideoScene["captions"] : undefined,
       };
     });
