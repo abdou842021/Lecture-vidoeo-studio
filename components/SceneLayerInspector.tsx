@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
-import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
+import { normalizeSceneLayers, moveSceneLayerToPointer, nudgeSceneLayer } from "@/lib/scene-layer-editor";
 
 type Props = {
   layers?: SceneVisualLayer[];
@@ -12,6 +13,9 @@ type Props = {
 
 export default function SceneLayerInspector({ layers, onChange }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: string; pointerId: number } | null>(null);
+  const [dragPosition, setDragPosition] = useState<{ id: string; x: number; y: number } | null>(null);
   const normalized = useMemo(() => normalizeSceneLayers(layers), [layers]);
   const selected = normalized.find((layer) => layer.id === selectedId) ?? normalized[0];
 
@@ -34,6 +38,30 @@ export default function SceneLayerInspector({ layers, onChange }: Props) {
     onChange(normalized.map((layer) => layer.id === selected.id ? { ...layer, ...value, id: layer.id } : layer));
   }
 
+  function startLayerDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!selected) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { id: selected.id, pointerId: event.pointerId };
+    setDragPosition({ id: selected.id, x: selected.x, y: selected.y });
+  }
+
+  function updateLayerDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!selected || dragRef.current?.id !== selected.id || dragRef.current.pointerId !== event.pointerId) return;
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const moved = moveSceneLayerToPointer(selected, event.clientX, event.clientY, rect);
+    setDragPosition({ id: selected.id, x: moved.x, y: moved.y });
+  }
+
+  function finishLayerDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!selected || dragRef.current?.id !== selected.id || dragRef.current.pointerId !== event.pointerId) return;
+    const finalPosition = dragPosition;
+    dragRef.current = null;
+    setDragPosition(null);
+    if (finalPosition?.id === selected.id) patch({ x: finalPosition.x, y: finalPosition.y });
+  }
+
   function move(direction: -1 | 1) {
     if (!selected) return;
     const sorted = [...normalized].sort((a, b) => a.zIndex - b.zIndex);
@@ -54,6 +82,34 @@ export default function SceneLayerInspector({ layers, onChange }: Props) {
       </div>
       {normalized.length > 0 && (
         <>
+          {selected && (
+            <div className="scene-layer-positioner">
+              <div className="scene-layer-positioner-heading">
+                <strong>Canvas position</strong>
+                <span>Drag the selected marker or use arrow keys</span>
+              </div>
+              <div className="scene-layer-positioner-stage" ref={stageRef}>
+                <button
+                  type="button"
+                  className={selected.kind === "callout" ? "scene-layer-positioner-marker callout" : "scene-layer-positioner-marker"}
+                  style={{ left: (dragPosition?.id === selected.id ? dragPosition.x : selected.x) + "%", top: (dragPosition?.id === selected.id ? dragPosition.y : selected.y) + "%" }}
+                  aria-label={"Move selected " + selected.kind + " layer"}
+                  title="Drag to reposition. Arrow keys move it; hold Shift for larger steps."
+                  onPointerDown={startLayerDrag}
+                  onPointerMove={updateLayerDrag}
+                  onPointerUp={finishLayerDrag}
+                  onPointerCancel={finishLayerDrag}
+                  onKeyDown={(event) => {
+                    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+                      event.preventDefault();
+                      const moved = nudgeSceneLayer(selected, event.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown", event.shiftKey ? 5 : 1);
+                      patch({ x: moved.x, y: moved.y });
+                    }
+                  }}
+                ><span>{selected.text.slice(0, 16) || "Empty layer"}</span></button>
+              </div>
+            </div>
+          )}
           <label className="field-label">Layer</label>
           <select className="studio-select" value={selected?.id ?? ""} onChange={(event) => setSelectedId(event.target.value)}>
             {normalized.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
