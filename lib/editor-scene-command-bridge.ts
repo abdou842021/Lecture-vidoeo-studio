@@ -21,7 +21,7 @@ const duration = (frames: number) => {
 };
 const visualKind = (kind: EditorScene["kind"]): RemotionScene["visualKind"] => ({
   title: "title", text: "concept", diagram: "process", image: "data", video: "data", audio: "concept", caption: "quote",
-})[kind];
+} as const)[kind];
 
 function toEngineScene(scene: EditorScene): RemotionScene {
   return {
