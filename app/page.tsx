@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import SceneLayerInspector from "@/components/SceneLayerInspector";
+import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -59,6 +61,7 @@ type Scene = {
   narrationPitch?: string;
   audioDurationSec?: number;
   captions?: CaptionCue[];
+  layers?: SceneVisualLayer[];
   background: string;
   transition: TransitionKind;
 };
@@ -1512,6 +1515,9 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
+              {selected?.layers?.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
+                <div key={layer.id} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, minHeight: `${layer.height}%`, zIndex: 20 + layer.zIndex, transform: `rotate(${layer.rotation}deg)`, opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: 700, textAlign: layer.align, padding: layer.kind === "callout" ? 10 : 2, borderRadius: 10, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{layer.text}</div>
+              ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
@@ -1613,6 +1619,8 @@ export default function Home() {
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
+
+            <SceneLayerInspector layers={selected.layers} onChange={(layers) => updateSelected({ layers })} />
 
             <div className="inspector-section">
               <div className="section-label">BACKGROUND MUSIC</div>
