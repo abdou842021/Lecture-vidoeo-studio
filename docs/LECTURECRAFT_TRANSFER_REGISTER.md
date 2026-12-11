@@ -393,3 +393,5 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Changed the UI from immediate timeline replacement to a review-first proposal: users can inspect the teaching analysis, warnings and proposed scenes, then explicitly approve or discard. Approval supports replace or append; replacement is undoable and append assigns fresh scene IDs.
 - This is a destination-native adaptation; no TanStack server functions, Supabase client, or source component styles were copied.
 - Pending verification: production build, E2E, and manual browser review of proposal review/apply flows.
+
+- Added responsive styling for the director's analysis/proposal review panel so long analyses remain scrollable within the dialog on smaller screens.
