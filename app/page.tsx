@@ -906,7 +906,7 @@ export default function Home() {
         setNotice("Scene is too short to split (minimum 4 seconds).");
         return;
       }
-      const sentences = target.description.split(/(?<=[.!?؟؛\\n])\\s+/).map((part) => part.trim()).filter(Boolean);
+      const sentences = target.description.split(/(?<=[.!?؟؛\n])\s+/).map((part) => part.trim()).filter(Boolean);
       const midpoint = Math.max(1, Math.ceil(sentences.length / 2));
       const firstText = sentences.length > 1 ? sentences.slice(0, midpoint).join(" ") : target.description;
       const secondText = sentences.length > 1 ? sentences.slice(midpoint).join(" ") : target.description;
