@@ -73,7 +73,7 @@ export default function FreeMediaLibrary({
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/media/search?q=${encodeURIComponent(term.trim().slice(0, 100))}`);
+      const response = await fetch(`/api/media/search?q=${encodeURIComponent(term.trim().slice(0, 100))}&ratio=${encodeURIComponent(aspectRatio)}`);
       const data = await response.json() as SearchResponse;
       if (!response.ok) throw new Error(data.error || "Media search failed.");
       setResults(data.results || []);
