@@ -239,7 +239,8 @@ async function main() {
     if (project.backgroundMusicPath) {
       const musicPath = path.resolve(String(project.backgroundMusicPath));
       await fs.access(musicPath);
-      const musicVol = Math.max(0.05, Math.min(0.8, Number(project.musicVolume ?? 0.18)));
+      const requestedMusicVolume = Number(project.musicVolume ?? 0.18);
+      const musicVol = Number.isFinite(requestedMusicVolume) ? Math.min(0.8, Math.max(0, requestedMusicVolume)) : 0.18;
       const outputParts = path.parse(finalPath);
       const mixedPath = path.join(outputParts.dir, outputParts.name + ".with-music" + outputParts.ext);
       console.log("PROGRESS: 93");
