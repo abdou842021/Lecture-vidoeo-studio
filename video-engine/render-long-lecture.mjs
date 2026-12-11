@@ -122,6 +122,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     diagramType,
     diagram: sanitizeDiagram(scene.diagram),
     cues: sanitizeCues(scene.cues, durationInFrames * 1000 / FPS),
+    grammarVisual: scene.grammarVisual && ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"].includes(String(scene.grammarVisual.stage)) ? { stage: scene.grammarVisual.stage, translations: Array.isArray(scene.grammarVisual.translations) ? scene.grammarVisual.translations.map((value) => String(value).slice(0, 300)).slice(0, 12) : [], ...(scene.grammarVisual.answer ? { answer: { english: String(scene.grammarVisual.answer.english ?? "").slice(0, 500), arabic: String(scene.grammarVisual.answer.arabic ?? "").slice(0, 500), revealAtMs: Math.max(0, Number(scene.grammarVisual.answer.revealAtMs) || 0) } } : {}) } : undefined,
     background,
     themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(scene.themeId)) ? String(scene.themeId) : undefined,
     accent,
