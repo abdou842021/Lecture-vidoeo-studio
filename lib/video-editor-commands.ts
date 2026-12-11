@@ -52,6 +52,7 @@ function cloneScene(scene: VideoScene, id = scene.id): VideoScene {
     captions: scene.captions?.map((cue) => ({ ...cue })),
     diagram: scene.diagram ? { nodes: scene.diagram.nodes.map((node) => ({ ...node })), edges: scene.diagram.edges.map((edge) => ({ ...edge })) } : undefined,
     cues: scene.cues?.map((cue) => ({ ...cue })),
+    grammarVisual: scene.grammarVisual ? { ...scene.grammarVisual, translations: [...scene.grammarVisual.translations], answer: scene.grammarVisual.answer ? { ...scene.grammarVisual.answer } : undefined } : undefined,
     layers: scene.layers?.map((layer) => ({ ...layer })),
   };
 }
@@ -97,6 +98,7 @@ export function applyVideoEditorCommand(
         ...(command.patch.captions ? { captions: command.patch.captions.map((cue) => ({ ...cue })) } : {}),
         ...(command.patch.diagram ? { diagram: { nodes: command.patch.diagram.nodes.map((node) => ({ ...node })), edges: command.patch.diagram.edges.map((edge) => ({ ...edge })) } } : {}),
         ...(command.patch.cues ? { cues: command.patch.cues.map((cue) => ({ ...cue })) } : {}),
+        ...(command.patch.grammarVisual ? { grammarVisual: { ...command.patch.grammarVisual, translations: [...command.patch.grammarVisual.translations], answer: command.patch.grammarVisual.answer ? { ...command.patch.grammarVisual.answer } : undefined } } : {}),
         ...(command.patch.layers ? { layers: command.patch.layers.map((layer) => ({ ...layer })) } : {}),
       };
       validateScene(updated);
