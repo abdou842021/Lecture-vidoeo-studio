@@ -490,6 +490,39 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         </div>
       ) : null}
 
+      {scene.layers?.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
+        <div
+          key={layer.id}
+          dir={hasArabic(layer.text) ? "rtl" : "ltr"}
+          style={{
+            position: "absolute",
+            left: `${layer.x}%`,
+            top: `${layer.y}%`,
+            width: `${layer.width}%`,
+            minHeight: `${layer.height}%`,
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: layer.align === "left" ? "flex-start" : layer.align === "right" ? "flex-end" : "center",
+            textAlign: layer.align,
+            padding: "1.1% 1.4%",
+            color: layer.color,
+            background: layer.backgroundColor === "transparent" ? "transparent" : layer.backgroundColor,
+            opacity: Math.max(0, Math.min(1, layer.opacity)),
+            borderRadius: layer.kind === "callout" ? 18 : 8,
+            fontSize: `clamp(14px, ${layer.fontSize / 10}cqw, 72px)`,
+            fontWeight: layer.kind === "callout" ? 800 : 650,
+            transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+            zIndex: 5 + Math.max(0, Math.min(50, layer.zIndex)),
+            overflowWrap: "anywhere",
+            pointerEvents: "none",
+            boxShadow: layer.kind === "callout" ? "0 8px 28px rgba(0,0,0,.22)" : undefined
+          }}
+        >
+          {layer.text}
+        </div>
+      ))}
+
       <div
         style={{
           position: "absolute",
