@@ -1891,7 +1891,13 @@ export default function Home() {
                 <div className={`canvas-content ${resolvedLayout === "quote-spotlight" ? "quote-mode" : ""}`}>
                   <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
                   <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
-                  {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
+                  {selected?.grammarVisual ? (
+                    <div className="canvas-grammar-preview">
+                      <strong>{selected.grammarVisual.stage.replace(/-/g, " ").toUpperCase()}</strong>
+                      {selectedBullets.slice(0, 4).map((line, i) => <div key={i}><span>{line}</span>{selected.grammarVisual?.translations[i] ? <small dir="rtl">{selected.grammarVisual.translations[i]}</small> : null}</div>)}
+                      {selected.grammarVisual.answer ? <div className="canvas-grammar-answer"><b>Practice answer</b><span>{selected.grammarVisual.answer.english}</span><small dir="rtl">{selected.grammarVisual.answer.arabic}</small></div> : null}
+                    </div>
+                  ) : resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
                       {(selected?.diagram?.nodes?.length ? selected.diagram.nodes.map((node) => node.label) : selectedBullets.slice(0, 3)).slice(0, 6).map((b, i) => (
                         <div key={selected?.diagram?.nodes?.[i]?.id ?? i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
