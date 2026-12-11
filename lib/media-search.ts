@@ -70,7 +70,7 @@ async function searchPexels(query: string, aspectRatio: MediaAspectRatio): Promi
   const headers = { Authorization: key };
   const [photos, videos] = await Promise.all([
     getJson(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=8&orientation=${aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "square" : "landscape"}`, headers),
-    getJson(`https://api.pexels.com/v1/videos/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers)
+    getJson(`https://api.pexels.com/v1/videos/search?query=${encodeURIComponent(query)}&per_page=8&orientation=${aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "square" : "landscape"}`, headers)
   ]);
   const photoAssets: MediaAsset[] = (photos.photos || []).map((photo: any) => ({
     id: `pexels-photo-${photo.id}`, provider: "Pexels" as const, kind: "image" as const,
@@ -81,7 +81,7 @@ async function searchPexels(query: string, aspectRatio: MediaAspectRatio): Promi
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
   const videoAssets: MediaAsset[] = (videos.videos || []).map((video: any) => {
     const files = (video.video_files || []).filter((file: any) => file.file_type === "video/mp4");
-    const chosen = files.sort((a: any, b: any) => (b.width || 0) - (a.width || 0))[0];
+    const chosen = selectMediaRendition(files, aspectRatio);
     return {
       id: `pexels-video-${video.id}`, provider: "Pexels" as const, kind: "video" as const,
       title: "Pexels video", thumbnailUrl: video.image, mediaUrl: chosen?.link,
