@@ -1,5 +1,5 @@
 import type { VideoScene as RemotionScene } from "../video-engine/remotion/types";
-import { applyVideoEditorBatch, type VideoEditorCommand, type VideoProjectDocument } from "./video-editor-commands";
+import { applyVideoEditorBatch, type VideoEditorCommand, type VideoProjectDocument } from "./video-editor-commands.ts";
 
 type EditorScene = {
   id: number; title: string; duration: string; kind: "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
