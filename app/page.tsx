@@ -222,6 +222,7 @@ export default function Home() {
   const [showCaptions, setShowCaptions] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
+  const [bgMusicPreviewUrl, setBgMusicPreviewUrl] = useState("");
   const [showBeautifier, setShowBeautifier] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<StudioWorkspace>("edit");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -278,6 +279,7 @@ export default function Home() {
   const mediaRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
+  const musicPreviewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -327,6 +329,22 @@ export default function Home() {
     const durMs = Math.max(1000, baseSec * 1000);
     return Math.min(count - 1, Math.floor((liveAudioMs / durMs) * count));
   }, [selectedBullets.length, selected?.audioDurationSec, selected?.duration, liveAudioMs]);
+
+  useEffect(() => {
+    if (!bgMusicFile) {
+      setBgMusicPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(bgMusicFile);
+    setBgMusicPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bgMusicFile]);
+
+  useEffect(() => {
+    if (musicPreviewAudioRef.current) {
+      musicPreviewAudioRef.current.volume = Math.max(0, Math.min(1, musicVolume));
+    }
+  }, [musicVolume, bgMusicPreviewUrl]);
 
   useEffect(() => {
     setTransitionKey((value) => value + 1);
@@ -2171,9 +2189,15 @@ export default function Home() {
                 <button onClick={() => { setBgMusicFile(undefined); void removeProjectMedia(currentProjectId, "music"); }} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
-                <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
-                  <input type="range" min={5} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
-                </label>
+                <>
+                  <div className="audio-preview-inline">
+                    <Music2 size={15} />
+                    <audio ref={musicPreviewAudioRef} controls preload="metadata" src={bgMusicPreviewUrl} style={{ width: "100%" }} aria-label="Preview background music" />
+                  </div>
+                  <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
+                    <input type="range" min={0} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
+                  </label>
+                </>
               )}
             </div>
 
