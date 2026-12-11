@@ -139,6 +139,8 @@ No source files have been deleted. The source repository remains the complete re
 - The layer editor is connected to the editor panel, live preview, MP4 scene conversion, and server-side payload validation. Pointer dragging and arrow-key nudging are implemented; browser-level interaction and automated regression coverage remain open.
 - Editor preview and Remotion export now use the same top-left percentage anchor and matching alignment/padding rules for overlay layers; verify the visual parity with an actual browser preview and rendered MP4 before declaring it fully tested.
 - Added bounds-aware normalization, pointer placement, and keyboard nudging so an overlay remains inside the scene canvas even when its width or height is large.
+- Extended the educational quality-review request to include the actual scene background, normalized overlay layers, and caption cues; the API now validates/normalizes those layers before inspection.
+- Corrected the navy-theme contrast mapping and added a warning when an overlay's full bounds exceed the scene canvas.
 - Matched editor preview and Remotion export anchors, alignment, padding, and box sizing to reduce preview/export drift.
 - These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
 
