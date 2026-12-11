@@ -401,3 +401,13 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Added a Node built-in test suite and CI step for migrated layer normalization/CRUD, pointer and keyboard movement, contiguous timeline math, narration duration, media-query relevance, and aspect-aware rendition selection.
 - The first run exposed a test expectation error, not an implementation failure: the timeline resize helper converts 10 pixels at 100% zoom into one second, while the test initially supplied 100 pixels but expected one second.
 - Corrected the fixture to use a 10-pixel drag. The next current-head CI run must confirm the complete suite passes.
+
+
+## Editor command-engine regression coverage — 2026-12-11
+
+- Rechecked the source `src/editor/command-engine.ts` against the destination-native `lib/video-editor-commands.ts` and `lib/video-editor-command-schema.ts`.
+- The destination already contains the translated immutable command model, strict Zod validation, bounded atomic batches, and bounded undo/redo history. The previous migration suite did not exercise these commands directly.
+- Added `tests/editor-command-regression.test.mjs` and included it in `npm run test:migration`. The new cases cover project rename/aspect ratio, scene add/patch/duplicate/move/delete, last-scene and duplicate-ID guards, adjacent merge, narration split and stale audio/caption invalidation, atomic batch failure, bounded undo/redo, and rejection of malformed untrusted commands.
+- Changed only the two command modules' imports from TypeScript path aliases to equivalent relative imports so Node's built-in test runner can load the same production modules. Runtime behavior and the Next.js alias configuration are unchanged.
+- The command engine remains a validated reusable module; the main editor's ordinary UI mutations still use its existing `commit` / `updateSelected` state pathway. Do not claim the command engine is yet the single mutation path for all editor controls.
+- Current migration head after this addition: `2e5ea036c8705a6fe4e97d8fd687fc9cac5cc20`. GitHub Actions runs for this exact head were not yet visible at the time of this register update; treat the new command tests and current-head build as pending until their run results are reported.
