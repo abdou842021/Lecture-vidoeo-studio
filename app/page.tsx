@@ -353,7 +353,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleEditorShortcuts);
     return () => window.removeEventListener("keydown", handleEditorShortcuts);
-  }, [activeScene, activeIndex, scenes, selected, history, future]);
+  }, [activeScene, activeIndex, scenes, selected, history, future, undo, redo, duplicateScene, moveScene, commit, deleteScene]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
