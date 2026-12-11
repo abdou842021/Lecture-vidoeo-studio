@@ -85,7 +85,6 @@ export function applyEditorSceneTransaction<T extends EditorScene>(
     scenes: current.map(toEngineScene), revision: 0,
   };
   const commands: VideoEditorCommand[] = [];
-  const desiredEngineScenes = desired.map(toEngineScene);
   const desiredIds = new Set(desired.map((scene) => String(scene.id)));
   const currentIds = new Set(current.map((scene) => String(scene.id)));
 
@@ -95,6 +94,7 @@ export function applyEditorSceneTransaction<T extends EditorScene>(
       ? { ...scene, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined }
       : scene;
   });
+  const desiredEngineScenes = metadataScenes.map(toEngineScene);
   for (let index = 0; index < metadataScenes.length; index += 1) {
     const scene = metadataScenes[index]!;
     const id = String(scene.id);
