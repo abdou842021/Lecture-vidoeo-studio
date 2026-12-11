@@ -333,3 +333,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Manual selection remains explicit; the ranking does not auto-attach a result based only on score. The source's stronger auto-attachment confidence gate is not needed by this destination's manual media-library workflow.
 - No new test framework was added: the destination package currently has no Vitest/Jest test runner. Build and real workflow checks are being used while a lightweight test strategy is evaluated.
 - Pending verification: current-head build, E2E, and manual review of ranking for Arabic/English queries and portrait/square assets.
+
+## Aspect-aware provider queries and rendition selection — 2026-12-11
+
+- Extended the adapted media relevance module with `selectMediaRendition`, which chooses an adequate rendition near the requested output aspect ratio and avoids selecting the largest file by default.
+- Updated the destination media-search API to accept only the supported `16:9`, `9:16`, and `1:1` aspect-ratio values; unsupported values safely fall back to landscape.
+- Passed the project's actual ratio from the media library to the API and included it in the search cache key, preventing portrait/landscape result collisions.
+- Pexels and Pixabay requests now request the closest supported orientation; Pixabay video rendition selection uses dimensions rather than always preferring the large rendition.
+- Pending verification: current-head production build and E2E, plus provider-response checks. Third-party APIs may omit rendition dimensions; the helper has a URL-presence fallback for such results.
