@@ -1,3 +1,5 @@
+import { selectMediaRendition, type MediaAspectRatio } from "@/lib/media-relevance";
+
 export type MediaKind = "image" | "video";
 
 export type MediaAsset = {
@@ -62,12 +64,12 @@ async function getJson(url: string, headers?: HeadersInit) {
   return response.json();
 }
 
-async function searchPexels(query: string): Promise<MediaAsset[]> {
+async function searchPexels(query: string, aspectRatio: MediaAspectRatio): Promise<MediaAsset[]> {
   const key = process.env.PEXELS_API_KEY;
   if (!key) return [];
   const headers = { Authorization: key };
   const [photos, videos] = await Promise.all([
-    getJson(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers),
+    getJson(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=8&orientation=${aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "square" : "landscape"}`, headers),
     getJson(`https://api.pexels.com/v1/videos/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`, headers)
   ]);
   const photoAssets: MediaAsset[] = (photos.photos || []).map((photo: any) => ({
@@ -90,11 +92,11 @@ async function searchPexels(query: string): Promise<MediaAsset[]> {
   return [...photoAssets, ...videoAssets];
 }
 
-async function searchPixabay(query: string): Promise<MediaAsset[]> {
+async function searchPixabay(query: string, aspectRatio: MediaAspectRatio): Promise<MediaAsset[]> {
   const key = process.env.PIXABAY_API_KEY;
   if (!key) return [];
   const [photos, videos] = await Promise.all([
-    getJson(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&image_type=all&orientation=horizontal&per_page=8&safesearch=true`),
+    getJson(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&image_type=all&orientation=${aspectRatio === "9:16" ? "vertical" : "horizontal"}&per_page=8&safesearch=true`),
     getJson(`https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&per_page=8&safesearch=true`)
   ]);
   const photoAssets: MediaAsset[] = (photos.hits || []).map((photo: any) => ({
@@ -105,7 +107,7 @@ async function searchPixabay(query: string): Promise<MediaAsset[]> {
     width: photo.imageWidth, height: photo.imageHeight
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
   const videoAssets: MediaAsset[] = (videos.hits || []).map((video: any) => {
-    const file = video.videos?.large || video.videos?.medium || video.videos?.small;
+    const file = selectMediaRendition(Object.values(video.videos || {}) as Array<{ width?: number; height?: number; url?: string; thumbnail?: string; picture?: string }>, aspectRatio);
     return {
       id: `pixabay-video-${video.id}`, provider: "Pixabay" as const, kind: "video" as const,
       title: video.tags || "Pixabay video", thumbnailUrl: file?.thumbnail || file?.picture,
@@ -181,13 +183,13 @@ async function searchUnsplash(query: string): Promise<MediaAsset[]> {
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
 
-export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayload> {
+export async function searchFreeMedia(rawQuery: string, aspectRatio: MediaAspectRatio = "16:9"): Promise<MediaSearchPayload> {
   const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, 100);
   if (query.length < 2) {
     throw new Error("Enter at least two characters to search.");
   }
 
-  const cacheKey = query.toLocaleLowerCase();
+  const cacheKey = query.toLocaleLowerCase() + ":" + aspectRatio;
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.payload;
@@ -195,7 +197,7 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
 
   const providers: Record<string, string> = {};
   const [pexels, pixabay, commons, openverse, unsplash] = await Promise.allSettled([
-    searchPexels(query), searchPixabay(query), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
+    searchPexels(query, aspectRatio), searchPixabay(query, aspectRatio), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
   ]);
 
   const results: MediaAsset[] = [];
