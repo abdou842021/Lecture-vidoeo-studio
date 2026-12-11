@@ -46,6 +46,40 @@ function parseDuration(value) {
   return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * FPS;
 }
 
+function sanitizeDiagram(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const rawNodes = Array.isArray(value.nodes) ? value.nodes.slice(0, 12) : [];
+  const nodes = rawNodes.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const id = String(item.id ?? "").trim().slice(0, 40);
+    const label = String(item.label ?? "").trim().slice(0, 160);
+    if (!id || !label) return [];
+    const x = Number(item.x), y = Number(item.y);
+    return [{ id, label, ...(Number.isFinite(x) ? { x: Math.max(0, Math.min(100, x)) } : {}), ...(Number.isFinite(y) ? { y: Math.max(0, Math.min(100, y)) } : {}) }];
+  }).filter((node, index, all) => all.findIndex((other) => other.id === node.id) === index);
+  if (nodes.length < 2) return undefined;
+  const ids = new Set(nodes.map((node) => node.id));
+  const edges = (Array.isArray(value.edges) ? value.edges : []).slice(0, 16).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const from = String(item.from ?? ""), to = String(item.to ?? "");
+    if (!ids.has(from) || !ids.has(to)) return [];
+    const label = String(item.label ?? "").trim().slice(0, 120);
+    return [{ from, to, ...(label ? { label } : {}) }];
+  });
+  return { nodes, edges };
+}
+
+function sanitizeCues(value, durationMs) {
+  if (!Array.isArray(value)) return undefined;
+  const allowed = new Set(["show-title", "show-bullet", "highlight-node", "show-caption"]);
+  return value.slice(0, 100).flatMap((item) => {
+    if (!item || typeof item !== "object" || !Number.isFinite(Number(item.atMs))) return [];
+    const atMs = Math.max(0, Math.min(durationMs, Number(item.atMs)));
+    if (!allowed.has(String(item.kind))) return [];
+    return [{ atMs, kind: String(item.kind), ...(item.target ? { target: String(item.target).slice(0, 80) } : {}), ...(item.text ? { text: String(item.text).slice(0, 300) } : {}) }];
+  }).sort((a, b) => a.atMs - b.atMs);
+}
+
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
   const explicitBullets = Array.isArray(scene.bullets)
@@ -86,6 +120,8 @@ function toVideoScene(scene, index, showCaptions = true) {
     visualKind: kind,
     layout,
     diagramType,
+    diagram: sanitizeDiagram(scene.diagram),
+    cues: sanitizeCues(scene.cues, durationInFrames * 1000 / FPS),
     background,
     themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(scene.themeId)) ? String(scene.themeId) : undefined,
     accent,
