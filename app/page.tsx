@@ -1893,10 +1893,22 @@ export default function Home() {
                   <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
-                      {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
+                      {(selected?.diagram?.nodes?.length ? selected.diagram.nodes.map((node) => node.label) : selectedBullets.slice(0, 3)).slice(0, 6).map((b, i) => (
+                        <div key={selected?.diagram?.nodes?.[i]?.id ?? i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
                       ))}
                     </div>
+                    {selected?.diagram?.edges?.length ? (
+                      <div className="canvas-diagram-relations">
+                        {selected.diagram.edges.slice(0, 10).map((edge, i) => (
+                          <div key={`${edge.from}-${edge.to}-${i}`}>
+                            <strong>{selected.diagram?.nodes.find((node) => node.id === edge.from)?.label ?? edge.from}</strong>
+                            <span> → </span>
+                            <strong>{selected.diagram?.nodes.find((node) => node.id === edge.to)?.label ?? edge.to}</strong>
+                            {edge.label ? <small> · {edge.label}</small> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
                       {selectedBullets.slice(0, 3).map((b, i) => (
