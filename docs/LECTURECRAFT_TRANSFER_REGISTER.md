@@ -161,3 +161,12 @@ The GitHub Actions checks for the latest migration commit must be read after the
 - Split timeline zoom state from canvas-preview zoom, so each workspace control now changes only its own view.
 - Video, caption, and audio clip columns now use the same duration-derived width at each timeline zoom level, preserving vertical alignment while zooming.
 - This closes the timeline zoom-display gap only. Trim handles, snapping, drag-to-reorder on the timeline, and keyboard timeline editing remain open and require separate implementation and interaction tests.
+
+## Direct timeline editing parity (2026-12-11)
+
+- Added a right-edge trim handle to each video timeline clip. Dragging previews duration while keeping the corresponding caption and narration lanes aligned; pointer release commits one scene-duration change through the editor's existing history stack, and pointer cancellation discards the preview.
+- Trim calculations use the shared zoom-aware duration helper, snap to one-second increments, and clamp each scene between one second and thirty minutes.
+- Added the source editor's keyboard workflow: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y redo, Ctrl/Cmd+D duplicate, Alt+Up/Down reorder, Alt+Shift+Left/Right adjust duration, and Delete/Backspace remove a scene. Inputs and editable fields are excluded.
+- Editor-level scene merge now preserves visual layers from both source scenes and assigns unique IDs to imported layers.
+- These changes implement direct trim and keyboard editing in the destination's existing Next.js editor; they do not port the source React/TanStack UI components verbatim.
+- Still not verified in a browser: pointer capture across touch devices, trim/reorder gesture coexistence, keyboard behavior in modal dialogs, and full undo/redo regression. CI must be checked on this new head before claiming build health.
