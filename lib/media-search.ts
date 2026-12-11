@@ -168,7 +168,9 @@ async function searchOpenverse(query: string): Promise<MediaAsset[]> {
 async function searchUnsplash(query: string, aspectRatio: MediaAspectRatio): Promise<MediaAsset[]> {
   const key = process.env.UNSPLASH_ACCESS_KEY;
   if (!key) return [];
-  const data = await getJson("https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=${aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "squarish" : "landscape"}&content_filter=high", {
+  const orientation = aspectRatio === "9:16" ? "portrait" : aspectRatio === "1:1" ? "squarish" : "landscape";
+  const url = "https://api.unsplash.com/search/photos?query=" + encodeURIComponent(query) + "&per_page=10&orientation=" + orientation + "&content_filter=high";
+  const data = await getJson(url, {
     Authorization: "Client-ID " + key, "Accept-Version": "v1"
   });
   return (data.results || []).map((item: any) => ({
