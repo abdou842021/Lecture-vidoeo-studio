@@ -79,12 +79,14 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; kenBur
 const DiagramBlock: React.FC<{
   scene: VideoScene;
   accent: string;
+  palette: readonly string[];
   rtl: boolean;
   portrait: boolean;
   frame: number;
   activeStep: number;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
+}> = ({ scene, accent, palette, rtl, portrait, frame, activeStep }) => {
   const mode = scene.diagramType ?? "flowchart";
+  const itemColor = (index: number) => palette[index % palette.length] ?? accent;
   const items = scene.bullets.slice(0, 4);
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
@@ -94,7 +96,7 @@ const DiagramBlock: React.FC<{
     return {
       opacity: prog,
       transform: `translateY(${(1 - prog) * 18}px) scale(${i === activeStep ? 1.03 : 1})`,
-      boxShadow: i === activeStep ? `0 0 28px ${accent}44` : undefined
+      boxShadow: i === activeStep ? `0 0 28px ${itemColor(i)}44` : undefined
     };
   };
 
@@ -105,14 +107,14 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "66"}`,
               borderRadius: 18,
               background: i === activeStep ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.07)",
               padding: 20,
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
+            <div style={{ color: itemColor(i), fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
             <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 600, lineHeight: 1.35 }}>{item}</div>
           </div>
         ))}
@@ -122,19 +124,19 @@ const DiagramBlock: React.FC<{
 
   if (mode === "timeline") {
     return (
-      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${palette[0] ?? accent}`, paddingInlineStart: 22 }}>
         {items.map((item, i) => (
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
-              border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
+              border: i === activeStep ? `1px solid ${itemColor(i)}` : "1px solid transparent",
               borderRadius: 14,
               padding: "14px 18px",
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
+            <span style={{ color: itemColor(i), fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
             <span style={{ fontSize: portrait ? 24 : 26, fontWeight: 600 }}>{item}</span>
           </div>
         ))}
@@ -149,7 +151,7 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "55"}`,
               borderRadius: 16,
               background: i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
               padding: 18,
@@ -158,7 +160,7 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
+            <div style={{ color: itemColor(i), fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
             {item}
           </div>
         ))}
@@ -175,7 +177,7 @@ const DiagramBlock: React.FC<{
               flex: 1,
               width: portrait ? "100%" : undefined,
               minHeight: portrait ? 86 : 118,
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "66"}`,
               borderRadius: 20,
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
               display: "grid",
@@ -187,10 +189,10 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontSize: 17, display: "block" }}>{i + 1}</span>
+            <span style={{ color: itemColor(i), fontSize: 17, display: "block" }}>{i + 1}</span>
             {item}
           </div>
-          {i < arr.length - 1 ? <div style={{ color: accent, fontSize: 34 }}>{portrait ? "↓" : rtl ? "←" : "→"}</div> : null}
+          {i < arr.length - 1 ? <div style={{ color: itemColor(i), fontSize: 34 }}>{portrait ? "↓" : rtl ? "←" : "→"}</div> : null}
         </React.Fragment>
       ))}
     </div>
@@ -431,7 +433,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
-            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+            <DiagramBlock scene={scene} accent={accent} palette={lessonTheme?.diagramPalette ?? [accent]} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
               {scene.bullets.slice(0, 4).map((item, i) => {
