@@ -138,6 +138,8 @@ No source files have been deleted. The source repository remains the complete re
 - Added server-side render-payload validation for overlay layers: non-array payloads and more than 20 layers are rejected, and accepted layer data is normalized before MP4 rendering.
 - The layer editor is connected to the editor panel, live preview, MP4 scene conversion, and server-side payload validation. Pointer dragging and arrow-key nudging are implemented; browser-level interaction and automated regression coverage remain open.
 - Editor preview and Remotion export now use the same top-left percentage anchor and matching alignment/padding rules for overlay layers; verify the visual parity with an actual browser preview and rendered MP4 before declaring it fully tested.
+- Added bounds-aware normalization, pointer placement, and keyboard nudging so an overlay remains inside the scene canvas even when its width or height is large.
+- Matched editor preview and Remotion export anchors, alignment, padding, and box sizing to reduce preview/export drift.
 - These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
 
 ## Current verification boundary
