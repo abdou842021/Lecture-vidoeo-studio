@@ -8,6 +8,7 @@ import SceneLayerInspector from "@/components/SceneLayerInspector";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
+import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import { LESSON_THEME_IDS, getLessonTheme, type LessonThemeId } from "@/lib/lesson-themes";
@@ -455,6 +456,51 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || currentProjectId === "default" || currentProjectId.startsWith("bridge-")) return;
+    let cancelled = false;
+    const objectUrls: string[] = [];
+    void listProjectMedia(currentProjectId).then((items) => {
+      if (cancelled) return;
+      const mediaFiles: Record<number, File> = {};
+      const audioFiles: Record<number, File> = {};
+      let music: File | undefined;
+      const mediaUrls = new Map<number, string>();
+      const audioUrls = new Map<number, string>();
+      for (const { record, file } of items) {
+        if (record.kind === "music") {
+          music = file;
+        } else if (typeof record.sceneId === "number" && record.kind === "scene-media") {
+          mediaFiles[record.sceneId] = file;
+          const url = URL.createObjectURL(file);
+          objectUrls.push(url);
+          mediaUrls.set(record.sceneId, url);
+        } else if (typeof record.sceneId === "number" && record.kind === "scene-audio") {
+          audioFiles[record.sceneId] = file;
+          const url = URL.createObjectURL(file);
+          objectUrls.push(url);
+          audioUrls.set(record.sceneId, url);
+        }
+      }
+      setLocalMediaFiles(mediaFiles);
+      setLocalAudioFiles(audioFiles);
+      setBgMusicFile(music);
+      if (mediaUrls.size || audioUrls.size) {
+        setScenes((current) => current.map((scene) => ({
+          ...scene,
+          ...(mediaUrls.has(scene.id) ? { assetUrl: mediaUrls.get(scene.id), assetName: mediaFiles[scene.id]?.name } : {}),
+          ...(audioUrls.has(scene.id) ? { ttsAudioUrl: audioUrls.get(scene.id), ttsVoice: audioFiles[scene.id]?.name } : {})
+        })));
+      }
+    }).catch((error) => {
+      if (!cancelled) setNotice(error instanceof Error ? error.message : "Could not restore this project's local media.");
+    });
+    return () => {
+      cancelled = true;
+      for (const url of objectUrls) URL.revokeObjectURL(url);
+    };
+  }, [hydrated, currentProjectId]);
+
+  useEffect(() => {
     if (!hydrated) return;
     setSaveStatus("saving");
     try {
@@ -597,6 +643,7 @@ export default function Home() {
   function deleteSavedProject(rec: SavedProjectRecord) {
     if (!window.confirm(`Delete project "${rec.name}"? This cannot be undone.`)) return;
     const remaining = projects.filter(p => p.id !== rec.id);
+    void clearProjectMedia(rec.id);
     setProjects(remaining);
     try {
       localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: remaining[0]?.id || "default", items: remaining }));
@@ -902,6 +949,8 @@ export default function Home() {
       };
       if (mediaFile) setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
       if (audioFile) setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
+      if (mediaFile) void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
+      if (audioFile) void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
       const next = [...scenes];
       next.splice(index + 1, 0, copy);
       commit(next);
@@ -990,6 +1039,8 @@ export default function Home() {
       if (target.ttsAudioUrl?.startsWith("blob:")) URL.revokeObjectURL(target.ttsAudioUrl);
       setLocalMediaFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
       setLocalAudioFiles((current) => { const next = { ...current }; delete next[sceneId]; return next; });
+      void removeProjectMedia(currentProjectId, "scene-media", sceneId);
+      void removeProjectMedia(currentProjectId, "scene-audio", sceneId);
       const next = scenes.filter((scene) => scene.id !== sceneId);
       commit(next);
       setActiveScene(next[Math.max(0, index - 1)].id);
@@ -1015,6 +1066,7 @@ export default function Home() {
     if (kind === "audio") {
       const previewUrl = URL.createObjectURL(file);
       setLocalAudioFiles(current => ({ ...current, [selected.id]: file }));
+      void saveProjectMedia(currentProjectId, "scene-audio", file, selected.id).catch((error) => setNotice(error instanceof Error ? error.message : "Audio could not be saved locally."));
       updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name });
       setNotice(`Narration audio "${file.name}" attached to "${selected.title}".`);
       return;
@@ -1022,6 +1074,7 @@ export default function Home() {
     if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
     const previewUrl = URL.createObjectURL(file);
     setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
+    void saveProjectMedia(currentProjectId, "scene-media", file, selected.id).catch((error) => setNotice(error instanceof Error ? error.message : "Media could not be saved locally."));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
     setNotice(`${file.name} attached to "${selected.title}".`);
   }
@@ -1910,7 +1963,7 @@ export default function Home() {
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={() => { setBgMusicFile(undefined); void removeProjectMedia(currentProjectId, "music"); }} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
                 <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
@@ -1978,7 +2031,7 @@ export default function Home() {
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
+      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); void saveProjectMedia(currentProjectId, "music", file).then(() => setNotice(`Background music "${file.name}" saved in this browser and attached.`)).catch((error) => setNotice(error instanceof Error ? error.message : "Background music could not be saved locally.")); } event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
