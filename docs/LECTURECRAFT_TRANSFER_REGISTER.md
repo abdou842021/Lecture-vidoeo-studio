@@ -30,6 +30,7 @@ This register covers the relevant product behavior, implementation knowledge, de
 
 | Markdown and CSV lecture ingestion | `app/api/documents/extract/route.ts` now accepts `.md`, `.markdown`, and `.csv` as UTF-8 text alongside the existing PDF/DOCX/PPTX/TXT and image OCR paths. | Implemented in destination API; format-specific fixture tests and extraction parity review remain. |
 | Redacted service diagnostics | `lib/studio-diagnostics.ts` and `/api/studio/diagnostics` report configured AI providers and render-storage configuration without returning secret values. | Implemented as configuration diagnostics only; provider reachability and actual storage write/read probes are not yet performed. |
+| Browser-persistent media vault | `lib/local-media-vault.ts` stores project background music, per-scene media, and narration files in IndexedDB; `app/page.tsx` restores them when a saved local project is reopened and preserves them when scenes are duplicated. | Implemented for same-browser persistence across refreshes; it is not cloud sync or cross-device storage. Private cloud asset storage, authenticated ownership, and server-side durability remain open. |
 | Portable manifest and media-credit downloads | `app/page.tsx` now exports a time-indexed project manifest and deduplicated media credits from the current editor state. | UI actions added; needs browser verification and review of media attribution completeness. |
 
 ## Source capability inventory and destination mapping
@@ -271,3 +272,9 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 
 - Added a target-native scene clip context menu, adapting LectureCraft's `SceneClipContextMenu` actions to the destination's existing scene model and history/commit pathway. The menu is attached to timeline clips and performs actions by the clicked scene ID rather than relying on potentially stale selected-scene state. Duplicate now creates independent browser object URLs and carries the attached media/audio `File` references to the duplicate scene so export does not silently lose local uploads.
 - The context menu is a functional UI integration, but its browser interaction and keyboard accessibility have not yet been manually verified.
+
+## Local media continuity adaptation — 2026-12-11
+
+- Translated LectureCraft's durable project-asset behavior into a destination-native IndexedDB vault instead of copying its Supabase client, auth, or schema.
+- Background music, uploaded scene media, and per-scene narration are stored by project and scene identity; saved local projects restore the original files and preview URLs after refresh. Duplicate and delete operations now maintain the corresponding media records.
+- This is browser-local persistence only. It does not provide account-based private cloud storage, cross-device synchronization, or a server-side backup. The destination's current Render filesystem asset store remains separate and may be ephemeral when `RENDER_DATA_DIR` is not configured.
