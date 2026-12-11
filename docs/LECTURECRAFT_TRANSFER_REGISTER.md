@@ -134,6 +134,8 @@ No source files have been deleted. The source repository remains the complete re
 - Extended the editor's persisted `Scene` shape with the existing backward-compatible `SceneVisualLayer[]` type. The inspector writes changes through the existing `updateSelected` path, so they participate in the editor's autosave and undo history.
 - Added normalized layer rendering to the live canvas preview.
 - Updated `video-engine/render-long-lecture.mjs` to sanitize and carry the same layer data into the Remotion `VideoScene` payload, closing the previous gap where layers could exist in editor state but be omitted from MP4 rendering.
+
+- Added server-side render-payload validation for overlay layers: non-array payloads and more than 20 layers are rejected, and accepted layer data is normalized before MP4 rendering.
 - The layer editor is now connected to both preview and the MP4 scene-conversion path. Pointer dragging, keyboard nudging, and automated regression coverage are still open; do not mark those subfeatures complete yet.
 - These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
 
