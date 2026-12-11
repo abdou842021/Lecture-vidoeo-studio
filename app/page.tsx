@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -633,6 +634,27 @@ export default function Home() {
     });
     setShowTemplatesModal(false);
     setNotice(`Applied "${tpl.name}" layout to "${selected.title}".`);
+  }
+
+  function applyLearningPreset(presetId: EducationalPresetId) {
+    if (!selected) return;
+    const preset = EDUCATIONAL_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    const kindByVisual = { title: "title", concept: "text", process: "diagram", quote: "caption", data: "diagram" } as const;
+    const nextKind = kindByVisual[preset.visualKind];
+    updateSelected({
+      layout: preset.layout as SceneLayout,
+      kind: selected.kind === "image" || selected.kind === "video" || selected.kind === "audio" ? selected.kind : nextKind,
+      diagramType: preset.diagramType as DiagramStyle | undefined,
+      background: preset.background,
+      accentColor: preset.accent,
+      duration: formatDuration(Math.max(durationSeconds(selected.duration), preset.suggestedDurationSeconds)),
+      bullets: selected.bullets?.length ? selected.bullets : [...preset.suggestedBullets],
+      visualText: selected.visualText || preset.label,
+      description: selected.description || preset.purpose
+    });
+    setShowTemplatesModal(false);
+    setNotice(`Applied educational preset "${preset.label}" to "${selected.title}".`);
   }
 
   function splitSelectedScene() {
@@ -1555,6 +1577,24 @@ export default function Home() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="inspector-section" style={{ marginTop: 18 }}>
+              <div className="section-label">EDUCATIONAL DESIGN PRESETS</div>
+              <p className="field-hint">Choose a teaching structure. Existing scene text and attached media are preserved.</p>
+              <div className="templates-grid">
+                {EDUCATIONAL_PRESETS.map((preset) => (
+                  <div className="template-card" key={preset.id}>
+                    <div className="template-swatch" style={{ borderColor: preset.accent }}>
+                      <span style={{ color: preset.accent }}>{preset.id.toUpperCase()}</span>
+                      <strong>{preset.label}</strong>
+                      <small>{preset.purpose}</small>
+                    </div>
+                    <div className="template-actions">
+                      <button type="button" className="beautify-button" onClick={() => applyLearningPreset(preset.id)}>Apply to scene</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
         </div>
