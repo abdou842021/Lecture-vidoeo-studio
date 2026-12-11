@@ -96,6 +96,8 @@ This register covers the relevant product behavior, implementation knowledge, de
 
 No source file is eligible for deletion merely because a destination module with a similar name exists. Delete a source implementation only when all of the following are recorded: (1) mapped destination implementation, (2) equivalent behavior for its important edge cases, (3) automated tests or reproducible verification, (4) destination build and render checks pass, and (5) no remaining source dependency. Until then, keep LectureCraft intact as a recoverable reference.
 
+| Validated visual-layer editor operations | `lib/scene-layer-editor.ts` adds bounded layer creation/normalization, duplicate-ID rejection, add/update/remove/reorder, pointer positioning, and keyboard nudging against the target `VideoScene` contract. | Implemented as target-native operations; interactive React inspector is not yet mounted in the editor. |
+
 ## Current honest status
 
 - A working migration branch exists in Lecture Video.
@@ -103,3 +105,24 @@ No source file is eligible for deletion merely because a destination module with
 - The preset and quality modules are not yet connected to the full editor UI/export flow.
 - Command engine parity, interactive layer editing, themes, structured teacher analysis, durable user project persistence, diagnostics, and full regression tests remain open.
 - No LectureCraft files have been deleted. No production build, browser render, or end-to-end test has been run for this branch yet.
+
+## Latest source-to-target comparison (2026-12-11)
+
+The source repository contains 170 tracked files; 78 tracked files are present in the target migration branch. This raw file-count comparison is not a feature-completion percentage: the source includes generated framework output, generic UI primitives, lockfiles, database migrations, and platform-specific files that must not be copied. The relevant product inventory is the behavior matrix above.
+
+The following source capabilities remain explicitly open and must not be marked transferred merely because a related helper exists:
+- Full React layer inspector mounted in the editor, with live stage, pointer drag capture, keyboard movement, text/position/size/rotation/opacity/color controls, and z-order.
+- Full command-schema parity and editor command-history integration with the actual editor state; ensure atomic batch failures leave state unchanged and preserve narration/media invalidation rules.
+- Scene context menu and full timeline interaction parity (snapping, trim handles, zoom, keyboard shortcuts, focus management).
+- Focused Edit/Media/Motion/Audio/Deliver workspace navigation and responsive accessibility behavior.
+- Theme resolver applied consistently to editor, preview, diagrams, and Remotion render.
+- Full educational quality-review UI and pre-export policy.
+- Structured teacher-level analysis UI and schema-validated AI storyboard/diagram generation.
+- Extraction edge-case parity and fixture tests, including malformed office packages, page ordering, scanned PDF warnings, and truncation.
+- Media provider attribution/license/source persistence and aspect-aware matching end-to-end.
+- Per-scene narration and project-level background music controls/mixing parity.
+- Unified portable export artifacts and verified render/browser parity.
+- Durable authenticated project/asset persistence and cloud recovery; filesystem diagnostics are not a substitute.
+- Source-specific operational audit findings and acceptance tests translated into target-native tests.
+
+No source files have been deleted. The source repository remains the complete reference until every relevant behavior above is implemented and verified in the destination.
