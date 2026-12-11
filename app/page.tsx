@@ -728,7 +728,7 @@ export default function Home() {
     editTimerRef.current = null;
     editGroupRef.current = false;
     try {
-      const validated = applyEditorSceneTransaction(scenes, next);
+      const validated = applyEditorSceneTransaction(scenes, next, { preserveAudioOnNarrationChange: true });
       if (validated === scenes) return;
       setHistory((items) => [...items.slice(-29), scenes]);
       setFuture([]);
@@ -939,7 +939,7 @@ export default function Home() {
     const previous = history[history.length - 1];
     if (!previous) return;
     try {
-      const restored = applyEditorSceneTransaction(scenes, previous);
+      const restored = applyEditorSceneTransaction(scenes, previous, { preserveAudioOnNarrationChange: true });
       setFuture((items) => [scenes, ...items]);
       setScenes(restored);
       setHistory((items) => items.slice(0, -1));
