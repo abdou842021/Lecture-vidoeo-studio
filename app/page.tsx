@@ -347,6 +347,16 @@ export default function Home() {
   }, [musicVolume, bgMusicPreviewUrl]);
 
   useEffect(() => {
+    const player = musicPreviewAudioRef.current;
+    if (!player) return;
+    if (playing && bgMusicPreviewUrl) {
+      void player.play().catch(() => setNotice("Background music could not start; use the music preview controls."));
+    } else {
+      player.pause();
+    }
+  }, [playing, bgMusicPreviewUrl]);
+
+  useEffect(() => {
     setTransitionKey((value) => value + 1);
     setSceneElapsedSec(0);
     setLiveAudioMs(0);
@@ -1722,6 +1732,9 @@ export default function Home() {
         setBgMusicFile(undefined);
         setProjectName(importedName || "Imported educational video");
         if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
+        if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
+        if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(0.8, data.musicVolume)));
+        if (data.quality === "1080p" || data.quality === "720p") setExportQuality(data.quality);
         setActiveScene(validatedScenes[0].id);
         setHistory([]);
         setFuture([]);
@@ -2293,7 +2306,7 @@ export default function Home() {
                 <>
                   <div className="audio-preview-inline">
                     <Music2 size={15} />
-                    <audio ref={musicPreviewAudioRef} controls preload="metadata" src={bgMusicPreviewUrl} style={{ width: "100%" }} aria-label="Preview background music" />
+                    <audio ref={musicPreviewAudioRef} controls loop preload="metadata" src={bgMusicPreviewUrl} style={{ width: "100%" }} aria-label="Preview background music" />
                   </div>
                   <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
                     <input type="range" min={0} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
