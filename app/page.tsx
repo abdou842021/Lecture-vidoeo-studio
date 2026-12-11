@@ -7,7 +7,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
-import { resizeTimelineClipDurationMs } from "@/lib/video-timeline";
+import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs } from "@/lib/video-timeline";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
@@ -954,7 +954,8 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
-      const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
+      const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
+      const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(target.duration) * 1000, audioDurationMs) / 1000));
       setScenes(current => current.map(s => s.id === target.id ? {
         ...s,
         ttsAudioId: data.ttsAudioId,
@@ -991,7 +992,8 @@ export default function Home() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
-        const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
+        const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
+        const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(scene.duration) * 1000, audioDurationMs) / 1000));
         setScenes(current => current.map(s => s.id === scene.id ? {
           ...s,
           ttsAudioId: data.ttsAudioId,
