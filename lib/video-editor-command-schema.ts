@@ -30,6 +30,18 @@ const visualLayerSchema = z.object({
   message: "Visual layers must remain inside the scene canvas.",
 });
 
+const diagramSchema = z.object({
+  nodes: z.array(z.object({ id: z.string().trim().min(1).max(40), label: z.string().trim().min(1).max(160), x: z.number().finite().min(0).max(100).optional(), y: z.number().finite().min(0).max(100).optional() }).strict()).min(2).max(12),
+  edges: z.array(z.object({ from: z.string().trim().min(1).max(40), to: z.string().trim().min(1).max(40), label: z.string().max(120).optional() }).strict()).max(16),
+}).strict().superRefine((diagram, context) => {
+  const ids = new Set(diagram.nodes.map((node) => node.id));
+  if (ids.size !== diagram.nodes.length) context.addIssue({ code: "custom", message: "Diagram node IDs must be unique.", path: ["nodes"] });
+  diagram.edges.forEach((edge, index) => {
+    if (!ids.has(edge.from) || !ids.has(edge.to)) context.addIssue({ code: "custom", message: "Diagram edges must reference existing nodes.", path: ["edges", index] });
+  });
+});
+const visualCueSchema = z.object({ atMs: z.number().finite().min(0), kind: z.enum(["show-title", "show-bullet", "highlight-node", "show-caption"]), target: z.string().max(80).optional(), text: z.string().max(300).optional() }).strict();
+
 const videoSceneSchema = z.object({
   id: z.string().trim().min(1).max(120),
   title: z.string().trim().min(1).max(240),
@@ -40,6 +52,8 @@ const videoSceneSchema = z.object({
   visualKind: z.enum(["title", "concept", "process", "quote", "data"]),
   layout: z.enum(["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"]).optional(),
   diagramType: z.enum(["flowchart", "comparison", "timeline", "cards"]).optional(),
+  diagram: diagramSchema.optional(),
+  cues: z.array(visualCueSchema).max(100).optional(),
   background: z.enum(["navy", "blue", "light", "dark"]).optional(),
   themeId: z.enum(["clear-light", "calm-blue", "high-contrast", "dark-lecture"]).optional(),
   accent: hexColor.optional(),
