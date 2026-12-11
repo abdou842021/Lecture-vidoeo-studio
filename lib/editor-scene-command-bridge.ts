@@ -9,7 +9,6 @@ type EditorScene = {
   textAlign?: RemotionScene["textAlign"]; mediaFit?: RemotionScene["mediaFit"]; assetUrl?: string;
   captions?: RemotionScene["captions"]; layers?: RemotionScene["layers"]; background: string;
   themeId?: RemotionScene["themeId"]; transition: RemotionScene["transition"];
-  [key: string]: unknown;
 };
 
 const seconds = (value: string) => {
@@ -66,16 +65,13 @@ export function applyEditorSceneTransaction<T extends EditorScene>(current: T[],
   const desiredIds = new Set(desired.map((scene) => String(scene.id)));
   const currentIds = new Set(current.map((scene) => String(scene.id)));
 
-  for (const scene of current) {
-    if (!desiredIds.has(String(scene.id))) commands.push({ type: "scene.delete", sceneId: String(scene.id) });
-  }
   for (let index = 0; index < desired.length; index += 1) {
     const scene = desired[index]!;
     const id = String(scene.id);
     const previous = current.find((item) => String(item.id) === id);
     const mapped = toEngineScene(scene);
     if (!previous) {
-      commands.push({ type: "scene.add", scene: mapped, at: Math.min(index, current.length) });
+      commands.push({ type: "scene.add", scene: mapped });
     } else {
       const oldMapped = toEngineScene(previous);
       const patch: Partial<Omit<RemotionScene, "id">> = {};
@@ -89,11 +85,13 @@ export function applyEditorSceneTransaction<T extends EditorScene>(current: T[],
     }
   }
 
-  // Reorder after additions/deletions so each destination index is valid.
-  const workingIds = current.filter((scene) => desiredIds.has(String(scene.id))).map((scene) => String(scene.id));
-  for (let i = 0; i < desired.length; i += 1) {
-    const id = String(desired[i]!.id);
-    if (!currentIds.has(id)) workingIds.splice(Math.min(i, workingIds.length), 0, id);
+  // Add first so a replacement transaction never attempts to delete the final scene.
+  const workingIds = [...current.map((scene) => String(scene.id)), ...desired.filter((scene) => !currentIds.has(String(scene.id))).map((scene) => String(scene.id))];
+  for (const scene of current) {
+    if (!desiredIds.has(String(scene.id))) {
+      commands.push({ type: "scene.delete", sceneId: String(scene.id) });
+      workingIds.splice(workingIds.indexOf(String(scene.id)), 1);
+    }
   }
   for (let index = 0; index < desired.length; index += 1) {
     const id = String(desired[index]!.id);
