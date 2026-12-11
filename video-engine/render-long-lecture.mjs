@@ -12,6 +12,34 @@ const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
   ? Math.max(1, Math.min(2, configuredConcurrency))
   : 1;
 
+function sanitizeLayers(input) {
+  if (!Array.isArray(input)) return undefined;
+  const clamp = (value, min, max, fallback = min) => {
+    const number = Number(value);
+    return Math.min(max, Math.max(min, Number.isFinite(number) ? number : fallback));
+  };
+  const ids = new Set();
+  return input.slice(0, 20).flatMap((item) => {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) || typeof item.text !== "string") return [];
+    ids.add(item.id);
+    const color = (value, fallback) => typeof value === "string" && (/^#[0-9a-f]{6}$/i.test(value) || value === "transparent") ? value : fallback;
+    return [{
+      id: item.id.slice(0, 100),
+      kind: item.kind === "callout" ? "callout" : "text",
+      text: item.text.slice(0, 500),
+      x: clamp(item.x, 0, 100), y: clamp(item.y, 0, 100),
+      width: clamp(item.width, 5, 100, 40), height: clamp(item.height, 3, 100, 14),
+      fontSize: clamp(item.fontSize, 10, 100, 30),
+      color: color(item.color, "#ffffff"),
+      backgroundColor: color(item.backgroundColor, "transparent"),
+      opacity: clamp(item.opacity, 0, 1, 1),
+      rotation: clamp(item.rotation, -180, 180),
+      zIndex: Math.round(clamp(item.zIndex, 0, 40)),
+      align: ["left", "right", "center"].includes(item.align) ? item.align : "center"
+    }];
+  });
+}
+
 function parseDuration(value) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
   if (!match || Number(match[2]) > 59) throw new Error("Invalid scene duration: " + value + ". Expected mm:ss.");
@@ -69,6 +97,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType: scene.kind === "video" ? "video" : scene.kind !== "audio" && scene.assetUrl ? "image" : undefined,
     captions,
+    layers: sanitizeLayers(scene.layers),
     showCaptions,
     transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
