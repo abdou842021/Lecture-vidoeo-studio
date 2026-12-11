@@ -1191,18 +1191,22 @@ export default function Home() {
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
       const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
       const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(target.duration) * 1000, audioDurationMs) / 1000));
-      setScenes(current => current.map(s => s.id === target.id ? {
-        ...s,
-        ttsAudioId: data.ttsAudioId,
-        ttsAudioUrl: data.audioUrl,
-        ttsVoice: data.voice,
-        narrationVoice: target.narrationVoice ?? selectedVoice,
-        narrationRate: target.narrationRate ?? selectedRate,
-        narrationPitch: target.narrationPitch ?? selectedPitch,
-        audioDurationSec: data.durationSeconds,
-        captions: data.captions,
-        duration: syncedDuration
-      } : s));
+      setScenes(current => {
+        const desired = current.map(s => s.id === target.id ? {
+          ...s,
+          ttsAudioId: data.ttsAudioId,
+          ttsAudioUrl: data.audioUrl,
+          ttsVoice: data.voice,
+          narrationVoice: target.narrationVoice ?? selectedVoice,
+          narrationRate: target.narrationRate ?? selectedRate,
+          narrationPitch: target.narrationPitch ?? selectedPitch,
+          audioDurationSec: data.durationSeconds,
+          captions: data.captions,
+          duration: syncedDuration
+        } : s);
+        try { return applyEditorSceneTransaction(current, desired); }
+        catch (error) { setNotice(error instanceof Error ? error.message : "The voice result could not be applied."); return current; }
+      });
       setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) ready for "${target.title}".`);
       return data;
     } catch (err) {
@@ -1229,18 +1233,22 @@ export default function Home() {
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
         const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
         const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(scene.duration) * 1000, audioDurationMs) / 1000));
-        setScenes(current => current.map(s => s.id === scene.id ? {
-          ...s,
-          ttsAudioId: data.ttsAudioId,
-          ttsAudioUrl: data.audioUrl,
-          ttsVoice: data.voice,
-          narrationVoice: scene.narrationVoice ?? selectedVoice,
-          narrationRate: scene.narrationRate ?? selectedRate,
-          narrationPitch: scene.narrationPitch ?? selectedPitch,
-          audioDurationSec: data.durationSeconds,
-          captions: data.captions,
-          duration: syncedDuration
-        } : s));
+        setScenes(current => {
+          const desired = current.map(s => s.id === scene.id ? {
+            ...s,
+            ttsAudioId: data.ttsAudioId,
+            ttsAudioUrl: data.audioUrl,
+            ttsVoice: data.voice,
+            narrationVoice: scene.narrationVoice ?? selectedVoice,
+            narrationRate: scene.narrationRate ?? selectedRate,
+            narrationPitch: scene.narrationPitch ?? selectedPitch,
+            audioDurationSec: data.durationSeconds,
+            captions: data.captions,
+            duration: syncedDuration
+          } : s);
+          try { return applyEditorSceneTransaction(current, desired); }
+          catch (error) { setNotice(error instanceof Error ? error.message : "The voice result could not be applied."); return current; }
+        });
         okCount += 1;
       }
       if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
