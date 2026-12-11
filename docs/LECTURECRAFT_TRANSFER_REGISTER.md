@@ -278,3 +278,11 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - Translated LectureCraft's durable project-asset behavior into a destination-native IndexedDB vault instead of copying its Supabase client, auth, or schema.
 - Background music, uploaded scene media, and per-scene narration are stored by project and scene identity; saved local projects restore the original files and preview URLs after refresh. Duplicate and delete operations now maintain the corresponding media records.
 - This is browser-local persistence only. It does not provide account-based private cloud storage, cross-device synchronization, or a server-side backup. The destination's current Render filesystem asset store remains separate and may be ephemeral when `RENDER_DATA_DIR` is not configured.
+
+## IndexedDB deletion transaction hardening — 2026-12-11
+
+- Reviewed the local media vault's project-clear path after wiring refresh persistence.
+- Replaced the prior two-database-read sequence with one read/write IndexedDB transaction: it reads the store and deletes only records matching the requested project ID within that transaction.
+- Added explicit handling for read failure, transaction abort, and transaction failure so callers receive a rejected promise rather than a false success.
+- This reduces the window for races between listing and deletion and avoids opening a second database connection during a clear operation.
+- The change is source-reviewed but still requires the next CI build and a browser-level IndexedDB regression test; it does not change the browser-local-only persistence boundary.
