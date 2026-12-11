@@ -580,3 +580,11 @@ The source acceptance suite also explicitly requires a multi-command batch to cr
 Commit: `e912e90f35fbd0d54b4b8a7ce5ec4f039997d9ef`. Build workflow run `48881647852` was started for this commit; its result is pending at the time of this note. Do not mark the new tests verified until that workflow completes.
 
 This audit found no reason to copy the source command engine or Zod schema verbatim: the destination has equivalent native commands and stricter validation for its richer video-scene schema. Remaining command-engine risk is browser-level integration and async mutation concurrency, not missing command types.
+
+## PDF extraction reliability correction — 2026-12-11
+
+Reviewed destination `app/api/documents/extract/route.ts` against source `src/lib/lecture-extract.ts` and its extraction tests. The destination already provides richer server-side extraction (PDF positional reading order, DOCX, PPTX, text/Markdown/CSV, and Gemini-backed image OCR), but its PDF page lifecycle had one reliability gap: a page was cleaned up only after successful text extraction. A failure in `getTextContent()` could skip page cleanup even though the document itself was destroyed in the outer `finally`.
+
+Updated the PDF loop so every acquired page is cleaned up in its own `finally`, while the document remains protected by the outer `finally`. The returned `pages` count now reports pages actually processed before a text-size cutoff rather than the PDF's total page count. This makes response metadata accurate for truncated extraction.
+
+Commit: `628af651f73864001826edf53844e9a3787d7147`. A fresh workflow run for this commit has not yet appeared in the available run listing, so this change is recorded as implemented but not CI-verified. OCR still depends on a server-side `GEMINI_API_KEY`; scanned PDF pages are warned about but are not automatically OCR-processed by this route.
