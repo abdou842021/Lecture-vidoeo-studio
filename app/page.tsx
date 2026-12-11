@@ -1806,6 +1806,46 @@ export default function Home() {
       return;
     }
 
+    // Always validate the exact current scene snapshot before starting a render.
+    // A previous manual review may be stale after subsequent edits.
+    try {
+      const preflightResponse = await fetch("/api/video/quality", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenes: scenes.map((scene) => ({
+            id: String(scene.id),
+            title: scene.title,
+            subtitle: scene.visualText,
+            bullets: sceneBullets(scene),
+            narration: scene.description,
+            durationInFrames: durationSeconds(scene.duration) * 30,
+            visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
+            layout: scene.layout,
+            diagramType: scene.diagramType,
+            diagram: scene.diagram,
+            cues: scene.cues,
+            grammarVisual: scene.grammarVisual,
+            background: scene.background,
+            themeId: scene.themeId,
+            layers: normalizeSceneLayers(scene.layers),
+            captions: scene.captions,
+            mediaSrc: scene.assetUrl
+          }))
+        })
+      });
+      const preflight = await preflightResponse.json();
+      if (!preflightResponse.ok) throw new Error(preflight.error || "Educational quality validation failed.");
+      setQualityReport(preflight.report);
+      if (preflight.report.errorCount > 0) {
+        setNotice(`Export blocked: fix the ${preflight.report.errorCount} critical quality error(s) before rendering.`);
+        return;
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? `Export paused: ${error.message}` : "Export paused because the quality check failed.");
+      return;
+    }
+
     setShowExportModal(false);
     setIsExporting(true);
     setExportProgress(1);
