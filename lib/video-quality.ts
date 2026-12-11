@@ -1,4 +1,5 @@
 import type { VideoScene } from "@/video-engine/remotion/types";
+import { contrastRatio, getLessonTheme } from "@/lib/lesson-themes";
 
 export type VideoQualitySeverity = "error" | "warning" | "info";
 export type VideoQualityIssue = {
@@ -28,6 +29,9 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
   const issues: VideoQualityIssue[] = [];
   let totalFrames = 0;
   const ids = new Set<string>();
+  const previousMedia = new Set<string>();
+  let previousVisualKind: string | undefined;
+  let consecutiveVisualKinds = 0;
 
   if (!scenes.length) {
     issues.push({ code: "project.empty", severity: "error", message: "The video has no scenes.", suggestion: "Create at least one scene before preview or export." });
@@ -47,6 +51,15 @@ export function inspectEducationalVideo(scenes: VideoScene[]): VideoQualityRepor
     if (!scene.title.trim()) {
       issues.push({ code: "scene.title.empty", severity: "warning", sceneId, message: "The scene has no title.", suggestion: "Add a concise title or remove the empty heading area." });
     }
+    const themeId = scene.background === "light" ? "clear-light" : scene.background === "blue" ? "calm-blue" : scene.background === "dark" ? "dark-lecture" : undefined;
+    const theme = getLessonTheme(themeId);
+    if (contrastRatio(theme.foreground, theme.background) < 4.5) issues.push({ code: "scene.contrast.low", severity: "warning", sceneId, message: "Text contrast may be insufficient for comfortable reading.", suggestion: "Use a high-contrast theme or adjust foreground/background colors." });
+    if (scene.mediaSrc && previousMedia.has(scene.mediaSrc)) issues.push({ code: "scene.media.repeated", severity: "info", sceneId, message: "This scene reuses a visual asset already used earlier.", suggestion: "Consider a different visual where it improves understanding." });
+    if (scene.mediaSrc) previousMedia.add(scene.mediaSrc);
+    consecutiveVisualKinds = previousVisualKind === scene.visualKind ? consecutiveVisualKinds + 1 : 1;
+    if (consecutiveVisualKinds >= 3) issues.push({ code: "scene.visual.repetitive", severity: "info", sceneId, message: "Three or more consecutive scenes use the same visual mode.", suggestion: "Vary the visual explanation when it helps clarify the lesson." });
+    previousVisualKind = scene.visualKind;
+    if (scene.captions?.some(cue => !Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.startMs < 0 || cue.endMs <= cue.startMs || cue.endMs > duration / 30 * 1000)) issues.push({ code: "scene.caption.timing", severity: "warning", sceneId, message: "One or more caption cues have invalid timing or exceed the scene duration.", suggestion: "Keep each caption cue within the scene and ensure its end follows its start." });
     const narrationWords = words(scene.narration ?? "");
     const estimatedSeconds = narrationWords / WORDS_PER_MINUTE * 60;
     const durationSeconds = duration / 30;
