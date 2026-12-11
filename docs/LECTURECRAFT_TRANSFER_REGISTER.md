@@ -372,3 +372,9 @@ No source files were removed. Do not treat the filtered path comparison as a tra
 - This correction is included in `lib/media-relevance.ts`; it is a compatibility fix discovered by the file-by-file comparison, not a new UI feature.
 - Current media-provider path is now: scene-aware query → ratio-aware provider request → aspect/size rendition choice → relevance ranking → user-confirmed attach.
 - Fresh CI results for the latest media-provider changes are not yet available; do not treat the earlier successful build/E2E run as covering these commits.
+
+## CI syntax regression found and corrected — 2026-12-11
+
+- The latest production build exposed a malformed Unsplash URL expression in `lib/media-search.ts`: a JavaScript template interpolation had been placed inside a normal quoted string, causing a compile-time syntax error.
+- Replaced it with an explicit validated orientation variable (`portrait`, `squarish`, or `landscape`) and URL concatenation before calling the provider.
+- The correction is committed on the migration branch. A fresh build/E2E run is required to verify it; the prior failure remains recorded and is not described as passing.
