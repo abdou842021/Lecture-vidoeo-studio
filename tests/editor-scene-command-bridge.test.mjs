@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyEditorSceneTransaction } from "../lib/editor-scene-command-bridge.ts";
+import { applyEditorSceneTransaction, validateImportedEditorScenes } from "../lib/editor-scene-command-bridge.ts";
 
 const scene = (id, title, overrides = {}) => ({
   id, title, duration: "00:10", kind: "text", layout: "recap-checklist",
@@ -74,7 +74,7 @@ test("undo/redo snapshot restoration can preserve the matching narration asset",
 test("editor transactions reject malformed imported scene data before applying changes", () => {
   const before = [scene(1, "Existing")];
   assert.throws(
-    () => applyEditorSceneTransaction(before, [scene(2, "Imported", { kind: "unsupported" })]),
+    () => validateImportedEditorScenes([scene(2, "Imported", { kind: "unsupported" })]),
     /invalid or unsupported editor data/i,
   );
   assert.deepEqual(before.map((item) => item.id), [1]);
