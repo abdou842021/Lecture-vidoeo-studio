@@ -20,7 +20,7 @@ This register covers the relevant product behavior, implementation knowledge, de
 | Migration architecture specification | `docs/LECTURECRAFT_FEATURE_MIGRATION.md`. | Added. |
 
 
-| Visual-layer editing primitives | `lib/visual-layers.ts` validates and normalizes overlay payloads, creates safe defaults, produces percentage-based preview styles, and reorders layers. | Added as a target-native utility; the app inspector and export payload still need end-to-end wiring and tests. |
+| Visual-layer editing primitives | `lib/visual-layers.ts` validates and normalizes overlay payloads, creates safe defaults, produces percentage-based preview styles, and reorders layers. | Added as a target-native utility; the newer `lib/scene-layer-editor.ts` and mounted inspector now provide the active editor integration, while automated regression tests remain open. |
 
 | Shared lesson themes and accessibility tokens | `lib/lesson-themes.ts` provides four palettes, a safe default resolver, and WCAG-style contrast calculation. | Added as reusable target-native theme tokens; the Remotion renderer/editor still need to consume the resolver consistently. |
 | Media relevance and rendition selection | `lib/media-intelligence.ts` ports bilingual search-term extraction, scene query construction, result relevance ranking, minimum-match selection, and aspect-aware rendition choice; `lib/media-matcher.ts` now uses relevance ranking for automatic image/video selection. | Integrated into automatic media matching with 16:9 default and optional portrait/square support; UI-level aspect propagation and attribution persistence still require verification. |
@@ -137,6 +137,7 @@ No source files have been deleted. The source repository remains the complete re
 
 - Added server-side render-payload validation for overlay layers: non-array payloads and more than 20 layers are rejected, and accepted layer data is normalized before MP4 rendering.
 - The layer editor is connected to the editor panel, live preview, MP4 scene conversion, and server-side payload validation. Pointer dragging and arrow-key nudging are implemented; browser-level interaction and automated regression coverage remain open.
+- Editor preview and Remotion export now use the same top-left percentage anchor and matching alignment/padding rules for overlay layers; verify the visual parity with an actual browser preview and rendered MP4 before declaring it fully tested.
 - These changes have been committed to `migration/lecturecraft-to-lecture-video`; PR #8 remains a draft and has not been merged.
 
 ## Current verification boundary
