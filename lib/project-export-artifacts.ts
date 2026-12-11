@@ -10,6 +10,7 @@ export type VideoProjectManifest = {
     title: string; subtitle: string; narration: string; bullets: string[];
     visualKind: VideoScene["visualKind"]; layout: VideoScene["layout"] | null;
     diagramType: VideoScene["diagramType"] | null; themeId: VideoScene["themeId"] | null;
+    diagram: VideoScene["diagram"] | null; cues: NonNullable<VideoScene["cues"]>; grammarVisual: VideoScene["grammarVisual"] | null;
     mediaAttached: boolean; mediaType: VideoScene["mediaType"] | null;
     captions: NonNullable<VideoScene["captions"]>; layers: NonNullable<VideoScene["layers"]>;
   }>;
@@ -62,6 +63,9 @@ export function buildVideoProjectManifest(input: { title: string; aspectRatio?: 
       title: safeText(scene.title), subtitle: safeText(scene.subtitle), narration: safeText(scene.narration),
       bullets: scene.bullets.map(safeText), visualKind: scene.visualKind, layout: scene.layout ?? null,
       diagramType: scene.diagramType ?? null, themeId: scene.themeId ?? null,
+      diagram: scene.diagram ? { nodes: scene.diagram.nodes.map((node) => ({ ...node })), edges: scene.diagram.edges.map((edge) => ({ ...edge })) } : null,
+      cues: (scene.cues ?? []).map((cue) => ({ ...cue })),
+      grammarVisual: scene.grammarVisual ? { ...scene.grammarVisual, translations: [...scene.grammarVisual.translations], answer: scene.grammarVisual.answer ? { ...scene.grammarVisual.answer } : undefined } : null,
       mediaAttached: Boolean(scene.mediaSrc), mediaType: scene.mediaType ?? null,
       captions: (scene.captions ?? []).map((cue) => ({ ...cue, text: safeText(cue.text) })),
       layers: (scene.layers ?? []).map((layer) => ({ ...layer, text: safeText(layer.text) })),
