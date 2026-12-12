@@ -45,7 +45,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-    const { buffer, imageId } = await generateCloudflareImage(prompt);
+    const requestedRatio = body?.aspectRatio;
+    const aspectRatio = requestedRatio === "9:16" || requestedRatio === "1:1" ? requestedRatio : "16:9";
+    const { buffer, imageId } = await generateCloudflareImage(prompt, aspectRatio);
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
