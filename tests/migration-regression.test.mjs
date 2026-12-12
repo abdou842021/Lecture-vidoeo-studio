@@ -474,7 +474,7 @@ test("quality review preserves semantic diagrams, visual cues, grammar answers, 
   assert.ok(route.includes("edges: value.edges.slice(0, 16)"));
   assert.ok(route.includes("revealAtMs: Number(answer.revealAtMs)"));
   assert.ok(route.includes("atMs: Number(cue.atMs)"));
-  assert.equal((page.match(/accent: scene\.accentColor/g) ?? []).length, 2, "manual review and export preflight must send the active accent color");
+  assert.equal((page.match(/accent: scene\.accentColor/g) ?? []).length, 3, "manual review, export preflight, and portable manifest must retain the active accent color");
 });
 
 
