@@ -702,3 +702,22 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Extended the target Settings panel to call `/api/studio/diagnostics` and show configured Groq, Gemini, Grok, persistent render storage, and Node runtime status alongside authenticated database and private-storage checks.
 - These are configuration checks, not live provider/render tests. The regression test now asserts the diagnostics route is wired into the panel.
 - Current branch build and real video/audio E2E checks must complete on the latest commit before this newest UI extension is marked verified.
+
+
+## Cloud project persistence and source-document workflows — 2026-12-12
+
+- Added `lib/cloud-projects.ts`: owner-authenticated project list/create/update/load/delete, stable local-scene-ID to cloud-scene-UUID mapping, scene snapshots, settings, media asset metadata, signed URL restoration, source-file upload/list/delete, and extraction-status/text updates.
+- Added `components/CloudProjectLibrary.tsx` and connected it to the existing project manager. The UI saves the active project, updates an existing cloud copy, lists/restores/deletes cloud projects, and manages private source documents with download links and extracted-text viewing.
+- Synced local IndexedDB scene media, narration audio, and background music into the destination-owned private bucket. Media rows retain attribution metadata and durable storage paths; signed URLs are generated only when restoring. Media belonging only to deleted/undoable local scenes is not uploaded as an unattached cloud asset.
+- Cloud source documents are uploaded to the private bucket, processed through the target document extraction route, and stored with extraction status and extracted text. The library can download or delete them.
+- Added explicit authenticated Data API table grants to the independent SQL migration; RLS policies remain the ownership boundary. The migration is still not applied to a live backend.
+- Added graceful route/global error recovery screens adapted from the source error page.
+- Adapted the source generated-image aspect-ratio hint to the target Cloudflare image-generation route; the selected project ratio now reaches the generation service.
+- Added regression coverage for cloud library wiring, source document lifecycle, generated image aspect ratios, and error recovery screens.
+- The current branch's CI build and video/audio E2E workflows are running; these additions are not marked verified until CI completes on the latest commit.
+
+## Remaining cloud and integration limitations
+
+- The current cloud workflow saves the active project and its IndexedDB media one project at a time; a guided bulk migration of every local project has not been added.
+- Cloud SQL is not provisioned or applied to a live Supabase project. Live owner auth, RLS cross-user denial, storage isolation, and cross-device restoration therefore remain unverified.
+- Media URLs that were not stored in the local media vault are retained as references; if those external URLs expire, the user may need to reattach the source media.
