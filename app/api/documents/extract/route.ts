@@ -113,22 +113,27 @@ async function extractPdf(buffer: Buffer) {
     warnings.push("No selectable text was found. This appears to be a scanned/image-only PDF. Configure GEMINI_API_KEY on the server to enable automatic PDF OCR, or upload page images.");
   } else if (pages.some(page => !page.trim())) {
     if (process.env.GEMINI_API_KEY) {
-      const ocr = await extractImageOcr(buffer, "application/pdf");
-      const recognizedPages = new Map<number, string>();
-      for (const match of ocr.text.matchAll(/\[Page\s+(\d+)\]\s*([\s\S]*?)(?=\[Page\s+\d+\]|$)/gi)) {
-        const number = Number(match[1]);
-        const recognized = match[2].trim();
-        if (number >= 1 && number <= pagesRead && recognized) recognizedPages.set(number, recognized);
+      try {
+        const ocr = await extractImageOcr(buffer, "application/pdf");
+        const recognizedPages = new Map<number, string>();
+        for (const match of ocr.text.matchAll(/\\[Page\\s+(\\d+)\\]\\s*([\\s\\S]*?)(?=\\[Page\\s+\\d+\\]|$)/gi)) {
+          const number = Number(match[1]);
+          const recognized = match[2].trim();
+          if (number >= 1 && number <= pagesRead && recognized) recognizedPages.set(number, recognized);
+        }
+        let unresolved = 0;
+        for (let index = 0; index < pages.length; index++) {
+          if (pages[index].trim()) continue;
+          const recognized = recognizedPages.get(index + 1);
+          if (recognized) pages[index] = recognized;
+          else unresolved++;
+        }
+        warnings.push("This mixed PDF contained scanned pages. Gemini OCR was used only to fill pages without selectable text; original selectable text was preserved. Review OCR accuracy and page order.", ...ocr.warnings);
+        if (unresolved) warnings.push(`${unresolved} scanned page(s) could not be matched confidently to OCR page markers and remain marked as unreadable.`);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Gemini OCR could not process the scanned pages.";
+        warnings.push(`Selectable text was preserved, but OCR of scanned pages failed: ${reason}`);
       }
-      let unresolved = 0;
-      for (let index = 0; index < pages.length; index++) {
-        if (pages[index].trim()) continue;
-        const recognized = recognizedPages.get(index + 1);
-        if (recognized) pages[index] = recognized;
-        else unresolved++;
-      }
-      warnings.push("This mixed PDF contained scanned pages. Gemini OCR was used only to fill pages without selectable text; original selectable text was preserved. Review OCR accuracy and page order.", ...ocr.warnings);
-      if (unresolved) warnings.push(`${unresolved} scanned page(s) could not be matched confidently to OCR page markers and remain marked as unreadable.`);
     } else {
       warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted. Configure GEMINI_API_KEY to OCR the scanned pages.");
     }
