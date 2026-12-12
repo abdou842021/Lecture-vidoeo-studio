@@ -22,7 +22,14 @@ export type CaptionCue = {
   text: string;
 };
 
+export type GrammarVisual = {
+  stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice";
+  translations: string[];
+  answer?: { english: string; arabic: string; revealAtMs: number };
+};
+
 export type VideoScene = {
+  grammarVisual?: GrammarVisual;
   id: string;
   title: string;
   subtitle?: string;
