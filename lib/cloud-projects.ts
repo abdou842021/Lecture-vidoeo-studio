@@ -175,7 +175,9 @@ export async function saveCloudProject(
     if (typeof metadata.localMediaKey === "string") previousByKey.set(metadata.localMediaKey, { id: asset.id, storage_path: asset.storage_path });
   }
 
-  const mediaItems = await listProjectMedia(localProjectId);
+  const mediaItems = (await listProjectMedia(localProjectId)).filter(item =>
+    item.record.kind === "music" || snapshot.scenes.some(scene => scene.id === item.record.sceneId)
+  );
   const liveKeys = new Set(mediaItems.map(item => item.record.key));
   const obsolete = [...previousByKey.entries()].filter(([key]) => !liveKeys.has(key));
   if (obsolete.length) {
