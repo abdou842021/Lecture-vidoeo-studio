@@ -6,7 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
-import { layerPositionFromPointer, nudgeVisualLayer } from "@/lib/lecturecraft-parity";
+import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -203,6 +203,7 @@ export default function Home() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
+  const [timelineTrimPreview, setTimelineTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
@@ -240,6 +241,7 @@ export default function Home() {
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const timelineTrimRef = useRef<{ sceneId: number; pointerId: number; startX: number; initialMs: number; nextMs: number } | null>(null);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
@@ -1667,8 +1669,52 @@ export default function Home() {
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track">{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
+                        <div className="track-row video-track">
+              {scenes.map((scene, index) => {
+                const displayDuration = timelineTrimPreview?.sceneId === scene.id ? timelineTrimPreview.duration : scene.duration;
+                return (
+                  <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(displayDuration), position: "relative" }}>
+                    <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayDuration}</small>
+                    <span
+                      aria-hidden="true"
+                      title="Drag the right edge to adjust scene duration"
+                      className="clip-trim-handle"
+                      style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 12, cursor: "ew-resize", touchAction: "none", zIndex: 5, background: "linear-gradient(90deg, transparent, rgba(30,55,95,.28))" }}
+                      onPointerDown={event => {
+                        event.preventDefault(); event.stopPropagation();
+                        const initialMs = durationSeconds(scene.duration) * 1000;
+                        timelineTrimRef.current = { sceneId: scene.id, pointerId: event.pointerId, startX: event.clientX, initialMs, nextMs: initialMs };
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                      }}
+                      onPointerMove={event => {
+                        const drag = timelineTrimRef.current;
+                        if (!drag || drag.sceneId !== scene.id || drag.pointerId !== event.pointerId) return;
+                        const minimumMs = scene.audioDurationSec && scene.audioDurationSec > 0 ? Math.ceil(scene.audioDurationSec * 1000 + 350) : 1000;
+                        const nextMs = resizeTimelineClipDurationMs(drag.initialMs, event.clientX - drag.startX, zoom, 1000, minimumMs, 1800000);
+                        drag.nextMs = nextMs;
+                        setTimelineTrimPreview({ sceneId: scene.id, duration: formatDuration(Math.round(nextMs / 1000)) });
+                      }}
+                      onPointerUp={event => {
+                        const drag = timelineTrimRef.current;
+                        if (!drag || drag.sceneId !== scene.id || drag.pointerId !== event.pointerId) return;
+                        timelineTrimRef.current = null;
+                        setTimelineTrimPreview(null);
+                        const nextDuration = formatDuration(Math.round(drag.nextMs / 1000));
+                        if (nextDuration !== scene.duration) commit(scenes.map(item => item.id === scene.id ? { ...item, duration: nextDuration } : item));
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                      }}
+                      onPointerCancel={event => {
+                        const drag = timelineTrimRef.current;
+                        if (drag?.sceneId === scene.id && drag.pointerId === event.pointerId) { timelineTrimRef.current = null; setTimelineTrimPreview(null); }
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                      }}
+                      onClick={event => event.stopPropagation()}
+                    />
+                  </button>
+                );
+              })}
+              <button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button>
+            </div>
             <div className="track-row text-track">{scenes.map((scene) => <button key={scene.id} className="text-clip" onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
             <div className="track-row audio-track">{scenes.map((scene) => <button key={scene.id} className="audio-clip" onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
