@@ -1,0 +1,79 @@
+const DB_NAME = "lecture-video-studio-media";
+const DB_VERSION = 1;
+const STORE_NAME = "assets";
+
+export type LocalMediaKind = "image" | "video" | "audio";
+export type StoredLocalMedia = {
+  projectId: string;
+  sceneId: number;
+  kind: LocalMediaKind;
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+  updatedAt: number;
+};
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") {
+    return Promise.reject(new Error("This browser does not support local media storage."));
+  }
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: ["projectId", "sceneId", "kind"] });
+        store.createIndex("projectId", "projectId", { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open local media storage."));
+  });
+}
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Local media storage request failed."));
+  });
+}
+
+export async function saveLocalMedia(projectId: string, sceneId: number, kind: LocalMediaKind, file: File): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put({
+      projectId, sceneId, kind, blob: file, fileName: file.name,
+      mimeType: file.type || "application/octet-stream", updatedAt: Date.now()
+    } satisfies StoredLocalMedia);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not save this media file."));
+      tx.onabort = () => reject(tx.error ?? new Error("Media save was interrupted."));
+    });
+  } finally { db.close(); }
+}
+
+export async function listProjectMedia(projectId: string): Promise<StoredLocalMedia[]> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const index = tx.objectStore(STORE_NAME).index("projectId");
+    return await requestResult(index.getAll(IDBKeyRange.only(projectId))) as StoredLocalMedia[];
+  } finally { db.close(); }
+}
+
+export async function deleteProjectMedia(projectId: string): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const index = tx.objectStore(STORE_NAME).index("projectId");
+    const keys = await requestResult(index.getAllKeys(IDBKeyRange.only(projectId)));
+    for (const key of keys) tx.objectStore(STORE_NAME).delete(key);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not delete project media."));
+      tx.onabort = () => reject(tx.error ?? new Error("Media deletion was interrupted."));
+    });
+  } finally { db.close(); }
+}
