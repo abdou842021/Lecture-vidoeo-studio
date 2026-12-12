@@ -1192,11 +1192,8 @@ export default function Home() {
   async function clearBackgroundMusic() {
     const projectId = currentProjectId;
     try {
-      if (cloudProjectId) {
-        await deleteCloudProjectMusic(cloudProjectId);
-      } else {
-        await deleteProjectMusic(projectId);
-      }
+      if (cloudProjectId) await deleteCloudProjectMusic(cloudProjectId);
+      await deleteProjectMusic(projectId);
       if (currentProjectId === projectId) {
         setBgMusicFile(undefined);
         setCloudMusicSynced(false);
