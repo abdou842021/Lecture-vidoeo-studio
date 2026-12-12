@@ -353,6 +353,36 @@ export default function Home() {
         setFuture(items => items.slice(1));
       };
 
+      // Media-player keyboard controls adapted from Studio Craft's playback commands.
+      if (!modifier && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === "k" || event.code === "Space") {
+          event.preventDefault();
+          if (!ttsBusy) void playSyncedFullLesson();
+          return;
+        }
+        if (key === "j" || key === "l") {
+          event.preventDefault();
+          seekCurrentScene(key === "j" ? -10 : 10);
+          return;
+        }
+        if (key === "[") {
+          event.preventDefault();
+          movePlaybackScene(-1);
+          return;
+        }
+        if (key === "]") {
+          event.preventDefault();
+          movePlaybackScene(1);
+          return;
+        }
+        if (key === "x") {
+          event.preventDefault();
+          stopLessonPreview();
+          return;
+        }
+      }
+
       if (modifier && event.key.toLowerCase() === "z") {
         if (event.shiftKey) { redoShortcut(); return; }
         if (!history.length) return;
@@ -402,7 +432,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleEditorShortcuts);
     return () => window.removeEventListener("keydown", handleEditorShortcuts);
-  }, [scenes, history, future, selected, activeIndex, activeScene]);
+  }, [scenes, history, future, selected, activeIndex, activeScene, playing, ttsBusy, selectedAudioSrc]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
