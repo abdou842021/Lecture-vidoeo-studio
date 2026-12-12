@@ -165,3 +165,18 @@ The new TypeScript modules were committed to this branch. No local install, type
 ### تحقق لاحق
 
 أُرسل التزام الإصلاح إلى فرع النقل. يجب انتظار نتيجة بناء الإنتاج واختبار E2E على رأس الفرع الحالي؛ لا يُعلن نجاح هذه الدفعة قبل ظهور نتيجة خضراء.
+## Timeline parity audit — 12 December 2026
+
+Compared the source `src/video/timeline.ts` and `docs/TIMELINE_CONTROLS.md` with the target editor. These behaviors are already wired in the target UI and must not be reimplemented:
+
+- Drag the right-edge trim handle with a live duration preview; pointer release commits one history entry and pointer cancellation discards the preview.
+- Trim duration snaps to one-second increments, clamps to 1 second–30 minutes, and cannot shorten a scene below its attached narration duration plus the 350 ms tail.
+- Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y undo and redo; Ctrl/Cmd+D duplicates; Alt+Up/Down reorders; Alt+Shift+Left/Right changes duration; Delete/Backspace removes a scene while preserving at least one scene.
+- Shortcuts are suppressed while editing input, textarea, select, or contenteditable controls.
+
+The target already exports the portable project manifest and media-credit report, and retains its own editor-native history implementation. The framework-independent command engine in `lib/lecturecraft-parity.ts` remains a reusable utility, not a replacement for the existing UI history.
+
+### Current verification
+
+- Build check passed on head `6bbda33ff261c34f59c97a82bbf098eccf05d0da`.
+- End-to-end video/audio verification for that same head was still running at the last status check; no E2E success is claimed until it completes.
