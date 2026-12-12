@@ -929,3 +929,32 @@ The previous 60-test run had one stale text assertion in the cloud sign-in panel
 - Deployment verification of persistent render storage, process lifetime and long-job handling.
 
 No source files or source-side cloud data have been deleted or modified.
+
+
+## Final consolidation pass — 2026-12-12 (canonical branch update)
+
+### Study workspace brought into the canonical migration branch
+
+The study-tools work that had landed separately on the destination main through PR #10 was not present in the older canonical migration branch. Its three changed paths were reviewed and adapted into this branch:
+
+- `app/api/documents/study-pack/route.ts`: source-grounded study-pack generation through the destination's existing server-side AI-provider fallback, with bounded input, strict output normalization, source quotes, glossary, flashcards, quiz and Mermaid source validation.
+- `app/study-tools/page.tsx`: lecture-source import through the existing document extraction route, bilingual/Arabic/English study-pack workflow, vocabulary, flashcards, knowledge check, notes and Markdown export.
+- `app/layout.tsx`: study-tools entry point added while preserving the migration branch's `AppProviders` wrapper and language provider. The separate page does not replace the video editor or create a second application shell.
+
+This closes the code-transfer gap between the canonical migration branch and the already-merged study-tools contribution. It was adapted from the destination's own merged implementation, not copied from an unrelated repository. The LectureCraft source remains unchanged.
+
+### Current verification evidence
+
+- Build and video/audio E2E workflows both passed on canonical branch head `2ebf1a66ad4b432a78e2096e9cacdd0d3d5f0ff2` on 2026-12-12. Build included the regression suite, dependency audit, syntax check and production Next.js build. E2E included actual TTS, media retrieval, Remotion/FFmpeg MP4 output and audio/video stream verification.
+- The study-tools integration above produced the newer branch head `31eaeaac489e572a427912eb1c49ee5f72280cbc`. Fresh workflow runs for this exact head have not yet appeared; do not attribute the previous green runs to this newer head until CI reruns.
+- Destination main has since advanced by the separate PR #10 commit. The canonical migration branch contains the three functional study-tools changes adapted into its existing layout/provider architecture; the branch still needs a fresh CI run and final merge-base review before merge.
+
+### Remaining items that cannot honestly be marked complete from repository code alone
+
+1. Provision a separate Supabase project owned by Lecture Video Studio, apply `supabase/migrations/202612120001_lecture_video_cloud_workspace.sql`, configure the destination URL and publishable key, then verify OTP, owner-only RLS, private Storage and cross-device restore with independent test accounts. Do not reuse LectureCraft's Supabase project or credentials.
+2. Perform browser acceptance on desktop and mobile for layer interactions, timeline trimming, context menus, keyboard navigation, upload/import, IndexedDB recovery and cloud restore.
+3. Compare editor preview against Remotion output across all supported aspect ratios, themes, diagrams, captions, transitions, narration and background music.
+4. Complete media-provider attribution round-trip tests (save, reopen, backup import and export) for author, provider, source and license fields.
+5. Finish translation coverage for every editor and study-workspace control, including empty, error, loading and accessibility text.
+
+These are deployment/acceptance items, not missing source files that can safely be copied. No source cleanup or deletion is authorized until the target equivalents and evidence are complete.
