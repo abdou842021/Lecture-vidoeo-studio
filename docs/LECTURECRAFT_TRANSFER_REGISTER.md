@@ -768,3 +768,13 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added regression assertions for the PDF MIME path, page-marker instruction, mixed-PDF warning, and missing-key guidance.
 - Corrected page separators to remain actual newline escapes in the extracted result.
 - Verification: implementation and regression assertions are committed; build, test suite, real scanned-PDF OCR, and provider behavior still require CI/live verification. OCR depends on a valid Gemini key and model access.
+
+
+## Mixed scanned-PDF OCR completion and resilience — 2026-12-12
+
+- Extended the scanned-PDF path to mixed documents: searchable pages keep their original extracted text, while only pages with no selectable text are filled from Gemini OCR when page markers can be matched.
+- If Gemini omits a usable page marker, that page remains explicitly marked unreadable rather than receiving text from the wrong page.
+- Hardened the mixed-document path so a Gemini timeout, provider error, or unsupported PDF request does not discard the selectable text already extracted. The API now returns the preserved text with a clear OCR-failure warning.
+- Updated regression expectations for the new mixed-PDF behavior and added an assertion for provider-failure fallback.
+- Commits: `7c3784d` (update prior OCR expectations), `41b8607` (preserve searchable text on OCR failure), `3d74037` (failure-fallback regression assertion).
+- Verification boundary: the previous Build check for head `7d149f7` failed because one test still asserted the superseded warning text (53 passed, 1 failed). That assertion was updated; the new commits require a fresh CI run. Do not treat this correction as verified until a new Build and E2E run completes.
