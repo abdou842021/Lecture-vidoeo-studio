@@ -488,6 +488,8 @@ test("generated narration is cached locally and reused for backup, cloud sync, a
   assert.match(page, /scene\.ttsAudioFileName === file\.name[\s\S]*?asset-audio-/);
   assert.match(page, /audioItem\.file\.name === scene\.ttsAudioFileName/);
   assert.match(page, /cachedAudio \? URL\.createObjectURL\(cachedAudio\) : data\.audioUrl/);
+  const cloudLibrary = await readFile(new URL("../components/CloudProjectLibrary.tsx", import.meta.url), "utf8");
+  assert.match(cloudLibrary, /next\.ttsAudioFileName = file\.name/);
 });
 
 test("AI Director carries a bounded learner-audience preference into lesson planning", async () => {
