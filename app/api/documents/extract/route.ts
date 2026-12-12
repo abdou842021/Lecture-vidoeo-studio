@@ -92,7 +92,7 @@ async function extractPdf(buffer: Buffer) {
           line.parts.push({ x: item.x, text: item.text });
         }
         lines.sort((a, b) => b.y - a.y);
-        pageText = lines.map(line => line.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\\s+/g, " ").trim()).filter(Boolean).join("\\n");
+        pageText = lines.map(line => line.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\\s+/g, " ").trim()).filter(Boolean).join("\n");
       } finally {
         await page.cleanup();
       }
@@ -115,7 +115,7 @@ async function extractPdf(buffer: Buffer) {
     if (process.env.GEMINI_API_KEY) {
       const ocr = await extractImageOcr(buffer, "application/pdf");
       const recognizedPages = new Map<number, string>();
-      for (const match of ocr.text.matchAll(/\\[Page\\s+(\\d+)\\]\\s*([\\s\\S]*?)(?=\\[Page\\s+\\d+\\]|$)/gi)) {
+      for (const match of ocr.text.matchAll(/\[Page\s+(\d+)\]\s*([\s\S]*?)(?=\[Page\s+\d+\]|$)/gi)) {
         const number = Number(match[1]);
         const recognized = match[2].trim();
         if (number >= 1 && number <= pagesRead && recognized) recognizedPages.set(number, recognized);
@@ -133,7 +133,7 @@ async function extractPdf(buffer: Buffer) {
       warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted. Configure GEMINI_API_KEY to OCR the scanned pages.");
     }
   }
-  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\\n${page}` : `[Page ${i + 1}]\\n[No selectable text]`).join("\\n\\n"), pages: pagesRead, warnings };
+  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pagesRead, warnings };
 }
 
 function decodeXml(value: string) {
