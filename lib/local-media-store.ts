@@ -42,7 +42,18 @@ export async function saveLocalMedia(projectId: string, sceneId: number, kind: L
   const db = await openDatabase();
   try {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put({
+    const store = tx.objectStore(STORE_NAME);
+    if (kind !== "audio") {
+      const cursorRequest = store.index("projectId").openCursor(IDBKeyRange.only(projectId));
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (!cursor) return;
+        const existing = cursor.value as StoredLocalMedia;
+        if (existing.sceneId === sceneId && existing.kind !== "audio") cursor.delete();
+        cursor.continue();
+      };
+    }
+    store.put({
       projectId, sceneId, kind, blob: file, fileName: file.name,
       mimeType: file.type || "application/octet-stream", updatedAt: Date.now()
     } satisfies StoredLocalMedia);
