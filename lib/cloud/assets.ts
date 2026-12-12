@@ -70,6 +70,36 @@ export async function listCloudAssets(projectId: string, sceneId?: string) {
   return data;
 }
 
+/** Remove all private background-music assets belonging to the signed-in user's project. */
+export async function deleteCloudProjectMusic(projectId: string) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before removing cloud background music.");
+
+  const { data: assets, error: readError } = await supabase
+    .from("assets")
+    .select("id,storage_path")
+    .eq("project_id", projectId)
+    .eq("owner_id", authData.user.id)
+    .eq("kind", "music");
+  if (readError) throw readError;
+  if (!assets?.length) return;
+
+  const { error: deleteError } = await supabase.from("assets")
+    .delete()
+    .eq("project_id", projectId)
+    .eq("owner_id", authData.user.id)
+    .eq("kind", "music");
+  if (deleteError) throw deleteError;
+
+  const paths = assets.flatMap(asset => asset.storage_path ? [asset.storage_path] : []);
+  if (paths.length) {
+    const { error } = await supabase.storage.from(BUCKET).remove(paths);
+    if (error) console.warn("Cloud music records were removed, but some storage objects remain.", error);
+  }
+}
+
 export async function deleteCloudAsset(assetId: string) {
   const supabase = createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
