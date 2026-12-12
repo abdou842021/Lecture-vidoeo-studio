@@ -96,6 +96,10 @@ export async function loadCloudStudioProject(projectId: string) {
 
   const music = newest(assets, "music");
   const musicMetadata = asObject(music?.metadata ?? null);
+  const projectSettings = asObject(project.settings);
+  const savedMusicVolume = typeof musicMetadata.volume === "number"
+    ? musicMetadata.volume
+    : typeof projectSettings.musicVolume === "number" ? projectSettings.musicVolume : 0.12;
   const sourceFiles = (sourceRows ?? []).map((file) => ({
     id: file.id,
     fileName: file.file_name,
@@ -128,9 +132,7 @@ export async function loadCloudStudioProject(projectId: string) {
     })),
     backgroundMusicUrl: music?.url,
     backgroundMusicStoragePath: music?.storage_path ?? undefined,
-    musicVolume: typeof musicMetadata.volume === "number"
-      ? Math.min(1, Math.max(0, musicMetadata.volume))
-      : 0.12,
+    musicVolume: Math.min(1, Math.max(0, savedMusicVolume)),
   };
 }
 
