@@ -196,6 +196,20 @@ test("portable project backup includes local binary media and restores it on imp
   ]) assert.ok(page.includes(fragment), "missing portable backup behavior: " + fragment);
 });
 
+test("cloud connection panel uses owner-only OTP sign-in and never enables public signup", async () => {
+  const panel = await readFile(new URL("../components/CloudConnectionPanel.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../lib/supabase-browser.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(panel.includes("shouldCreateUser: false"));
+  assert.ok(panel.includes("signInWithOtp"));
+  assert.ok(panel.includes("lecture-video-private"));
+  assert.ok(panel.includes('from("projects")'));
+  assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_URL"));
+  assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"));
+  assert.ok(page.includes("<CloudConnectionPanel />"));
+  assert.ok(panel.includes("Project synchronization is not enabled"));
+});
+
 test("cloud workspace migration defines owner isolation and private asset storage", async () => {
   const migration = await readFile(new URL("../supabase/migrations/202612120001_lecture_video_cloud_workspace.sql", import.meta.url), "utf8");
   for (const table of ["projects", "scenes", "assets", "source_files"]) {
