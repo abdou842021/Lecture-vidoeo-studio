@@ -1462,7 +1462,7 @@ export default function Home() {
       const res = await fetch("/api/media/generate-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: `Educational illustration: ${prompt}` })
+        body: JSON.stringify({ prompt: `Educational illustration: ${prompt}`, aspectRatio })
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
