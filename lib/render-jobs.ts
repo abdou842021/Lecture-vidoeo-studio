@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
+import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 export type RenderJob = {
@@ -105,6 +106,16 @@ export function validateProjectPayload(project: Record<string, any>) {
       throw new Error("A scene contains an unsupported diagram type.");
     }
     delete scene.audioSrc;
+
+    if (scene.layers !== undefined && !Array.isArray(scene.layers)) {
+      throw new Error("Scene overlay layers must be an array.");
+    }
+    if (Array.isArray(scene.layers) && scene.layers.length > 20) {
+      throw new Error("A scene can contain at most 20 overlay layers.");
+    }
+    if (Array.isArray(scene.layers)) {
+      scene.layers = normalizeSceneLayers(scene.layers);
+    }
 
     const seconds = durationSeconds(scene?.duration);
     if (seconds === null || typeof scene.title !== "string" || typeof scene.description !== "string" || typeof scene.visualText !== "string") {

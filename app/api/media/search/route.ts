@@ -26,8 +26,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Enter at least two characters to search." }, { status: 400 });
   }
 
+  const requestedRatio = request.nextUrl.searchParams.get("ratio");
+  const aspectRatio = requestedRatio === "9:16" || requestedRatio === "1:1" ? requestedRatio : "16:9";
+
   try {
-    const payload = await searchFreeMedia(query);
+    const payload = await searchFreeMedia(query, aspectRatio);
     return NextResponse.json(payload, { headers: { "Cache-Control": "private, max-age=300" } });
   } catch (error) {
     return NextResponse.json(

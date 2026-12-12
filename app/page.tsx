@@ -2,8 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
+import InterfaceLanguageToggle from "@/components/InterfaceLanguageToggle";
+import { useI18n } from "@/lib/i18n";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
+import CloudConnectionPanel from "@/components/CloudConnectionPanel";
+import CloudProjectLibrary from "@/components/CloudProjectLibrary";
+import type { CloudScene } from "@/lib/cloud-projects";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import SceneLayerInspector from "@/components/SceneLayerInspector";
+import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
+import StudioWorkspaceNav, { type StudioWorkspace } from "@/components/StudioWorkspaceNav";
+import type { SceneVisualLayer } from "@/video-engine/remotion/types";
+import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
+import { applyEditorSceneTransaction, validateImportedEditorScenes } from "@/lib/editor-scene-command-bridge";
+import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
+import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
+import { buildSceneSearchQuery, rankMediaForQuery } from "@/lib/media-relevance";
+import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
+import { LESSON_THEME_IDS, getLessonTheme, type LessonThemeId } from "@/lib/lesson-themes";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -25,6 +41,9 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type SceneDiagram = { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
+type VisualCue = { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string };
+type GrammarVisual = { stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice"; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
 
 type Scene = {
   id: number;
@@ -33,6 +52,9 @@ type Scene = {
   kind: SceneKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
+  diagram?: SceneDiagram;
+  cues?: VisualCue[];
+  grammarVisual?: GrammarVisual;
   description: string;
   visualText: string;
   bullets?: string[];
@@ -49,27 +71,52 @@ type Scene = {
   assetLicense?: string;
   assetLicenseUrl?: string;
   assetAuthor?: string;
+  assetAuthorUrl?: string;
   generatedImageId?: string;
   ttsAudioId?: string;
   ttsAudioUrl?: string;
+  ttsAudioFileName?: string;
   ttsVoice?: string;
   narrationVoice?: string;
   narrationRate?: string;
   narrationPitch?: string;
   audioDurationSec?: number;
   captions?: CaptionCue[];
+  layers?: SceneVisualLayer[];
   background: string;
+  themeId?: LessonThemeId;
   transition: TransitionKind;
 };
 
 type SavedProjectRecord = {
   id: string;
+  cloudProjectId?: string;
   name: string;
   aspectRatio: AspectRatio;
   showCaptions: boolean;
   musicVolume: number;
   scenes: Scene[];
   updatedAt: string;
+};
+
+type DirectorAnalysisView = {
+  centralIdea: string;
+  learnerLevel: string;
+  learningObjectives: string[];
+  prerequisites: string[];
+  keyConcepts: Array<{ term: string; explanation: string }>;
+  likelyMisconceptions: string[];
+  sourceGaps: string[];
+};
+
+type DirectorProposalView = {
+  projectName: string;
+  summary: string;
+  scenes: Scene[];
+  provider: string;
+  model: string;
+  analysis: DirectorAnalysisView;
+  warnings: string[];
 };
 
 const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8"];
@@ -93,6 +140,7 @@ const CANVA_TEMPLATES: Array<{
 
 const VOICE_OPTIONS = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
+  { id: "gemini:kore", label: "Gemini TTS — Kore (multilingual)" },
   { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
   { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
   { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
@@ -167,8 +215,10 @@ function sceneBullets(scene?: Scene): string[] {
 }
 
 export default function Home() {
+  const { t } = useI18n();
   const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState("default");
+  const [cloudProjectId, setCloudProjectId] = useState<string | undefined>(undefined);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [activeScene, setActiveScene] = useState(1);
   const [activeTool, setActiveTool] = useState("Select");
@@ -182,8 +232,13 @@ export default function Home() {
   const [showCaptions, setShowCaptions] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
+  const [bgMusicPreviewUrl, setBgMusicPreviewUrl] = useState("");
   const [showBeautifier, setShowBeautifier] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<StudioWorkspace>("edit");
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
+  const [batchMediaBusy, setBatchMediaBusy] = useState(false);
+  const [batchMediaProgress, setBatchMediaProgress] = useState("");
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showDirectorModal, setShowDirectorModal] = useState(false);
   const [showBridgeModal, setShowBridgeModal] = useState(false);
@@ -192,11 +247,17 @@ export default function Home() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
+  const [timelineZoom, setTimelineZoom] = useState(68);
+  const [trimPreview, setTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
+  const [clipContextMenu, setClipContextMenu] = useState<{ sceneId: number; x: number; y: number } | null>(null);
+  const trimGestureRef = useRef<{ sceneId: number; pointerId: number; startX: number; originalDuration: string; previewDuration: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [qualityReport, setQualityReport] = useState<{ score: number; sceneCount: number; totalDurationSeconds: number; errorCount: number; warningCount: number; issues: Array<{ code: string; severity: "error" | "warning" | "info"; sceneId?: string; message: string; suggestion: string }> } | null>(null);
+  const [qualityBusy, setQualityBusy] = useState(false);
   const [exportJobId, setExportJobId] = useState("");
   const [selectedVoice, setSelectedVoice] = useState("auto");
   const [selectedRate, setSelectedRate] = useState("+0%");
@@ -205,10 +266,15 @@ export default function Home() {
   const [voicePreviewBusy, setVoicePreviewBusy] = useState(false);
   const [aiImageBusy, setAiImageBusy] = useState(false);
   const [directorPrompt, setDirectorPrompt] = useState("");
+  const [directorLectureText, setDirectorLectureText] = useState("");
+  const [directorProposal, setDirectorProposal] = useState<DirectorProposalView | null>(null);
+  const [directorApplyMode, setDirectorApplyMode] = useState<"replace" | "append">("replace");
   const [directorLanguage, setDirectorLanguage] = useState("auto");
+  const [directorAudience, setDirectorAudience] = useState("general learners");
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
+  const layerDragRef = useRef<{ id: string; pointerId: number; startX: number; startY: number; originX: number; originY: number; width: number; height: number } | null>(null);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
   const [directorBusy, setDirectorBusy] = useState(false);
   const [assistantInstruction, setAssistantInstruction] = useState("");
@@ -226,6 +292,7 @@ export default function Home() {
   const mediaRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
+  const musicPreviewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -244,6 +311,9 @@ export default function Home() {
   const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
+  const displayedTimelineDuration = (scene: Scene) => trimPreview?.sceneId === scene.id ? trimPreview.duration : scene.duration;
+  const timelineClipWidth = (scene: Scene) => timelineClipWidthPx(durationSeconds(displayedTimelineDuration(scene)) * 1000, timelineZoom, 130);
+  const timelineWidth = Math.max(600, scenes.reduce((total, scene) => total + timelineClipWidth(scene), 0) + scenes.length * 5 + 50);
   const resolvedLayout: SceneLayout =
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
@@ -274,6 +344,32 @@ export default function Home() {
   }, [selectedBullets.length, selected?.audioDurationSec, selected?.duration, liveAudioMs]);
 
   useEffect(() => {
+    if (!bgMusicFile) {
+      setBgMusicPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(bgMusicFile);
+    setBgMusicPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bgMusicFile]);
+
+  useEffect(() => {
+    if (musicPreviewAudioRef.current) {
+      musicPreviewAudioRef.current.volume = Math.max(0, Math.min(1, musicVolume));
+    }
+  }, [musicVolume, bgMusicPreviewUrl]);
+
+  useEffect(() => {
+    const player = musicPreviewAudioRef.current;
+    if (!player) return;
+    if (playing && bgMusicPreviewUrl) {
+      void player.play().catch(() => setNotice("Background music could not start; use the music preview controls."));
+    } else {
+      player.pause();
+    }
+  }, [playing, bgMusicPreviewUrl]);
+
+  useEffect(() => {
     setTransitionKey((value) => value + 1);
     setSceneElapsedSec(0);
     setLiveAudioMs(0);
@@ -291,6 +387,54 @@ export default function Home() {
     window.addEventListener("keydown", handleSettingsKeyDown);
     return () => window.removeEventListener("keydown", handleSettingsKeyDown);
   }, [showSettingsModal]);
+
+  useEffect(() => {
+    const handleEditorShortcuts = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        duplicateScene();
+        return;
+      }
+      if (event.altKey && event.key === "ArrowUp") {
+        event.preventDefault();
+        moveScene(-1);
+        return;
+      }
+      if (event.altKey && event.key === "ArrowDown") {
+        event.preventDefault();
+        moveScene(1);
+        return;
+      }
+      if (event.altKey && event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        if (!selected) return;
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const nextDuration = Math.min(30 * 60, Math.max(1, durationSeconds(selected.duration) + delta));
+        commit(scenes.map((scene) => scene.id === selected.id ? { ...scene, duration: formatDuration(nextDuration) } : scene));
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteScene();
+      }
+    };
+    window.addEventListener("keydown", handleEditorShortcuts);
+    return () => window.removeEventListener("keydown", handleEditorShortcuts);
+  }, [activeScene, activeIndex, scenes, selected, history, future, undo, redo, duplicateScene, moveScene, commit, deleteScene]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
@@ -316,16 +460,23 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load bridge project.");
       if (Array.isArray(data?.project?.scenes) && data.project.scenes.length) {
+        const importedScenes = data.project.scenes as Scene[];
+        validateImportedEditorScenes(importedScenes);
+        const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
+        const importedName = String(data.project.name || "AI Bridge Video").trim().slice(0, 200) || "AI Bridge Video";
         setCurrentProjectId(`bridge-${projectId}`);
-        setScenes(data.project.scenes);
-        setProjectName(String(data.project.name || "AI Bridge Video"));
-        setActiveScene(data.project.scenes[0].id);
+        setScenes(validatedScenes);
+        setProjectName(importedName);
+        setActiveScene(validatedScenes[0].id);
         setShowCaptions(data.project.showCaptions !== false);
-        setAspectRatio(data.project.aspectRatio || "16:9");
+        setAspectRatio(["16:9", "9:16", "1:1"].includes(data.project.aspectRatio) ? data.project.aspectRatio : "16:9");
+        setLocalMediaFiles({});
+        setLocalAudioFiles({});
+        setBgMusicFile(undefined);
         setHistory([]);
         setFuture([]);
         setShowBridgeModal(false);
-        setNotice(`Loaded "${data.project.name || "Bridge Video"}" (${data.project.scenes.length} scenes).`);
+        setNotice(`Loaded "${importedName}" (${validatedScenes.length} scenes).`);
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Failed to load bridge project.");
@@ -353,6 +504,7 @@ export default function Home() {
           setProjects(parsed.items);
           const chosen = parsed.items.find(p => p.id === parsed.activeId) ?? parsed.items[0];
           setCurrentProjectId(chosen.id);
+          setCloudProjectId(chosen.cloudProjectId);
           setProjectName(chosen.name);
           setAspectRatio(chosen.aspectRatio || "16:9");
           setShowCaptions(chosen.showCaptions !== false);
@@ -388,6 +540,51 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || currentProjectId.startsWith("bridge-")) return;
+    let cancelled = false;
+    const objectUrls: string[] = [];
+    void listProjectMedia(currentProjectId).then((items) => {
+      if (cancelled) return;
+      const mediaFiles: Record<number, File> = {};
+      const audioFiles: Record<number, File> = {};
+      let music: File | undefined;
+      const mediaUrls = new Map<number, string>();
+      const audioUrls = new Map<number, string>();
+      for (const { record, file } of items) {
+        if (record.kind === "music") {
+          music = file;
+        } else if (typeof record.sceneId === "number" && record.kind === "scene-media") {
+          mediaFiles[record.sceneId] = file;
+          const url = URL.createObjectURL(file);
+          objectUrls.push(url);
+          mediaUrls.set(record.sceneId, url);
+        } else if (typeof record.sceneId === "number" && record.kind === "scene-audio") {
+          audioFiles[record.sceneId] = file;
+          const url = URL.createObjectURL(file);
+          objectUrls.push(url);
+          audioUrls.set(record.sceneId, url);
+        }
+      }
+      setLocalMediaFiles(mediaFiles);
+      setLocalAudioFiles(audioFiles);
+      setBgMusicFile(music);
+      if (mediaUrls.size || audioUrls.size) {
+        setScenes((current) => current.map((scene) => ({
+          ...scene,
+          ...(mediaUrls.has(scene.id) && mediaFiles[scene.id]?.name === scene.assetName && (!scene.assetUrl || scene.assetUrl.startsWith("blob:")) ? { assetUrl: mediaUrls.get(scene.id), assetName: mediaFiles[scene.id]?.name } : {}),
+          ...(audioUrls.has(scene.id) && audioFiles[scene.id]?.name === scene.ttsAudioFileName ? { ttsAudioUrl: audioUrls.get(scene.id), ttsAudioFileName: audioFiles[scene.id]?.name } : {})
+        })));
+      }
+    }).catch((error) => {
+      if (!cancelled) setNotice(error instanceof Error ? error.message : "Could not restore this project's local media.");
+    });
+    return () => {
+      cancelled = true;
+      for (const url of objectUrls) URL.revokeObjectURL(url);
+    };
+  }, [hydrated, currentProjectId]);
+
+  useEffect(() => {
     if (!hydrated) return;
     setSaveStatus("saving");
     try {
@@ -399,7 +596,8 @@ export default function Home() {
         showCaptions,
         musicVolume,
         scenes: clean,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        ...(cloudProjectId ? { cloudProjectId } : {})
       };
       setProjects((prev) => {
         const idx = prev.findIndex((p) => p.id === currentProjectId);
@@ -412,7 +610,7 @@ export default function Home() {
       setSaveStatus("error");
       setNotice("Local autosave failed or storage is full. Download a project backup.");
     }
-  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
+  }, [hydrated, currentProjectId, cloudProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
 
   // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions)
   useEffect(() => {
@@ -497,6 +695,7 @@ export default function Home() {
       accentColor: "#82aaff"
     }];
     setCurrentProjectId(id);
+    setCloudProjectId(undefined);
     setProjectName(preset?.name ?? "New educational video");
     setScenes(newScenes);
     setActiveScene(newScenes[0].id);
@@ -513,6 +712,7 @@ export default function Home() {
 
   function openSavedProject(rec: SavedProjectRecord) {
     setCurrentProjectId(rec.id);
+    setCloudProjectId(rec.cloudProjectId);
     setProjectName(rec.name);
     setAspectRatio(rec.aspectRatio || "16:9");
     setShowCaptions(rec.showCaptions !== false);
@@ -521,15 +721,47 @@ export default function Home() {
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
+    setBgMusicFile(undefined);
     setHistory([]);
     setFuture([]);
     setShowProjectsModal(false);
     setNotice(`Switched to "${rec.name}".`);
   }
 
+  function handleCloudProjectRestore(project: {
+    localProjectId: string;
+    cloudProjectId: string;
+    name: string;
+    aspectRatio: AspectRatio;
+    showCaptions: boolean;
+    musicVolume: number;
+    scenes: CloudScene[];
+    backgroundMusicFile?: File;
+    sourceFilesCount: number;
+  }) {
+    const restoredScenes = project.scenes as unknown as Scene[];
+    setCurrentProjectId(project.localProjectId);
+    setCloudProjectId(project.cloudProjectId);
+    setProjectName(project.name);
+    setAspectRatio(project.aspectRatio);
+    setShowCaptions(project.showCaptions);
+    setMusicVolume(project.musicVolume);
+    setScenes(restoredScenes.length ? restoredScenes : initialScenes);
+    setActiveScene((restoredScenes[0] || initialScenes[0]).id);
+    setLocalMediaFiles({});
+    setLocalAudioFiles({});
+    setBgMusicFile(project.backgroundMusicFile);
+    setBgMusicPreviewUrl(project.backgroundMusicFile ? URL.createObjectURL(project.backgroundMusicFile) : "");
+    setHistory([]);
+    setFuture([]);
+    setShowProjectsModal(false);
+    setNotice(`Restored "${project.name}" from your private cloud library. ${project.sourceFilesCount} source document(s) remain available in the cloud record.`);
+  }
+
   function deleteSavedProject(rec: SavedProjectRecord) {
     if (!window.confirm(`Delete project "${rec.name}"? This cannot be undone.`)) return;
     const remaining = projects.filter(p => p.id !== rec.id);
+    void clearProjectMedia(rec.id);
     setProjects(remaining);
     try {
       localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: remaining[0]?.id || "default", items: remaining }));
@@ -578,13 +810,19 @@ export default function Home() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    setHistory((items) => [...items.slice(-29), scenes]);
-    setFuture([]);
-    setScenes(next);
+    try {
+      const validated = applyEditorSceneTransaction(scenes, next, { preserveAudioOnNarrationChange: true });
+      if (validated === scenes) return;
+      setHistory((items) => [...items.slice(-29), scenes]);
+      setFuture([]);
+      setScenes(validated);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The editor rejected this change.");
+    }
   }
 
   function addScene(kind: SceneKind = "text") {
-    const id = Math.max(0, ...scenes.map((scene) => scene.id)) + 1;
+    const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
     const defaults: Record<SceneKind, { title: string; visualText: string; description: string; layout: SceneLayout; diagramType?: DiagramStyle }> = {
       title: { title: "Section title", layout: "hero-title", visualText: "Key Question or Concept", description: "Introduce this section and what learners will discover." },
       text: { title: "Concept explanation", layout: "recap-checklist", visualText: "Core takeaway in one clear line", description: "Explain the concept step-by-step with a concrete example." },
@@ -604,7 +842,7 @@ export default function Home() {
 
   function applyTemplateToSelected(tpl: typeof CANVA_TEMPLATES[number], createNew = false) {
     if (createNew || !selected) {
-      const id = Math.max(0, ...scenes.map((s) => s.id)) + 1;
+      const id = Math.max(Date.now(), ...scenes.map((s) => s.id)) + 1;
       const newScene: Scene = {
         id,
         title: tpl.name,
@@ -635,6 +873,81 @@ export default function Home() {
     setNotice(`Applied "${tpl.name}" layout to "${selected.title}".`);
   }
 
+  function applyLearningPreset(presetId: EducationalPresetId) {
+    if (!selected) return;
+    const preset = EDUCATIONAL_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    const kindByVisual = { title: "title", concept: "text", process: "diagram", quote: "caption", data: "diagram" } as const;
+    const nextKind = kindByVisual[preset.visualKind];
+    updateSelected({
+      layout: preset.layout as SceneLayout,
+      kind: selected.kind === "image" || selected.kind === "video" || selected.kind === "audio" ? selected.kind : nextKind,
+      diagramType: preset.diagramType as DiagramStyle | undefined,
+      background: preset.background,
+      themeId: preset.themeId,
+      accentColor: preset.accent,
+      duration: formatDuration(Math.max(durationSeconds(selected.duration), preset.suggestedDurationSeconds)),
+      bullets: selected.bullets?.length ? selected.bullets : [...preset.suggestedBullets],
+      visualText: selected.visualText || preset.label,
+      description: selected.description || preset.purpose
+    });
+    setShowTemplatesModal(false);
+    setNotice(`Applied educational preset "${preset.label}" to "${selected.title}".`);
+  }
+
+  function beginTimelineTrim(event: React.PointerEvent<HTMLButtonElement>, scene: Scene) {
+    if (event.button !== 0) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.right - event.clientX > 12) return;
+    event.preventDefault();
+    event.stopPropagation();
+    trimGestureRef.current = {
+      sceneId: scene.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      originalDuration: scene.duration,
+      previewDuration: scene.duration
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setTrimPreview({ sceneId: scene.id, duration: scene.duration });
+  }
+
+  function updateTimelineTrim(event: React.PointerEvent<HTMLButtonElement>) {
+    const gesture = trimGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const durationMs = resizeTimelineClipDurationMs(
+      durationSeconds(gesture.originalDuration) * 1000,
+      event.clientX - gesture.startX,
+      timelineZoom,
+      1000,
+      1000,
+      30 * 60 * 1000
+    );
+    const duration = formatDuration(Math.round(durationMs / 1000));
+    gesture.previewDuration = duration;
+    setTrimPreview({ sceneId: gesture.sceneId, duration });
+  }
+
+  function finishTimelineTrim(event: React.PointerEvent<HTMLButtonElement>, cancelled = false) {
+    const gesture = trimGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    trimGestureRef.current = null;
+    setTrimPreview(null);
+    if (cancelled || gesture.previewDuration === gesture.originalDuration) return;
+    commit(scenes.map((scene) => scene.id === gesture.sceneId ? { ...scene, duration: gesture.previewDuration } : scene));
+    setNotice(`Scene duration changed to ${gesture.previewDuration}.`);
+  }
+
+  function copyLocalSceneMediaToId(source: Scene, newSceneId: number): string | undefined {
+    if (!source.assetUrl?.startsWith("blob:")) return source.assetUrl;
+    const file = localMediaFiles[source.id];
+    if (!file || source.assetName !== file.name) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
+    const url = URL.createObjectURL(file);
+    setLocalMediaFiles((current) => ({ ...current, [newSceneId]: file }));
+    void saveProjectMedia(currentProjectId, "scene-media", file, newSceneId);
+    return url;
+  }
+
   function splitSelectedScene() {
     if (!selected) return;
     const totalSec = durationSeconds(selected.duration);
@@ -649,9 +962,16 @@ export default function Home() {
     const secA = Math.max(2, Math.floor(totalSec / 2));
     const secB = Math.max(2, totalSec - secA);
     const newId = Math.max(Date.now(), ...scenes.map(s => s.id)) + 1;
+    let secondAssetUrl: string | undefined;
+    try {
+      secondAssetUrl = copyLocalSceneMediaToId(selected, newId);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
+      return;
+    }
 
-    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
-    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined };
+    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined };
     const next = [...scenes];
     next.splice(activeIndex, 1, firstScene, secondScene);
     commit(next);
@@ -665,13 +985,58 @@ export default function Home() {
     }
     const nextSceneItem = scenes[activeIndex + 1];
     const combinedSec = durationSeconds(selected.duration) + durationSeconds(nextSceneItem.duration);
+    const existingLayerIds = new Set((selected.layers ?? []).map((layer) => layer.id));
+    const importedLayers = (nextSceneItem.layers ?? []).map((layer, index) => {
+      const baseId = `${nextSceneItem.id}-merged-${layer.id || index}`;
+      let id = baseId;
+      let suffix = 2;
+      while (existingLayerIds.has(id)) id = `${baseId}-${suffix++}`;
+      existingLayerIds.add(id);
+      return { ...layer, id };
+    });
+    const visualSource = selected.assetUrl || selected.diagram || selected.kind === "diagram" || selected.kind === "image" || selected.kind === "video"
+      ? selected
+      : nextSceneItem.assetUrl || nextSceneItem.diagram || nextSceneItem.kind === "diagram" || nextSceneItem.kind === "image" || nextSceneItem.kind === "video"
+        ? nextSceneItem
+        : selected;
+    let mergedAssetUrl = visualSource.assetUrl;
+    if (visualSource.id !== selected.id && visualSource.assetUrl) {
+      try {
+        mergedAssetUrl = copyLocalSceneMediaToId(visualSource, selected.id);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The following scene's media could not be retained during merge.");
+        return;
+      }
+    }
     const merged: Scene = {
       ...selected,
+      ...(visualSource.id !== selected.id ? {
+        kind: visualSource.kind,
+        layout: visualSource.layout ?? selected.layout,
+        diagramType: visualSource.diagramType,
+        diagram: visualSource.diagram,
+        background: visualSource.background,
+        accentColor: visualSource.accentColor,
+        mediaFit: visualSource.mediaFit,
+        assetUrl: mergedAssetUrl,
+        assetName: visualSource.assetName,
+        assetSourceUrl: visualSource.assetSourceUrl,
+        assetProvider: visualSource.assetProvider,
+        assetLicense: visualSource.assetLicense,
+        assetLicenseUrl: visualSource.assetLicenseUrl,
+        assetAuthor: visualSource.assetAuthor,
+        assetAuthorUrl: visualSource.assetAuthorUrl
+      } : { assetUrl: mergedAssetUrl }),
       title: `${selected.title} + ${nextSceneItem.title}`.slice(0, 100),
       duration: formatDuration(combinedSec),
       description: [selected.description, nextSceneItem.description].filter(Boolean).join(" "),
+      visualText: [selected.visualText, nextSceneItem.visualText].filter(Boolean).join("\n"),
+      bullets: [...(selected.bullets ?? []), ...(nextSceneItem.bullets ?? [])],
+      layers: [...(selected.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
       ttsAudioId: undefined,
       ttsAudioUrl: undefined,
+      ttsVoice: undefined,
+      audioDurationSec: undefined,
       captions: undefined
     };
     const next = [...scenes];
@@ -692,33 +1057,73 @@ export default function Home() {
       editTimerRef.current = null;
     }, 700);
     setFuture([]);
-    setScenes((current) => current.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene));
+    setScenes((current) => {
+      const desired = current.map((scene) => scene.id === activeScene ? { ...scene, ...patch } : scene);
+      try {
+        return applyEditorSceneTransaction(current, desired);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The editor rejected this change.");
+        return current;
+      }
+    });
   }
 
   function undo() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    if (!history.length) return;
-    setFuture((items) => [scenes, ...items]);
-    setScenes(history[history.length - 1]);
-    setHistory((items) => items.slice(0, -1));
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    try {
+      const restored = applyEditorSceneTransaction(scenes, previous, { preserveAudioOnNarrationChange: true });
+      setFuture((items) => [scenes, ...items]);
+      setScenes(restored);
+      setHistory((items) => items.slice(0, -1));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Undo could not be applied safely.");
+    }
   }
 
   function redo() {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
     editGroupRef.current = false;
-    if (!future.length) return;
-    setHistory((items) => [...items, scenes]);
-    setScenes(future[0]);
-    setFuture((items) => items.slice(1));
+    const next = future[0];
+    if (!next) return;
+    try {
+      const restored = applyEditorSceneTransaction(scenes, next);
+      setHistory((items) => [...items, scenes].slice(-30));
+      setScenes(restored);
+      setFuture((items) => items.slice(1));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Redo could not be applied safely.");
+    }
   }
 
   function duplicateScene() {
     if (!selected) return;
-    const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    const copy = { ...selected, id, title: `${selected.title} copy` };
+    const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+    const storedMediaFile = localMediaFiles[selected.id];
+    const storedAudioFile = localAudioFiles[selected.id];
+    const mediaFile = selected.assetUrl?.startsWith("blob:") && selected.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
+    const audioFile = selected.ttsAudioUrl?.startsWith("blob:") && selected.ttsAudioFileName === storedAudioFile?.name ? storedAudioFile : undefined;
+    if (selected.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The selected scene's local media is unavailable; reattach it before duplicating."); return; }
+    if (selected.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The selected scene's local narration is unavailable; reattach it before duplicating."); return; }
+    const copy = {
+      ...selected,
+      id,
+      title: `${selected.title} copy`,
+      assetUrl: mediaFile ? URL.createObjectURL(mediaFile) : selected.assetUrl,
+      ttsAudioUrl: audioFile ? URL.createObjectURL(audioFile) : selected.ttsAudioUrl,
+    };
+    if (mediaFile) {
+      setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
+      void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
+    }
+    if (audioFile) {
+      setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
+      void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
+    }
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
@@ -727,9 +1132,7 @@ export default function Home() {
 
   function deleteScene() {
     if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
-    if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
-    setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
-    setLocalAudioFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
+    // Keep deleted-scene media in the local vault while the scene remains undoable.
     const next = scenes.filter((scene) => scene.id !== activeScene);
     commit(next);
     setActiveScene(next[Math.max(0, activeIndex - 1)].id);
@@ -741,6 +1144,162 @@ export default function Home() {
     const next = [...scenes];
     [next[activeIndex], next[target]] = [next[target], next[activeIndex]];
     commit(next);
+  }
+
+  function handleClipContextAction(action: SceneClipAction, sceneId: number) {
+    const index = scenes.findIndex((scene) => scene.id === sceneId);
+    if (index < 0) return;
+    const target = scenes[index];
+
+    if (action === "duplicate") {
+      const id = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+      const storedMediaFile = localMediaFiles[sceneId];
+      const storedAudioFile = localAudioFiles[sceneId];
+      const mediaFile = target.assetUrl?.startsWith("blob:") && target.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
+      const audioFile = target.ttsAudioUrl?.startsWith("blob:") && target.ttsAudioFileName === storedAudioFile?.name ? storedAudioFile : undefined;
+      if (target.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The scene's local media is unavailable; reattach it before duplicating."); return; }
+      if (target.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The scene's local narration is unavailable; reattach it before duplicating."); return; }
+      const copy = {
+        ...target,
+        id,
+        title: `${target.title} copy`,
+        assetUrl: mediaFile ? URL.createObjectURL(mediaFile) : target.assetUrl,
+        ttsAudioUrl: audioFile ? URL.createObjectURL(audioFile) : target.ttsAudioUrl,
+      };
+      if (mediaFile) setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
+      if (audioFile) setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
+      if (mediaFile) void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
+      if (audioFile) void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
+      const next = [...scenes];
+      next.splice(index + 1, 0, copy);
+      commit(next);
+      setActiveScene(id);
+      setNotice(`Duplicated "${target.title}".`);
+      return;
+    }
+
+    if (action === "split") {
+      const totalSec = durationSeconds(target.duration);
+      if (totalSec < 4) {
+        setNotice("Scene is too short to split (minimum 4 seconds).");
+        return;
+      }
+      const sentences = target.description.split(/(?<=[.!?؟؛\n])\s+/).map((part) => part.trim()).filter(Boolean);
+      const midpoint = Math.max(1, Math.ceil(sentences.length / 2));
+      const firstText = sentences.length > 1 ? sentences.slice(0, midpoint).join(" ") : target.description;
+      const secondText = sentences.length > 1 ? sentences.slice(midpoint).join(" ") : target.description;
+      const firstSeconds = Math.max(2, Math.floor(totalSec / 2));
+      const secondSeconds = Math.max(2, totalSec - firstSeconds);
+      const newId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+      let secondAssetUrl: string | undefined;
+      try {
+        secondAssetUrl = copyLocalSceneMediaToId(target, newId);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "The scene media could not be duplicated for splitting.");
+        return;
+      }
+      const firstScene: Scene = {
+        ...target, title: `${target.title} (1)`, duration: formatDuration(firstSeconds),
+        description: firstText, ttsAudioId: undefined, ttsAudioUrl: undefined,
+        ttsVoice: undefined, audioDurationSec: undefined, captions: undefined,
+      };
+      const secondScene: Scene = {
+        ...target, id: newId, title: `${target.title} (2)`, duration: formatDuration(secondSeconds),
+        description: secondText, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined,
+        ttsVoice: undefined, audioDurationSec: undefined, captions: undefined,
+      };
+      const next = [...scenes];
+      next.splice(index, 1, firstScene, secondScene);
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice(`Split "${target.title}" into two scenes.`);
+      return;
+    }
+
+    if (action === "merge-next") {
+      const following = scenes[index + 1];
+      if (!following) return;
+      const existingLayerIds = new Set((target.layers ?? []).map((layer) => layer.id));
+      const importedLayers = (following.layers ?? []).map((layer, layerIndex) => {
+        const baseId = `${following.id}-merged-${layer.id || layerIndex}`;
+        let id = baseId;
+        let suffix = 2;
+        while (existingLayerIds.has(id)) id = `${baseId}-${suffix++}`;
+        existingLayerIds.add(id);
+        return { ...layer, id };
+      });
+      const visualSource = target.assetUrl || target.diagram || target.kind === "diagram" || target.kind === "image" || target.kind === "video"
+        ? target
+        : following.assetUrl || following.diagram || following.kind === "diagram" || following.kind === "image" || following.kind === "video"
+          ? following
+          : target;
+      let mergedAssetUrl = visualSource.assetUrl;
+      if (visualSource.id !== target.id && visualSource.assetUrl) {
+        try {
+          mergedAssetUrl = copyLocalSceneMediaToId(visualSource, target.id);
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "The following scene's media could not be retained during merge.");
+          return;
+        }
+      }
+      const merged: Scene = {
+        ...target,
+        ...(visualSource.id !== target.id ? {
+          kind: visualSource.kind,
+          layout: visualSource.layout ?? target.layout,
+          diagramType: visualSource.diagramType,
+          diagram: visualSource.diagram,
+          background: visualSource.background,
+          accentColor: visualSource.accentColor,
+          mediaFit: visualSource.mediaFit,
+          assetUrl: mergedAssetUrl,
+          assetName: visualSource.assetName,
+          assetSourceUrl: visualSource.assetSourceUrl,
+          assetProvider: visualSource.assetProvider,
+          assetLicense: visualSource.assetLicense,
+          assetLicenseUrl: visualSource.assetLicenseUrl,
+          assetAuthor: visualSource.assetAuthor,
+          assetAuthorUrl: visualSource.assetAuthorUrl
+        } : { assetUrl: mergedAssetUrl }),
+        title: `${target.title} + ${following.title}`.slice(0, 100),
+        duration: formatDuration(durationSeconds(target.duration) + durationSeconds(following.duration)),
+        description: [target.description, following.description].filter(Boolean).join(" "),
+        visualText: [target.visualText, following.visualText].filter(Boolean).join("\n"),
+        bullets: [...(target.bullets ?? []), ...(following.bullets ?? [])],
+        layers: [...(target.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
+        ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined,
+        audioDurationSec: undefined, captions: undefined,
+      };
+      const next = [...scenes];
+      next.splice(index, 2, merged);
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice("Merged the selected scene with the next scene.");
+      return;
+    }
+
+    if (action === "move-earlier" || action === "move-later") {
+      const destination = index + (action === "move-earlier" ? -1 : 1);
+      if (destination < 0 || destination >= scenes.length) return;
+      const next = [...scenes];
+      [next[index], next[destination]] = [next[destination], next[index]];
+      commit(next);
+      setActiveScene(sceneId);
+      setNotice("Scene order updated.");
+      return;
+    }
+
+    if (action === "delete") {
+      if (scenes.length <= 1) {
+        setNotice("A project must contain at least one scene.");
+        return;
+      }
+      // Keep deleted-scene media while undo can still restore this scene.
+      const next = scenes.filter((scene) => scene.id !== sceneId);
+      commit(next);
+      setActiveScene(next[Math.max(0, index - 1)].id);
+      setNotice(`Deleted "${target.title}".`);
+    }
   }
 
   function reorderScene(draggedId: number, targetId: number) {
@@ -761,13 +1320,15 @@ export default function Home() {
     if (kind === "audio") {
       const previewUrl = URL.createObjectURL(file);
       setLocalAudioFiles(current => ({ ...current, [selected.id]: file }));
-      updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name });
+      void saveProjectMedia(currentProjectId, "scene-audio", file, selected.id).catch((error) => setNotice(error instanceof Error ? error.message : "Audio could not be saved locally."));
+      updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name, ttsAudioFileName: file.name });
       setNotice(`Narration audio "${file.name}" attached to "${selected.title}".`);
       return;
     }
     if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
     const previewUrl = URL.createObjectURL(file);
     setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
+    void saveProjectMedia(currentProjectId, "scene-media", file, selected.id).catch((error) => setNotice(error instanceof Error ? error.message : "Media could not be saved locally."));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
     setNotice(`${file.name} attached to "${selected.title}".`);
   }
@@ -802,6 +1363,18 @@ export default function Home() {
     }
   }
 
+  async function cacheGeneratedNarration(sceneId: number, audioUrl: string, audioId: string): Promise<File> {
+    const response = await fetch(audioUrl);
+    if (!response.ok) throw new Error("Generated narration could not be copied into the local media library.");
+    const blob = await response.blob();
+    const mimeType = blob.type || "audio/mpeg";
+    const extension = mimeType.toLowerCase().includes("wav") ? "wav" : "mp3";
+    const file = new File([blob], `narration-${audioId}.${extension}`, { type: mimeType, lastModified: Date.now() });
+    await saveProjectMedia(currentProjectId, "scene-audio", file, sceneId);
+    setLocalAudioFiles((current) => ({ ...current, [sceneId]: file }));
+    return file;
+  }
+
   async function generateSceneVoice(sceneToVoice?: Scene) {
     const target = sceneToVoice ?? selected;
     if (!target?.description?.trim()) {
@@ -817,19 +1390,30 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
-      const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
-      setScenes(current => current.map(s => s.id === target.id ? {
-        ...s,
-        ttsAudioId: data.ttsAudioId,
-        ttsAudioUrl: data.audioUrl,
-        ttsVoice: data.voice,
-        narrationVoice: target.narrationVoice ?? selectedVoice,
-        narrationRate: target.narrationRate ?? selectedRate,
-        narrationPitch: target.narrationPitch ?? selectedPitch,
-        audioDurationSec: data.durationSeconds,
-        captions: data.captions,
-        duration: syncedDuration
-      } : s));
+      let cachedAudio: File | undefined;
+      try { cachedAudio = await cacheGeneratedNarration(target.id, data.audioUrl, data.ttsAudioId); }
+      catch (cacheError) { setNotice(cacheError instanceof Error ? cacheError.message : "Narration was generated but could not be saved locally."); }
+      const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
+      const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(target.duration) * 1000, audioDurationMs) / 1000));
+      setHistory((items) => [...items.slice(-29), scenes]);
+      setFuture([]);
+      setScenes(current => {
+        const desired = current.map(s => s.id === target.id ? {
+          ...s,
+          ttsAudioId: data.ttsAudioId,
+          ttsAudioUrl: cachedAudio ? URL.createObjectURL(cachedAudio) : data.audioUrl,
+          ttsAudioFileName: cachedAudio?.name,
+          ttsVoice: data.voice,
+          narrationVoice: target.narrationVoice ?? selectedVoice,
+          narrationRate: target.narrationRate ?? selectedRate,
+          narrationPitch: target.narrationPitch ?? selectedPitch,
+          audioDurationSec: data.durationSeconds,
+          captions: data.captions,
+          duration: syncedDuration
+        } : s);
+        try { return applyEditorSceneTransaction(current, desired); }
+        catch (error) { setNotice(error instanceof Error ? error.message : "The voice result could not be applied."); return current; }
+      });
       setNotice(`Synced voiceover (${data.voice}, ${data.durationSeconds}s) ready for "${target.title}".`);
       return data;
     } catch (err) {
@@ -843,6 +1427,7 @@ export default function Home() {
   async function voiceAllScenes(onlyMissing = false) {
     setTtsBusy(true);
     let okCount = 0;
+    let historyRecorded = false;
     try {
       for (const scene of scenes) {
         if (!scene.description.trim()) continue;
@@ -854,22 +1439,38 @@ export default function Home() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
-        const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
-        setScenes(current => current.map(s => s.id === scene.id ? {
-          ...s,
-          ttsAudioId: data.ttsAudioId,
-          ttsAudioUrl: data.audioUrl,
-          ttsVoice: data.voice,
-          narrationVoice: scene.narrationVoice ?? selectedVoice,
-          narrationRate: scene.narrationRate ?? selectedRate,
-          narrationPitch: scene.narrationPitch ?? selectedPitch,
-          audioDurationSec: data.durationSeconds,
-          captions: data.captions,
-          duration: syncedDuration
-        } : s));
+        let cachedAudio: File | undefined;
+        try { cachedAudio = await cacheGeneratedNarration(scene.id, data.audioUrl, data.ttsAudioId); }
+        catch (cacheError) { setNotice(cacheError instanceof Error ? cacheError.message : `Narration for "${scene.title}" could not be saved locally.`); }
+        const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
+        const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(scene.duration) * 1000, audioDurationMs) / 1000));
+        if (!historyRecorded) {
+          setHistory((items) => [...items.slice(-29), scenes]);
+          setFuture([]);
+          historyRecorded = true;
+        }
+        setScenes(current => {
+          const desired = current.map(s => s.id === scene.id ? {
+            ...s,
+            ttsAudioId: data.ttsAudioId,
+            ttsAudioUrl: cachedAudio ? URL.createObjectURL(cachedAudio) : data.audioUrl,
+            ttsAudioFileName: cachedAudio?.name,
+            ttsVoice: data.voice,
+            narrationVoice: scene.narrationVoice ?? selectedVoice,
+            narrationRate: scene.narrationRate ?? selectedRate,
+            narrationPitch: scene.narrationPitch ?? selectedPitch,
+            audioDurationSec: data.durationSeconds,
+            captions: data.captions,
+            duration: syncedDuration
+          } : s);
+          try { return applyEditorSceneTransaction(current, desired); }
+          catch (error) { setNotice(error instanceof Error ? error.message : "The voice result could not be applied."); return current; }
+        });
         okCount += 1;
       }
-      if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      if (okCount > 0) {
+        setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice generation stopped.");
     } finally {
@@ -889,7 +1490,7 @@ export default function Home() {
       const res = await fetch("/api/media/generate-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: `Educational illustration: ${prompt}` })
+        body: JSON.stringify({ prompt: `Educational illustration: ${prompt}`, aspectRatio })
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
@@ -914,39 +1515,73 @@ export default function Home() {
   }
 
   async function runAiDirector() {
-    if (directorPrompt.trim().length < 6) {
-      setNotice("Write a clear video command or topic (at least 6 characters).");
+    if (directorPrompt.trim().length < 6 && directorLectureText.trim().length < 40) {
+      setNotice("Enter a video direction or provide at least 40 characters of lecture text.");
       return;
     }
     setDirectorBusy(true);
+    setDirectorProposal(null);
     try {
       const res = await fetch("/api/video/auto-produce", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: directorPrompt,
+          lectureText: directorLectureText,
           language: directorLanguage,
+          teachingAudience: directorAudience,
           voice: selectedVoice,
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
           useAiImages: directorUseAiImages,
+          aspectRatio,
           autoVoice: directorAutoVoice
         })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "AI Director failed.");
-      commit(data.scenes);
-      setProjectName(data.projectName || "AI Produced Video");
-      setActiveScene(data.scenes[0].id);
-      setPlaying(false);
-      setShowDirectorModal(false);
-      const warnSuffix = data.warnings?.length ? ` (${data.warnings[0]})` : "";
-      setNotice(`Created "${data.projectName}" via ${data.provider}: ${data.scenes.length} scenes ready.${warnSuffix}`);
+      if (!Array.isArray(data.scenes) || data.scenes.length < 2) throw new Error("The AI Director returned no usable storyboard.");
+      const analysis = data.analysis ?? {};
+      setDirectorProposal({
+        projectName: String(data.projectName || "AI Produced Video"),
+        summary: String(data.summary || ""),
+        scenes: data.scenes as Scene[],
+        provider: String(data.provider || "AI"),
+        model: String(data.model || "unknown"),
+        analysis: {
+          centralIdea: String(analysis.centralIdea || data.summary || ""),
+          learnerLevel: String(analysis.learnerLevel || "Not specified"),
+          learningObjectives: Array.isArray(analysis.learningObjectives) ? analysis.learningObjectives.map(String) : [],
+          prerequisites: Array.isArray(analysis.prerequisites) ? analysis.prerequisites.map(String) : [],
+          keyConcepts: Array.isArray(analysis.keyConcepts) ? analysis.keyConcepts.filter((item: any) => item && typeof item.term === "string").map((item: any) => ({ term: item.term, explanation: String(item.explanation || "") })) : [],
+          likelyMisconceptions: Array.isArray(analysis.likelyMisconceptions) ? analysis.likelyMisconceptions.map(String) : [],
+          sourceGaps: Array.isArray(analysis.sourceGaps) ? analysis.sourceGaps.map(String) : []
+        },
+        warnings: Array.isArray(data.warnings) ? data.warnings.map(String) : []
+      });
+      setNotice("The AI Director prepared a storyboard. Review the teaching analysis and proposed scenes before applying it.");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "AI Director could not build the video.");
     } finally {
       setDirectorBusy(false);
     }
+  }
+
+  function applyDirectorProposal() {
+    if (!directorProposal) return;
+    if (directorApplyMode === "replace" && scenes.length > 0 &&
+      !window.confirm(`Replace all ${scenes.length} current scenes with this storyboard? You can undo the change afterward.`)) return;
+    const firstNewId = Math.max(Date.now(), ...scenes.map((scene) => scene.id)) + 1;
+    const proposedScenes = directorApplyMode === "append"
+      ? directorProposal.scenes.map((scene, index) => ({ ...scene, id: firstNewId + index }))
+      : directorProposal.scenes;
+    commit(directorApplyMode === "append" ? [...scenes, ...proposedScenes] : proposedScenes);
+    setProjectName(directorProposal.projectName);
+    setActiveScene(proposedScenes[0].id);
+    setPlaying(false);
+    setDirectorProposal(null);
+    setShowDirectorModal(false);
+    setNotice(`Applied ${proposedScenes.length} AI storyboard scenes from ${directorProposal.provider}. The change is undoable.`);
   }
 
   async function askAiAssistant(presetText?: string) {
@@ -1024,6 +1659,112 @@ export default function Home() {
     setNotice("SRT subtitles downloaded.");
   }
 
+  function downloadProjectManifest() {
+    let cursorMs = 0;
+    const manifestScenes = scenes.map((scene, position) => {
+      const durationMs = Math.max(1000, durationSeconds(scene.duration) * 1000);
+      const startMs = cursorMs;
+      cursorMs += durationMs;
+      return {
+        id: String(scene.id),
+        position,
+        startMs,
+        endMs: cursorMs,
+        durationMs,
+        title: scene.title.replace(/\u0000/g, "").trim(),
+        narration: scene.description.trim(),
+        background: scene.background,
+        accent: scene.accentColor ?? null,
+        overlayOpacity: scene.overlayOpacity ?? null,
+        fontScale: scene.fontScale ?? null,
+        textAlign: scene.textAlign ?? null,
+        mediaFit: scene.mediaFit ?? null,
+        transition: scene.transition,
+        caption: scene.visualText.trim(),
+        bullets: sceneBullets(scene),
+        layout: scene.layout ?? null,
+        themeId: scene.themeId ?? null,
+        visualKind: scene.kind,
+        diagramType: scene.diagramType ?? null,
+        diagram: scene.diagram ?? null,
+        cues: scene.cues ?? [],
+        grammarStage: scene.grammarVisual?.stage ?? null,
+        grammarVisual: scene.grammarVisual ?? null,
+        captions: (scene.captions ?? []).map(cue => ({ ...cue, text: cue.text.replace(/\u0000/g, "").trim() })),
+        layers: (scene.layers ?? []).map(layer => ({ ...layer, text: layer.text.replace(/\u0000/g, "").trim() })),
+        narrationVoice: scene.narrationVoice ?? null,
+        narrationRate: scene.narrationRate ?? null,
+        narrationPitch: scene.narrationPitch ?? null,
+        audioDurationSec: scene.audioDurationSec ?? null,
+        mediaAttached: Boolean(scene.assetUrl),
+        mediaName: scene.assetName || null,
+        mediaKind: scene.kind === "image" || scene.kind === "video" ? scene.kind : null,
+        narrationAttached: Boolean(scene.ttsAudioUrl || scene.ttsAudioId),
+        attribution: scene.assetUrl ? {
+          creator: scene.assetAuthor || null,
+          provider: scene.assetProvider || null,
+          license: scene.assetLicense || null,
+          sourceUrl: scene.assetSourceUrl || null,
+          licenseUrl: scene.assetLicenseUrl || null,
+          authorUrl: scene.assetAuthorUrl || null
+        } : null
+      };
+    });
+    const manifest = {
+      format: "lecture-video-studio-project",
+      formatVersion: 1,
+      generatedAt: new Date().toISOString(),
+      project: {
+        title: projectName.trim(), aspectRatio, sceneCount: manifestScenes.length, durationMs: cursorMs,
+        showCaptions, backgroundMusic: { attached: Boolean(bgMusicFile), name: bgMusicFile?.name ?? null, volume: musicVolume }
+      },
+      scenes: manifestScenes
+    };
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}.manifest.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("Portable project manifest downloaded. Temporary media URLs and local file paths are excluded.");
+  }
+
+  function downloadMediaCredits() {
+    const unique = new Map<string, { creator: string; provider: string; license: string; sourceUrl: string; licenseUrl: string; authorUrl: string }>();
+    for (const scene of scenes) {
+      if (!scene.assetUrl && !scene.assetSourceUrl) continue;
+      const entry = {
+        creator: scene.assetAuthor || "Creator not listed",
+        provider: scene.assetProvider || "Not recorded",
+        license: scene.assetLicense || "Check source license",
+        sourceUrl: scene.assetSourceUrl || "Not recorded",
+        licenseUrl: scene.assetLicenseUrl || "",
+        authorUrl: scene.assetAuthorUrl || ""
+      };
+      const key = entry.sourceUrl !== "Not recorded" ? entry.sourceUrl : [entry.provider, entry.creator, entry.license].join("|");
+      if (!unique.has(key)) unique.set(key, entry);
+    }
+    const lines = ["MEDIA CREDITS", projectName.trim(), ""];
+    let index = 0;
+    for (const item of unique.values()) {
+      index += 1;
+      lines.push(`${index}. ${item.creator}`, `   Provider: ${item.provider}`, `   License: ${item.license}`, `   Source: ${item.sourceUrl}`);
+      if (item.licenseUrl) lines.push(`   License URL: ${item.licenseUrl}`);
+      if (item.authorUrl) lines.push(`   Creator URL: ${item.authorUrl}`);
+      lines.push("");
+    }
+    const text = unique.size ? lines.join("\n").trimEnd() + "\n" : "No external media attribution is recorded for this project.\n";
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-media-credits.txt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("Media credits downloaded.");
+  }
+
   function downloadStandaloneHtmlLesson() {
     const safeTitle = projectName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const safeScenes = JSON.stringify(sanitizeScenesForStorage(scenes)).replace(/</g, "\\u003c");
@@ -1038,40 +1779,192 @@ export default function Home() {
     setNotice("Standalone Interactive HTML lesson package downloaded.");
   }
 
-  function downloadProject() {
-    const portableScenes = sanitizeScenesForStorage(scenes);
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    setNotice("Project backup downloaded.");
+  async function downloadProject() {
+    try {
+      const mediaItems = await listProjectMedia(currentProjectId);
+      const totalMediaBytes = mediaItems.reduce((total, item) => total + item.file.size, 0);
+      if (totalMediaBytes > 100 * 1024 * 1024) {
+        throw new Error("This project contains more than 100 MB of local media. Remove or export some media separately before creating a portable backup.");
+      }
+      const media = await Promise.all(mediaItems.map(async ({ record, file }) => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+        }
+        return {
+          kind: record.kind,
+          sceneId: record.sceneId,
+          name: record.name,
+          type: record.type,
+          lastModified: record.lastModified,
+          dataBase64: btoa(binary)
+        };
+      }));
+      const payload = {
+        app: "Lecture Video Studio",
+        schemaVersion: 2,
+        name: projectName,
+        aspectRatio,
+        quality: exportQuality,
+        showCaptions,
+        musicVolume,
+        mode: "assisted",
+        scenes: sanitizeScenesForStorage(scenes),
+        media,
+        exportedAt: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setNotice(`Portable project backup downloaded with ${media.length} media file(s).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not create a portable project backup.");
+    }
   }
 
   function importProject(file?: File) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const data = JSON.parse(String(reader.result || ""));
-        if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
-        setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
-        setLocalMediaFiles({});
-        setLocalAudioFiles({});
-        setProjectName(typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, ""));
-        if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
-        setActiveScene(data.scenes[0].id);
-        setHistory([]);
-        setFuture([]);
-        setNotice("Project imported.");
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not import this project file.");
-      }
+      void (async () => {
+        let importedProjectId = "";
+        try {
+          const data = JSON.parse(String(reader.result || ""));
+          if (![1, 2].includes(data?.schemaVersion) || !Array.isArray(data?.scenes) || data.scenes.length < 1 || data.scenes.length > 120) {
+            throw new Error("Invalid project backup. Expected schema version 1 or 2 and between 1 and 120 scenes.");
+          }
+          const ids = new Set<number>();
+          const importedScenes = data.scenes.map((raw: unknown) => {
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The backup contains an invalid scene.");
+            const scene = raw as Scene;
+            if (!Number.isSafeInteger(scene.id) || ids.has(scene.id)) throw new Error("The backup contains a missing or duplicate scene ID.");
+            ids.add(scene.id);
+            if (typeof scene.title !== "string" || !scene.title.trim() ||
+                typeof scene.description !== "string" || typeof scene.visualText !== "string" ||
+                !/^\\d{1,4}:\\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59) {
+              throw new Error("The backup contains an invalid scene title, narration, visual text, or duration.");
+            }
+            return scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene;
+          });
+          validateImportedEditorScenes(importedScenes);
+          const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
+          const mediaEntries = data.schemaVersion === 2 ? data.media : [];
+          if (!Array.isArray(mediaEntries) || mediaEntries.length > 300) throw new Error("The backup contains an invalid media manifest.");
+          const decodedMedia: Array<{ kind: "music" | "scene-media" | "scene-audio"; sceneId?: number; file: File }> = [];
+          let totalBytes = 0;
+          for (const entry of mediaEntries) {
+            if (!entry || !["music", "scene-media", "scene-audio"].includes(entry.kind) ||
+                typeof entry.name !== "string" || typeof entry.type !== "string" ||
+                typeof entry.dataBase64 !== "string" || entry.dataBase64.length > 140 * 1024 * 1024 ||
+                (entry.kind !== "music" && (!Number.isSafeInteger(entry.sceneId) || !ids.has(entry.sceneId)))) {
+              throw new Error("The backup contains an invalid media entry.");
+            }
+            const binary = atob(entry.dataBase64);
+            totalBytes += binary.length;
+            if (totalBytes > 100 * 1024 * 1024) throw new Error("The backup exceeds the 100 MB media import limit.");
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+            const fileName = entry.name.slice(0, 300) || "restored-media";
+            const mediaFile = new File([bytes], fileName, {
+              type: entry.type.slice(0, 200) || "application/octet-stream",
+              lastModified: Number.isFinite(entry.lastModified) ? entry.lastModified : Date.now()
+            });
+            decodedMedia.push({ kind: entry.kind, sceneId: entry.sceneId, file: mediaFile });
+          }
+          importedProjectId = `import-${crypto.randomUUID()}`;
+          const importedName = typeof data.name === "string" && data.name.trim()
+            ? data.name.trim().slice(0, 200)
+            : file.name.replace(/\\.lecture\\.json$/i, "").slice(0, 200);
+          for (const item of decodedMedia) {
+            await saveProjectMedia(importedProjectId, item.kind, item.file, item.sceneId);
+          }
+          const restoredMedia: Record<number, File> = {};
+          const restoredAudio: Record<number, File> = {};
+          let restoredMusic: File | undefined;
+          const scenesWithMedia = validatedScenes.map((scene) => {
+            const mediaItem = decodedMedia.find((item) => item.kind === "scene-media" && item.sceneId === scene.id);
+            const audioItem = decodedMedia.find((item) => item.kind === "scene-audio" && item.sceneId === scene.id);
+            if (mediaItem) {
+              restoredMedia[scene.id] = mediaItem.file;
+            }
+            if (audioItem) {
+              restoredAudio[scene.id] = audioItem.file;
+            }
+            return {
+              ...scene,
+              ...(mediaItem && mediaItem.file.name === scene.assetName ? { assetUrl: URL.createObjectURL(mediaItem.file), assetName: mediaItem.file.name } : {}),
+              ...(audioItem && audioItem.file.name === scene.ttsAudioFileName ? { ttsAudioUrl: URL.createObjectURL(audioItem.file), ttsAudioFileName: audioItem.file.name } : {})
+            };
+          });
+          restoredMusic = decodedMedia.find((item) => item.kind === "music")?.file;
+          setCurrentProjectId(importedProjectId);
+          setScenes(scenesWithMedia);
+          setLocalMediaFiles(restoredMedia);
+          setLocalAudioFiles(restoredAudio);
+          setBgMusicFile(restoredMusic);
+          setProjectName(importedName || "Imported educational video");
+          if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
+          if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
+          if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(0.8, data.musicVolume)));
+          if (data.quality === "1080p" || data.quality === "720p") setExportQuality(data.quality);
+          setActiveScene(scenesWithMedia[0].id);
+          setHistory([]);
+          setFuture([]);
+          setNotice(`Project imported with ${decodedMedia.length} media file(s). The previous project remains intact.`);
+        } catch (error) {
+          if (importedProjectId) await clearProjectMedia(importedProjectId).catch(() => undefined);
+          setNotice(error instanceof Error ? error.message : "Could not import this project file.");
+        }
+      })();
     };
     reader.readAsText(file);
+  }
+  async function runQualityReview() {
+    if (qualityBusy) return;
+    setQualityBusy(true);
+    setQualityReport(null);
+    try {
+      const response = await fetch("/api/video/quality", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenes: scenes.map((scene) => ({
+            id: String(scene.id),
+            title: scene.title,
+            subtitle: scene.visualText,
+            bullets: sceneBullets(scene),
+            narration: scene.description,
+            durationInFrames: durationSeconds(scene.duration) * 30,
+            visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
+            layout: scene.layout,
+            diagramType: scene.diagramType,
+            diagram: scene.diagram,
+            cues: scene.cues,
+            grammarVisual: scene.grammarVisual,
+            background: scene.background,
+            themeId: scene.themeId,
+            accent: scene.accentColor,
+            layers: normalizeSceneLayers(scene.layers),
+            captions: scene.captions,
+            mediaSrc: scene.assetUrl
+          }))
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Quality review failed.");
+      setQualityReport(result.report);
+      setNotice(`Quality review complete: score ${result.report.score}/100.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Quality review failed.");
+    } finally {
+      setQualityBusy(false);
+    }
   }
 
   async function exportVideo() {
@@ -1090,6 +1983,47 @@ export default function Home() {
     const invalidScene = scenes.find(scene => !/^\d{1,4}:\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59);
     if (invalidScene) {
       setNotice(`Correct the duration of “${invalidScene.title}” before exporting.`);
+      return;
+    }
+
+    // Always validate the exact current scene snapshot before starting a render.
+    // A previous manual review may be stale after subsequent edits.
+    try {
+      const preflightResponse = await fetch("/api/video/quality", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenes: scenes.map((scene) => ({
+            id: String(scene.id),
+            title: scene.title,
+            subtitle: scene.visualText,
+            bullets: sceneBullets(scene),
+            narration: scene.description,
+            durationInFrames: durationSeconds(scene.duration) * 30,
+            visualKind: scene.kind === "title" ? "title" : scene.kind === "caption" ? "quote" : scene.kind === "diagram" || scene.kind === "image" || scene.kind === "video" ? "process" : "concept",
+            layout: scene.layout,
+            diagramType: scene.diagramType,
+            diagram: scene.diagram,
+            cues: scene.cues,
+            grammarVisual: scene.grammarVisual,
+            background: scene.background,
+            themeId: scene.themeId,
+            accent: scene.accentColor,
+            layers: normalizeSceneLayers(scene.layers),
+            captions: scene.captions,
+            mediaSrc: scene.assetUrl
+          }))
+        })
+      });
+      const preflight = await preflightResponse.json();
+      if (!preflightResponse.ok) throw new Error(preflight.error || "Educational quality validation failed.");
+      setQualityReport(preflight.report);
+      if (preflight.report.errorCount > 0) {
+        setNotice(`Export blocked: fix the ${preflight.report.errorCount} critical quality error(s) before rendering.`);
+        return;
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? `Export paused: ${error.message}` : "Export paused because the quality check failed.");
       return;
     }
 
@@ -1115,12 +2049,14 @@ export default function Home() {
         form.append("project-music", bgMusicFile, bgMusicFile.name);
       }
       for (const [sceneId, file] of Object.entries(localMediaFiles)) {
-        if (scenes.some(scene => scene.id === Number(sceneId))) {
+        const scene = scenes.find((item) => item.id === Number(sceneId));
+        if (scene?.assetUrl?.startsWith("blob:") && scene.assetName === file.name) {
           form.append(`asset-${sceneId}`, file, file.name);
         }
       }
       for (const [sceneId, file] of Object.entries(localAudioFiles)) {
-        if (scenes.some(scene => scene.id === Number(sceneId))) {
+        const scene = scenes.find((item) => item.id === Number(sceneId));
+        if (scene?.ttsAudioUrl?.startsWith("blob:") && scene.ttsAudioFileName === file.name) {
           form.append(`asset-audio-${sceneId}`, file, file.name);
         }
       }
@@ -1187,11 +2123,118 @@ export default function Home() {
     setNotice(`Full video "${payload.projectName}" produced via ${payload.provider || "AI"} with ${next.length} synced scenes!${warn}`);
   }
 
+  async function fillMissingMedia(kind: "image" | "video") {
+    const pending = scenes
+      .filter(scene => !scene.assetUrl && [scene.title, scene.description, scene.visualText].some(value => value.trim().length > 3))
+      .slice(0, 25);
+    if (!pending.length) {
+      setNotice("No scenes are missing media or have enough descriptive text for a safe search.");
+      return;
+    }
+
+    setBatchMediaBusy(true);
+    setBatchMediaProgress("0/" + pending.length);
+    const nextScenes = [...scenes];
+    const usedUrls = new Set(scenes.flatMap(scene => scene.assetUrl ? [scene.assetUrl] : []));
+    let attached = 0;
+    let skipped = 0;
+    let generatedImages = 0;
+    let imageFallbackUnavailable = false;
+    try {
+      for (let index = 0; index < pending.length; index += 1) {
+        const scene = pending[index];
+        if (!scene) continue;
+        const query = buildSceneSearchQuery(scene.title, scene.description, scene.visualText);
+        try {
+          const response = await fetch(`/api/media/search?q=${encodeURIComponent(query.slice(0, 100))}&ratio=${encodeURIComponent(aspectRatio)}`);
+          const payload = await response.json() as { results?: FreeMediaAsset[]; error?: string };
+          if (!response.ok) throw new Error(payload.error || "Media search failed.");
+          const candidates = (payload.results ?? []).filter(asset => asset.kind === kind && !usedUrls.has(asset.mediaUrl));
+          const ranked = rankMediaForQuery(query, candidates, aspectRatio);
+          const best = ranked.find(asset => asset.matchScore >= 21 && asset.matchLabel !== "Provider order");
+          if (!best) {
+            // Generate an educational image when stock search has no suitable match.
+            // Respect the image endpoint's per-connection hourly generation limit.
+            if (kind === "image" && generatedImages < 12 && !imageFallbackUnavailable) {
+              const imageResponse = await fetch("/api/media/generate-image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt: `Educational illustration: ${query}`.slice(0, 1200), aspectRatio })
+              });
+              if (!imageResponse.ok) {
+                imageFallbackUnavailable = true;
+                const errorPayload = await imageResponse.json().catch(() => null);
+                throw new Error(errorPayload?.error || "AI image fallback failed.");
+              }
+              const generatedImageId = imageResponse.headers.get("X-Generated-Image-Id");
+              const generatedImageUrl = imageResponse.headers.get("X-Generated-Image-Url");
+              if (!generatedImageId || !generatedImageUrl) throw new Error("AI image service returned no reusable image reference.");
+              const sceneIndex = nextScenes.findIndex(item => item.id === scene.id);
+              if (sceneIndex >= 0) {
+                nextScenes[sceneIndex] = {
+                  ...nextScenes[sceneIndex],
+                  kind: "image",
+                  layout: nextScenes[sceneIndex].layout ?? "split-media",
+                  generatedImageId,
+                  assetName: `${scene.title} (AI)`,
+                  assetUrl: generatedImageUrl,
+                  assetSourceUrl: "https://developers.cloudflare.com/workers-ai/",
+                  assetProvider: "Cloudflare Workers AI",
+                  assetLicense: "AI-generated; review Cloudflare terms",
+                  assetAuthor: "Cloudflare Workers AI",
+                  mediaQuery: query
+                };
+                generatedImages += 1;
+                attached += 1;
+              } else {
+                skipped += 1;
+              }
+            } else {
+              skipped += 1;
+            }
+          } else {
+            usedUrls.add(best.mediaUrl);
+            const sceneIndex = nextScenes.findIndex(item => item.id === scene.id);
+            if (sceneIndex >= 0) {
+              nextScenes[sceneIndex] = {
+                ...nextScenes[sceneIndex],
+                kind,
+                layout: nextScenes[sceneIndex].layout ?? "split-media",
+                generatedImageId: undefined,
+                assetName: best.title,
+                assetUrl: best.mediaUrl,
+                assetSourceUrl: best.sourceUrl,
+                assetProvider: best.provider,
+                assetLicense: best.license,
+                assetLicenseUrl: best.licenseUrl,
+                assetAuthor: best.author,
+                mediaQuery: query
+              };
+              attached += 1;
+            } else {
+              skipped += 1;
+            }
+          }
+        } catch {
+          skipped += 1;
+        }
+        setBatchMediaProgress(`${index + 1}/${pending.length}`);
+      }
+      if (attached) commit(nextScenes);
+      const remaining = scenes.filter(scene => !scene.assetUrl && !nextScenes.some(updated => updated.id === scene.id && updated.assetUrl)).length;
+      const limitNote = remaining > 0 && pending.length === 25 ? ` The batch limit is 25 scenes; run it again for the remaining ${remaining}.` : "";
+      const generatedNote = generatedImages ? ` Generated ${generatedImages} AI illustration(s) where stock media had no suitable match.` : "";
+      const fallbackNote = imageFallbackUnavailable ? " AI image generation was unavailable or rate-limited; later unmatched scenes were skipped." : "";
+      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${generatedNote}${fallbackNote}${limitNote} Review source licenses before publishing.`);
+    } finally {
+      setBatchMediaBusy(false);
+      setBatchMediaProgress("");
+    }
+  }
+
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
-    const previousUrl = selected.assetUrl;
-    if (previousUrl?.startsWith("blob:")) URL.revokeObjectURL(previousUrl);
-    setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; });
+    // Keep the prior local file available to undo; export/restore checks the active asset identity.
     updateSelected({
       kind: asset.kind,
       layout: selected.layout ?? "split-media",
@@ -1202,7 +2245,8 @@ export default function Home() {
       assetProvider: asset.provider,
       assetLicense: asset.license,
       assetLicenseUrl: asset.licenseUrl,
-      assetAuthor: asset.author
+      assetAuthor: asset.author,
+      assetAuthorUrl: asset.authorUrl
     });
     setShowMediaLibrary(false);
     setNotice(`${asset.provider} media attached to "${selected.title}".`);
@@ -1243,7 +2287,9 @@ export default function Home() {
   }
 
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
-  const accent = selected?.accentColor || "#82aaff";
+  const activeTheme = selected?.themeId ? getLessonTheme(selected.themeId) : undefined;
+  const accent = selected?.accentColor || activeTheme?.accent || "#82aaff";
+  const diagramPalette = activeTheme?.diagramPalette ?? [accent];
   const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
@@ -1257,12 +2303,13 @@ export default function Home() {
           {saveStatus === "loading" ? "Loading…" : saveStatus === "saving" ? "Saving…" : saveStatus === "error" ? "Save failed" : "Saved locally"}
         </div>
         <div className="top-actions">
+          <InterfaceLanguageToggle />
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
-          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
-          <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
-          <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
+          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> {t("projects")}</button>
+          <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> {t("aiDirector")}</button>
+          <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> {t("aiAssistant")}</button>
           <button className="beautifier-launch" onClick={() => setShowBridgeModal(true)}><Bot size={15}/> ChatGPT Bridge</button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
           <button className="beautifier-launch settings-launch" onClick={() => setShowSettingsModal(true)} title="Open all studio settings"><Settings2 size={15}/> Settings</button>
@@ -1273,15 +2320,36 @@ export default function Home() {
         </div>
       </header>
 
+      <StudioWorkspaceNav
+        activeWorkspace={activeWorkspace}
+        menuOpen={workspaceMenuOpen}
+        onToggleMenu={() => setWorkspaceMenuOpen(value => !value)}
+        onSelect={(workspace) => {
+          setActiveWorkspace(workspace);
+          if (workspace === "edit") { setShowMediaLibrary(false); setShowTemplatesModal(false); setShowExportModal(false); }
+          if (workspace === "media") setShowMediaLibrary(true);
+          if (workspace === "motion") setShowTemplatesModal(true);
+          if (workspace === "audio") audioRef.current?.click();
+          if (workspace === "deliver") setShowExportModal(true);
+        }}
+        onNewScene={() => { addScene("text"); setActiveWorkspace("edit"); }}
+        onOpen={() => setShowProjectsModal(true)}
+        onSave={() => setNotice("Your project is saved automatically in this browser.")}
+        onSettings={() => setShowSettingsModal(true)}
+        onExport={() => setShowExportModal(true)}
+        onToggleLibrary={() => setShowMediaLibrary(true)}
+        onToggleInspector={() => setShowSettingsModal(true)}
+      />
+
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
       <div className="workspace">
         <aside className="left-panel">
           <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} />
           <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
-          <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
-          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
-          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
-          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Natural TTS)"}</button>
+          <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> {t("sceneTemplates")}</button>
+          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> {t("importMedia")}</button>
+          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> {t("stockLibrary")}</button>
+          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? t("generatingVoices") : t("voiceAllScenes")}</button>
           <div className="panel-separator" />
           <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
@@ -1317,7 +2385,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(activeTheme ? { background: activeTheme.background, color: activeTheme.foreground } : {}) }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
@@ -1350,11 +2418,41 @@ export default function Home() {
                 <div className={`canvas-content ${resolvedLayout === "quote-spotlight" ? "quote-mode" : ""}`}>
                   <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
                   <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
-                  {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
+                  {selected?.grammarVisual ? (
+                    <div className="canvas-grammar-preview">
+                      <strong>{selected.grammarVisual.stage.replace(/-/g, " ").toUpperCase()}</strong>
+                      {selectedBullets.slice(0, 4).map((line, i) => <div key={i}><span>{line}</span>{selected.grammarVisual?.translations[i] ? <small dir="rtl">{selected.grammarVisual.translations[i]}</small> : null}</div>)}
+                      {selected.grammarVisual.answer ? <div className="canvas-grammar-answer"><b>Practice answer</b><span>{selected.grammarVisual.answer.english}</span><small dir="rtl">{selected.grammarVisual.answer.arabic}</small></div> : null}
+                    </div>
+                  ) : resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
+                    <div className="canvas-diagram-content">
                     <div className="canvas-diagram-grid">
-                      {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                      {(selected?.diagram?.nodes?.length ? selected.diagram.nodes.map((node) => node.label) : selectedBullets.slice(0, 3)).slice(0, 6).map((b, i) => (
+                        <div key={selected?.diagram?.nodes?.[i]?.id ?? i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: diagramPalette[i % diagramPalette.length] }}><b style={{ color: diagramPalette[i % diagramPalette.length] }}>{i + 1}</b><span>{b}</span></div>
                       ))}
+                    </div>
+                    {selected?.diagram?.edges?.length ? (
+                      <div className="canvas-diagram-relations">
+                        {selected.diagram.edges.slice(0, 10).map((edge, i) => (
+                          <div key={`${edge.from}-${edge.to}-${i}`}>
+                            <strong>{selected.diagram?.nodes.find((node) => node.id === edge.from)?.label ?? edge.from}</strong>
+                            <span> → </span>
+                            <strong>{selected.diagram?.nodes.find((node) => node.id === edge.to)?.label ?? edge.to}</strong>
+                            {edge.label ? <small> · {edge.label}</small> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="canvas-diagram-relations">
+                      {selected?.diagram?.edges?.slice(0, 10).map((edge, i) => (
+                        <div key={i}>
+                          <strong>{selected.diagram?.nodes.find((node) => node.id === edge.from)?.label ?? edge.from}</strong>
+                          <span> → </span>
+                          <strong>{selected.diagram?.nodes.find((node) => node.id === edge.to)?.label ?? edge.to}</strong>
+                          {edge.label ? <small> · {edge.label}</small> : null}
+                        </div>
+                      ))}
+                    </div>
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
@@ -1374,6 +2472,53 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
+              {normalizeSceneLayers(selected?.layers).sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
+                <div
+                  key={layer.id}
+                  role="group"
+                  aria-label={"Editable " + layer.kind + " layer: " + layer.text.slice(0, 80)}
+                  tabIndex={0}
+                  title="Drag to move. Use arrow keys to nudge; hold Shift for larger steps."
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    const canvas = event.currentTarget.parentElement;
+                    if (!canvas) return;
+                    const rect = canvas.getBoundingClientRect();
+                    layerDragRef.current = { id: layer.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: layer.x, originY: layer.y, width: rect.width, height: rect.height };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    event.currentTarget.style.cursor = "grabbing";
+                    event.preventDefault();
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = layerDragRef.current;
+                    if (!drag || drag.id !== layer.id || drag.pointerId !== event.pointerId || !selected) return;
+                    const dx = ((event.clientX - drag.startX) / Math.max(1, drag.width)) * 100;
+                    const dy = ((event.clientY - drag.startY) / Math.max(1, drag.height)) * 100;
+                    const nextX = Math.max(0, Math.min(100 - layer.width, drag.originX + dx));
+                    const nextY = Math.max(0, Math.min(100 - layer.height, drag.originY + dy));
+                    const layers = normalizeSceneLayers(selected.layers).map((item) => item.id === layer.id ? { ...item, x: nextX, y: nextY } : item);
+                    updateSelected({ layers });
+                  }}
+                  onPointerUp={(event) => {
+                    if (layerDragRef.current?.id === layer.id && layerDragRef.current.pointerId === event.pointerId) layerDragRef.current = null;
+                    event.currentTarget.style.cursor = "grab";
+                  }}
+                  onPointerCancel={() => { layerDragRef.current = null; }}
+                  onKeyDown={(event) => {
+                    const delta = event.shiftKey ? 5 : 1;
+                    const changes: Partial<SceneVisualLayer> = {};
+                    if (event.key === "ArrowLeft") changes.x = Math.max(0, layer.x - delta);
+                    else if (event.key === "ArrowRight") changes.x = Math.min(100 - layer.width, layer.x + delta);
+                    else if (event.key === "ArrowUp") changes.y = Math.max(0, layer.y - delta);
+                    else if (event.key === "ArrowDown") changes.y = Math.min(100 - layer.height, layer.y + delta);
+                    else return;
+                    event.preventDefault();
+                    const layers = normalizeSceneLayers(selected?.layers).map((item) => item.id === layer.id ? { ...item, ...changes } : item);
+                    updateSelected({ layers });
+                  }}
+                  style={{ position: "absolute", left: layer.x + "%", top: layer.y + "%", width: layer.width + "%", minHeight: layer.height + "%", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: layer.align === "left" ? "flex-start" : layer.align === "right" ? "flex-end" : "center", zIndex: 5 + layer.zIndex, transform: "rotate(" + layer.rotation + "deg)", opacity: layer.opacity, color: layer.color, background: layer.kind === "callout" ? layer.backgroundColor : "transparent", fontSize: layer.fontSize, fontWeight: layer.kind === "callout" ? 800 : 650, textAlign: layer.align, padding: "1.1% 1.4%", borderRadius: layer.kind === "callout" ? 18 : 8, overflowWrap: "anywhere", whiteSpace: "pre-wrap", cursor: "grab", touchAction: "none", outline: "none" }}
+                >{layer.text}</div>
+              ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
@@ -1398,6 +2543,11 @@ export default function Home() {
               <label className="field-label">Canva layout</label>
               <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
                 {CANVA_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <label className="field-label">Educational theme</label>
+              <select className="studio-select" value={selected.themeId ?? ""} onChange={(event) => updateSelected({ themeId: event.target.value ? event.target.value as LessonThemeId : undefined })}>
+                <option value="">Use template background</option>
+                {LESSON_THEME_IDS.map((themeId) => <option key={themeId} value={themeId}>{getLessonTheme(themeId).label}</option>)}
               </select>
               <label className="field-label">Scene type</label>
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
@@ -1439,19 +2589,19 @@ export default function Home() {
               <div className="section-label">CONTENT, MEDIA & VOICE</div>
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
-              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
+              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
               <label className="field-label">Natural neural voice</label>
-              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Speech speed
-                  <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+                  <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option>
                   </select>
                 </label>
                 <label>Voice pitch
-                  <select className="studio-select" value={selected.narrationPitch ?? selectedPitch} onChange={(e) => updateSelected({ narrationPitch: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+                  <select className="studio-select" value={selected.narrationPitch ?? selectedPitch} onChange={(e) => updateSelected({ narrationPitch: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option>
                   </select>
                 </label>
@@ -1463,7 +2613,7 @@ export default function Home() {
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
                 <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch }))); setNotice("Voice settings applied to all scenes. Existing recordings are preserved; use Regenerate all to apply the new settings to every scene."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
-                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
+                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
@@ -1473,19 +2623,27 @@ export default function Home() {
                 </label>
               )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined, assetAuthorUrl: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
+
+            <SceneLayerInspector layers={selected.layers} onChange={(layers) => updateSelected({ layers })} />
 
             <div className="inspector-section">
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={() => { setBgMusicFile(undefined); void removeProjectMedia(currentProjectId, "music"); }} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
-                <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
-                  <input type="range" min={5} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
-                </label>
+                <>
+                  <div className="audio-preview-inline">
+                    <Music2 size={15} />
+                    <audio ref={musicPreviewAudioRef} controls loop preload="metadata" src={bgMusicPreviewUrl} style={{ width: "100%" }} aria-label="Preview background music" />
+                  </div>
+                  <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
+                    <input type="range" min={0} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
+                  </label>
+                </>
               )}
             </div>
 
@@ -1509,30 +2667,50 @@ export default function Home() {
             <button className="icon-button small" title="Split selected scene" onClick={splitSelectedScene}><Scissors size={15} /></button>
             <button className="icon-button small" title="Merge with next scene" onClick={mergeWithNextScene} disabled={activeIndex >= scenes.length - 1}><Merge size={15} /></button>
             <button className="icon-button small" title="Attach narration audio" onClick={() => audioRef.current?.click()}><Music2 size={15} /></button>
-            <button className="icon-button small" title="Zoom out" onClick={() => setZoom(Math.max(40, zoom - 5))}><ZoomOut size={15} /></button>
-            <button className="icon-button small" title="Zoom in" onClick={() => setZoom(Math.min(100, zoom + 5))}><ZoomIn size={15} /></button>
+            <button className="icon-button small" title="Zoom out timeline" onClick={() => setTimelineZoom((value) => Math.max(40, value - 5))}><ZoomOut size={15} /></button>
+            <span className="zoom-value">{timelineZoom}%</span>
+            <button className="icon-button small" title="Zoom in timeline" onClick={() => setTimelineZoom((value) => Math.min(200, value + 5))}><ZoomIn size={15} /></button>
           </div>
         </div>
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track">{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
-            <div className="track-row text-track">{scenes.map((scene) => <button key={scene.id} className="text-clip" onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
-            <div className="track-row audio-track">{scenes.map((scene) => <button key={scene.id} className="audio-clip" onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
+            <div className="track-row video-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} onPointerDown={(event) => beginTimelineTrim(event, scene)} onPointerMove={updateTimelineTrim} onPointerUp={finishTimelineTrim} onPointerCancel={(event) => finishTimelineTrim(event, true)} title="Drag the right edge to trim this scene" className={activeScene === scene.id ? "clip active" : "clip"} onContextMenu={(event) => { event.preventDefault(); setActiveScene(scene.id); setClipContextMenu({ sceneId: scene.id, x: Math.min(event.clientX, window.innerWidth - 248), y: Math.min(event.clientY, window.innerHeight - 286) }); }} style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }}>
+              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayedTimelineDuration(scene)}</small><i className="clip-trim-handle" aria-hidden="true" /></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
+            <div className="track-row text-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
+            <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
       </section>
 
+      {clipContextMenu && (() => {
+        const menuIndex = scenes.findIndex((scene) => scene.id === clipContextMenu.sceneId);
+        const menuScene = scenes[menuIndex];
+        if (!menuScene) return null;
+        return (
+          <SceneClipContextMenu
+            sceneId={menuScene.id}
+            x={clipContextMenu.x}
+            y={clipContextMenu.y}
+            canMoveEarlier={menuIndex > 0}
+            canMoveLater={menuIndex < scenes.length - 1}
+            canMergeNext={menuIndex < scenes.length - 1}
+            canDelete={scenes.length > 1}
+            canSplit={durationSeconds(menuScene.duration) >= 4}
+            onClose={() => setClipContextMenu(null)}
+            onAction={handleClipContextAction}
+          />
+        );
+      })()}
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
+      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); void saveProjectMedia(currentProjectId, "music", file).then(() => setNotice(`Background music "${file.name}" saved in this browser and attached.`)).catch((error) => setNotice(error instanceof Error ? error.message : "Background music could not be saved locally.")); } event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
-      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={[selected?.mediaQuery, selected?.title].filter(Boolean).join(" ").slice(0, 100)} />}
+      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} onFillMissing={fillMissingMedia} batchBusy={batchMediaBusy} batchProgress={batchMediaProgress} initialQuery={selected ? buildSceneSearchQuery(selected.title, selected.description || "", [selected.mediaQuery, selected.visualText].filter(Boolean).join(" ")) : ""} aspectRatio={aspectRatio} />}
 
       {showTemplatesModal && (
         <div className="media-library-overlay" role="dialog" aria-modal="true">
@@ -1555,6 +2733,24 @@ export default function Home() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="inspector-section" style={{ marginTop: 18 }}>
+              <div className="section-label">EDUCATIONAL DESIGN PRESETS</div>
+              <p className="field-hint">Choose a teaching structure. Existing scene text and attached media are preserved.</p>
+              <div className="templates-grid">
+                {EDUCATIONAL_PRESETS.map((preset) => (
+                  <div className="template-card" key={preset.id}>
+                    <div className="template-swatch" style={{ borderColor: preset.accent }}>
+                      <span style={{ color: preset.accent }}>{preset.id.toUpperCase()}</span>
+                      <strong>{preset.label}</strong>
+                      <small>{preset.purpose}</small>
+                    </div>
+                    <div className="template-actions">
+                      <button type="button" className="beautify-button" onClick={() => applyLearningPreset(preset.id)}>Apply to scene</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
         </div>
@@ -1590,6 +2786,7 @@ export default function Home() {
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14}/>Generate / regenerate all voices</button>
               </div>
             </div>
+            <CloudConnectionPanel />
             <div className="settings-group">
               <h3>Quick access</h3>
               <div className="settings-actions">
@@ -1632,11 +2829,29 @@ export default function Home() {
               </label>
             </div>
             <div className="export-hub-actions">
+              <button className="media-library-close" style={{ width: "100%", minHeight: 40, marginBottom: 10 }} onClick={() => void runQualityReview()} disabled={qualityBusy}>
+                {qualityBusy ? <LoaderCircle size={15} /> : <Check size={15} />} {qualityBusy ? "Reviewing scenes…" : "Run educational quality review"}
+              </button>
+              {qualityReport && (
+                <div className="inspector-section" role="status" style={{ marginBottom: 12 }}>
+                  <div className="section-label">PRE-EXPORT QUALITY · {qualityReport.score}/100</div>
+                  <p className="field-hint">{qualityReport.sceneCount} scenes · {Math.floor(qualityReport.totalDurationSeconds / 60)}m {qualityReport.totalDurationSeconds % 60}s · {qualityReport.errorCount} errors · {qualityReport.warningCount} warnings</p>
+                  {qualityReport.issues.slice(0, 8).map((issue, index) => (
+                    <div key={issue.code + "-" + (issue.sceneId || "") + "-" + index} style={{ padding: "8px 0", borderTop: "1px solid var(--border, #dce3ef)" }}>
+                      <strong>{issue.severity.toUpperCase()}: {issue.message}</strong>
+                      <p className="field-hint">{issue.suggestion}</p>
+                    </div>
+                  ))}
+                  {qualityReport.issues.length > 8 && <p className="field-hint">And {qualityReport.issues.length - 8} more findings.</p>}
+                </div>
+              )}
               <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
                 <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
+                <button onClick={downloadProjectManifest}><Download size={14} /> Project manifest (.json)</button>
+                <button onClick={downloadMediaCredits}><FileImage size={14} /> Media credits (.txt)</button>
                 <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
               </div>
             </div>
@@ -1655,6 +2870,59 @@ export default function Home() {
               <button className="beautify-button" onClick={() => createNewProject()}><Plus size={14} /> New blank project</button>
               <button className="beautify-button" style={{ background: "#1c7c6b" }} onClick={() => createNewProject({ name: "Present Continuous — English Lesson", scenes: PRESENT_CONTINUOUS_SCENES })}><Sparkles size={14} /> Load Present Continuous lesson</button>
             </div>
+            <CloudProjectLibrary
+              localProjectId={currentProjectId}
+              localProjects={[
+                ...projects.filter(local => local.id !== currentProjectId).map(local => ({
+                  localProjectId: local.id,
+                  cloudProjectId: local.cloudProjectId,
+                  snapshot: {
+                    name: local.name,
+                    language: hasArabicText(local.name + " " + local.scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" as const : "en" as const,
+                    aspectRatio: local.aspectRatio,
+                    showCaptions: local.showCaptions,
+                    musicVolume: local.musicVolume,
+                    scenes: local.scenes as unknown as CloudScene[]
+                  }
+                })),
+                {
+                  localProjectId: currentProjectId,
+                  cloudProjectId,
+                  snapshot: {
+                    name: projectName,
+                    language: hasArabicText(projectName + " " + scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" as const : "en" as const,
+                    aspectRatio,
+                    showCaptions,
+                    musicVolume,
+                    scenes: scenes as unknown as CloudScene[]
+                  }
+                }
+              ]}
+              cloudProjectId={cloudProjectId}
+              snapshot={{
+                name: projectName,
+                language: hasArabicText(projectName + " " + scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" : "en",
+                aspectRatio,
+                showCaptions,
+                musicVolume,
+                scenes: scenes as unknown as CloudScene[]
+              }}
+              onSaved={(nextId) => setCloudProjectId(nextId || undefined)}
+              onBulkSaved={(updates) => {
+                const map = new Map(updates.map(item => [item.localProjectId, item.cloudProjectId]));
+                const activeCloudId = map.get(currentProjectId);
+                if (activeCloudId) setCloudProjectId(activeCloudId);
+                setProjects(previous => {
+                  let next = previous.map(item => map.has(item.id) ? { ...item, cloudProjectId: map.get(item.id) } : item);
+                  if (!next.some(item => item.id === currentProjectId)) {
+                    next = [{ id: currentProjectId, cloudProjectId: activeCloudId, name: projectName, aspectRatio, showCaptions, musicVolume, scenes: sanitizeScenesForStorage(scenes), updatedAt: new Date().toISOString() }, ...next];
+                  }
+                  try { localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: currentProjectId, items: next.slice(0, 20) })); } catch { /* autosave will retry */ }
+                  return next;
+                });
+              }}
+              onRestore={handleCloudProjectRestore}
+            />
             <div className="project-list-box">
               {projects.map((p) => (
                 <div key={p.id} className={`project-row ${p.id === currentProjectId ? "active" : ""}`}>
@@ -1712,8 +2980,10 @@ export default function Home() {
               <div><span>AI VIDEO DIRECTOR (GROQ / GEMINI)</span><h2>Create full video from a command</h2><p>Write what you want to explain. Lecture Studio generates the script, matches free stock photos & videos, synthesizes synced voiceover, and aligns timings automatically.</p></div>
               <button className="media-library-close" onClick={() => setShowDirectorModal(false)}><X size={19} /></button>
             </header>
-            <label className="field-label">Video prompt / command</label>
-            <textarea className="notes-field" rows={4} placeholder="مثال: اصنع فيديو تعليمي يشرح دورة الماء في الطبيعة بالعربية في 6 مشاهد مع صور مناسبة وتعليق صوتي واضح" value={directorPrompt} onChange={(e) => setDirectorPrompt(e.target.value)} />
+            <label className="field-label">Video prompt / teaching direction</label>
+            <textarea className="notes-field" rows={3} placeholder="مثال: اشرح دورة الماء في الطبيعة بالعربية، مع أمثلة ومخطط واضح." value={directorPrompt} onChange={(e) => setDirectorPrompt(e.target.value)} />
+            <label className="field-label">Lecture source text (optional)</label>
+            <textarea className="notes-field" rows={6} placeholder="Paste the lecture text here. The director will extract its central idea, objectives, key concepts, prerequisites, misconceptions and source gaps before proposing scenes." value={directorLectureText} onChange={(e) => setDirectorLectureText(e.target.value)} />
             <div className="director-grid">
               <label>Language
                 <select className="studio-select" value={directorLanguage} onChange={(e) => setDirectorLanguage(e.target.value)}>
@@ -1729,14 +2999,39 @@ export default function Home() {
                 <input className="text-field" type="number" min={4} max={20} value={directorScenesCount} onChange={(e) => setDirectorScenesCount(Math.max(4, Math.min(20, Number(e.target.value) || 7)))} />
               </label>
             </div>
+            <label className="field-label">{t("teachingAudience")}
+              <input className="text-field" value={directorAudience} onChange={(e) => setDirectorAudience(e.target.value.slice(0, 80))} maxLength={80} placeholder={t("teachingAudienceHint")} />
+            </label>
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
               <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images (if configured)</label>
             </div>
             <div className="director-actions">
-              <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>
+              <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Analyzing lecture & preparing scenes…" : "Analyze & prepare storyboard"}</button>
             </div>
+            {directorProposal && (
+              <div className="assistant-proposal director-proposal" role="region" aria-label="AI Director storyboard review">
+                <div className="director-result-head"><div><small>ANALYSIS · {directorProposal.provider} / {directorProposal.model}</small><h3>{directorProposal.projectName}</h3></div><span>{directorProposal.scenes.length} scenes</span></div>
+                {directorProposal.summary && <p>{directorProposal.summary}</p>}
+                <section><strong>Central idea</strong><p>{directorProposal.analysis.centralIdea || "Not identified"}</p><small>Learner level: {directorProposal.analysis.learnerLevel}</small></section>
+                {directorProposal.analysis.learningObjectives.length > 0 && <section><strong>Learning objectives</strong><ul>{directorProposal.analysis.learningObjectives.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.prerequisites.length > 0 && <section><strong>Prerequisite knowledge</strong><ul>{directorProposal.analysis.prerequisites.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.keyConcepts.length > 0 && <section><strong>Key concepts</strong><ul>{directorProposal.analysis.keyConcepts.map((item, index) => <li key={index}><b>{item.term}:</b> {item.explanation}</li>)}</ul></section>}
+                {directorProposal.analysis.likelyMisconceptions.length > 0 && <section><strong>Likely misconceptions</strong><ul>{directorProposal.analysis.likelyMisconceptions.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                {directorProposal.analysis.sourceGaps.length > 0 && <section><strong>Source gaps to review</strong><ul>{directorProposal.analysis.sourceGaps.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                <section><strong>Proposed teaching scenes</strong><ol>{directorProposal.scenes.map((scene, index) => <li key={scene.id}><b>{scene.title}</b> — {scene.layout || scene.kind}<p>{scene.description}</p></li>)}</ol></section>
+                {directorProposal.warnings.length > 0 && <section><strong>Production warnings</strong><ul>{directorProposal.warnings.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+                <div className="director-apply-options">
+                  <label><input type="radio" name="director-apply-mode" checked={directorApplyMode === "replace"} onChange={() => setDirectorApplyMode("replace")} /> Replace current scenes</label>
+                  <label><input type="radio" name="director-apply-mode" checked={directorApplyMode === "append"} onChange={() => setDirectorApplyMode("append")} /> Append after current scenes</label>
+                </div>
+                <div className="director-actions">
+                  <button className="beautify-button" onClick={applyDirectorProposal}><Check size={14} /> Approve & apply storyboard</button>
+                  <button className="media-library-close" onClick={() => setDirectorProposal(null)}>Discard proposal</button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}

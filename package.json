@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test:migration": "node --experimental-strip-types --test tests/migration-regression.test.mjs tests/editor-command-regression.test.mjs tests/editor-scene-command-bridge.test.mjs tests/gemini-tts-regression.test.mjs",
     "video:render:lecture": "node video-engine/render-long-lecture.mjs",
     "video:studio": "remotion studio video-engine/remotion/index.ts",
     "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
@@ -19,7 +20,9 @@
     "pdfjs-dist": "^4.10.38",
     "@remotion/bundler": "4.0.548",
     "@remotion/renderer": "4.0.548",
-    "remotion": "4.0.548"
+    "remotion": "4.0.548",
+    "zod": "^4.6.7",
+    "@supabase/supabase-js": "^2.89.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

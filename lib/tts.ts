@@ -15,6 +15,7 @@ export type TtsVoiceOption = {
 
 export const TTS_VOICES: TtsVoiceOption[] = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
+  { id: "gemini:kore", label: "Gemini TTS — Kore (multilingual)" },
   { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
   { id: "groq:fahad", label: "Groq Orpheus — فهد (عربي طبيعي)" },
   { id: "groq:diana", label: "Groq Orpheus — Diana (Natural EN)" },
@@ -629,17 +630,92 @@ async function synthesizeEdgeWithRetry(text: string, voice: string, rate: string
   }
 }
 
+async function synthesizeViaGemini(text: string, requestedVoice: string, style: string): Promise<{
+  buffer: Buffer;
+  voice: string;
+  durationSeconds: number;
+  mimeType: "audio/mpeg" | "audio/wav";
+}> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured for Gemini TTS.");
+  if (text.length > 6000) throw new Error("Gemini TTS is limited to 6,000 characters per scene. Split longer narration into shorter scenes.");
+
+  const voice = requestedVoice.slice("gemini:".length);
+  if (!/^[A-Za-z0-9_-]{2,40}$/.test(voice)) throw new Error("The selected Gemini TTS voice is invalid.");
+  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      model,
+      input: [{
+        type: "user_input",
+        content: [{
+          type: "text",
+          text,
+          annotations: [{ type: "speech_metadata", style: style.slice(0, 500) || "Natural, clear educational narration." }],
+        }],
+      }],
+      response_format: { type: "audio" },
+      generation_config: { speech_config: [{ voice }] },
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    if (response.status === 429) throw new Error("Gemini TTS rate limit or quota reached. Try again later.");
+    if (response.status === 401 || response.status === 403) throw new Error("Gemini rejected the API key or TTS access. Check GEMINI_API_KEY and model access.");
+    throw new Error(`Gemini TTS request failed (HTTP ${response.status}): ${detail.slice(0, 180)}`);
+  }
+
+  const result = await response.json() as {
+    output_audio?: { data?: string };
+    steps?: Array<{ type?: string; content?: Array<{ type?: string; data?: string }> }>;
+  };
+  const audioBase64 = result.output_audio?.data
+    || result.steps?.filter((step) => step.type === "model_output")
+      .flatMap((step) => step.content ?? [])
+      .filter((item) => item.type === "audio")
+      .at(-1)?.data;
+  if (typeof audioBase64 !== "string" || audioBase64.length < 100) {
+    throw new Error("Gemini returned no usable narration audio.");
+  }
+
+  const wavBuffer = Buffer.from(audioBase64, "base64");
+  if (!parseWav(wavBuffer)) throw new Error("Gemini returned audio that is not a valid WAV stream.");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "gemini-tts-"));
+  const wavPath = path.join(dir, "gemini.wav");
+  try {
+    await fs.writeFile(wavPath, wavBuffer);
+    const normalized = await normalizeAndProbeFiles([wavPath], "wav");
+    const durationSeconds = Number(Math.max(
+      1.5,
+      normalized.durationSeconds ?? wavBuffer.byteLength / 48_000,
+    ).toFixed(2));
+    return {
+      buffer: normalized.buffer,
+      voice: `gemini:${voice}`,
+      durationSeconds,
+      mimeType: normalized.mimeType,
+    };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
   rate?: string;
   pitch?: string;
+  style?: string;
 }): Promise<{
   audio: Buffer;
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
-  engine: "groq-orpheus" | "edge-ws";
+  engine: "groq-orpheus" | "edge-ws" | "gemini-tts";
   mimeType: "audio/mpeg" | "audio/wav";
 }> {
   const text = normalizeSpokenText(options.text);
@@ -647,6 +723,23 @@ export async function synthesizeSpeech(options: {
   const requested = options.voice || "auto";
   const rate = normalizeRate(options.rate);
   const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch) ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`) : "+0Hz";
+
+  if (requested.startsWith("gemini:")) {
+    const generated = await synthesizeViaGemini(
+      text,
+      requested,
+      options.style || "Natural, clear educational narration.",
+    );
+    const captions = buildCaptionsFromTimings([], text, generated.durationSeconds * 1000);
+    return {
+      audio: generated.buffer,
+      voice: generated.voice,
+      durationSeconds: generated.durationSeconds,
+      captions,
+      engine: "gemini-tts",
+      mimeType: generated.mimeType,
+    };
+  }
 
   const wantsGroq = requested.startsWith("groq:");
   if (wantsGroq && process.env.GROQ_API_KEY) {

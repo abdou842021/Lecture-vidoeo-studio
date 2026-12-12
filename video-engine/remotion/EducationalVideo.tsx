@@ -12,6 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
+import { getLessonTheme } from "../../lib/lesson-themes";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -78,12 +79,14 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; kenBur
 const DiagramBlock: React.FC<{
   scene: VideoScene;
   accent: string;
+  palette: readonly string[];
   rtl: boolean;
   portrait: boolean;
   frame: number;
   activeStep: number;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
+}> = ({ scene, accent, palette, rtl, portrait, frame, activeStep }) => {
   const mode = scene.diagramType ?? "flowchart";
+  const itemColor = (index: number) => palette[index % palette.length] ?? accent;
   const items = scene.bullets.slice(0, 4);
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
@@ -93,9 +96,43 @@ const DiagramBlock: React.FC<{
     return {
       opacity: prog,
       transform: `translateY(${(1 - prog) * 18}px) scale(${i === activeStep ? 1.03 : 1})`,
-      boxShadow: i === activeStep ? `0 0 28px ${accent}44` : undefined
+      boxShadow: i === activeStep ? `0 0 28px ${itemColor(i)}44` : undefined
     };
   };
+
+  if (scene.diagram && scene.diagram.nodes.length >= 1) {
+    const nodes = scene.diagram.nodes.slice(0, 12).map((node, index, all) => ({
+      ...node,
+      x: node.x ?? (12 + 76 * index / Math.max(1, all.length - 1)),
+      y: node.y ?? (index % 2 === 0 ? 34 : 68),
+    }));
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const edges = scene.diagram.edges.filter((edge) => byId.has(edge.from) && byId.has(edge.to)).slice(0, 16);
+    const cueTimeMs = frame * 1000 / 30;
+    const activeNode = [...(scene.cues ?? [])]
+      .filter((cue) => cue.atMs <= cueTimeMs && cue.kind === "highlight-node")
+      .at(-1)?.target;
+    return <svg viewBox="0 0 1000 560" role="img" aria-label={scene.title} style={{ position: "relative", zIndex: 2, width: "100%", maxHeight: portrait ? 620 : 480, overflow: "visible", marginTop: 18 }}>
+      <defs><marker id={`arrow-${scene.id.replace(/[^a-z0-9]/gi, "")}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L9 5 L0 10" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="1.5" /></marker></defs>
+      {edges.map((edge, index) => {
+        const from = byId.get(edge.from)!;
+        const to = byId.get(edge.to)!;
+        const progress = interpolate(frame, [index * 5, index * 5 + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        return <g key={`${edge.from}-${edge.to}-${index}`} opacity={progress}>
+          <line x1={from.x! * 10} y1={from.y! * 5.6} x2={to.x! * 10} y2={to.y! * 5.6} stroke="rgba(255,255,255,.75)" strokeWidth="4" markerEnd={`url(#arrow-${scene.id.replace(/[^a-z0-9]/gi, "")})`} />
+          {edge.label && <text x={(from.x! + to.x!) * 5} y={(from.y! + to.y!) * 2.8 - 14} textAnchor="middle" fill="white" fontSize="18">{edge.label}</text>}
+        </g>;
+      })}
+      {nodes.map((node, index) => {
+        const progress = interpolate(frame, [index * 7, index * 7 + 16], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        const highlighted = activeNode === node.id;
+        return <g key={node.id} opacity={progress} transform={`translate(${node.x! * 10} ${node.y! * 5.6}) scale(${0.85 + progress * 0.15})`}>
+          <rect x="-108" y="-40" width="216" height="80" rx="18" fill={itemColor(index)} stroke={highlighted ? "#ffffff" : "transparent"} strokeWidth={highlighted ? 7 : 0} />
+          <text textAnchor="middle" dominantBaseline="middle" fill="#fff" fontSize="22" fontWeight="700">{node.label.slice(0, 34)}</text>
+        </g>;
+      })}
+    </svg>;
+  }
 
   if (mode === "comparison") {
     return (
@@ -104,14 +141,14 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "66"}`,
               borderRadius: 18,
               background: i === activeStep ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.07)",
               padding: 20,
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
+            <div style={{ color: itemColor(i), fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
             <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 600, lineHeight: 1.35 }}>{item}</div>
           </div>
         ))}
@@ -121,19 +158,19 @@ const DiagramBlock: React.FC<{
 
   if (mode === "timeline") {
     return (
-      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${palette[0] ?? accent}`, paddingInlineStart: 22 }}>
         {items.map((item, i) => (
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
-              border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
+              border: i === activeStep ? `1px solid ${itemColor(i)}` : "1px solid transparent",
               borderRadius: 14,
               padding: "14px 18px",
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
+            <span style={{ color: itemColor(i), fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
             <span style={{ fontSize: portrait ? 24 : 26, fontWeight: 600 }}>{item}</span>
           </div>
         ))}
@@ -148,7 +185,7 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "55"}`,
               borderRadius: 16,
               background: i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
               padding: 18,
@@ -157,7 +194,7 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
+            <div style={{ color: itemColor(i), fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
             {item}
           </div>
         ))}
@@ -174,7 +211,7 @@ const DiagramBlock: React.FC<{
               flex: 1,
               width: portrait ? "100%" : undefined,
               minHeight: portrait ? 86 : 118,
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? itemColor(i) : itemColor(i) + "66"}`,
               borderRadius: 20,
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
               display: "grid",
@@ -186,14 +223,44 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontSize: 17, display: "block" }}>{i + 1}</span>
+            <span style={{ color: itemColor(i), fontSize: 17, display: "block" }}>{i + 1}</span>
             {item}
           </div>
-          {i < arr.length - 1 ? <div style={{ color: accent, fontSize: 34 }}>{portrait ? "↓" : rtl ? "←" : "→"}</div> : null}
+          {i < arr.length - 1 ? <div style={{ color: itemColor(i), fontSize: 34 }}>{portrait ? "↓" : rtl ? "←" : "→"}</div> : null}
         </React.Fragment>
       ))}
     </div>
   );
+};
+
+const GrammarVisualBlock: React.FC<{ scene: VideoScene; frame: number; fps: number; portrait: boolean; accent: string }> = ({ scene, frame, fps, portrait, accent }) => {
+  const visual = scene.grammarVisual!;
+  const elapsedMs = frame * 1000 / fps;
+  const revealAnswer = visual.stage === "practice" && visual.answer && elapsedMs >= visual.answer.revealAtMs;
+  const stageLabels: Record<string, string> = {
+    title: "LESSON OVERVIEW", usage: "WHEN TO USE IT", formula: "BUILD THE FORMULA",
+    affirmative: "AFFIRMATIVE FORM", negative: "NEGATIVE FORM", question: "QUESTION FORM",
+    spelling: "SPELLING RULES", keywords: "KEY EXPRESSIONS", practice: "TRY IT YOURSELF"
+  };
+  const rows = scene.bullets.slice(0, 6);
+  return <div style={{ position: "relative", zIndex: 3, width: "100%", display: "grid", gap: portrait ? 14 : 18, marginTop: 24 }}>
+    <div style={{ color: accent, fontSize: portrait ? 17 : 20, fontWeight: 850, letterSpacing: 2 }}>{stageLabels[visual.stage] ?? "LANGUAGE LAB"}</div>
+    {visual.stage === "formula" ? <div style={{ display: "grid", gridTemplateColumns: portrait ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 12 }}>
+      {rows.map((row, index) => <div key={index} style={{ background: "rgba(255,255,255,.11)", border: `2px solid ${accent}88`, borderRadius: 16, padding: portrait ? 15 : 22, textAlign: "center" }}><div style={{ color: accent, fontSize: 16, fontWeight: 800 }}>{index + 1}</div><div style={{ fontSize: portrait ? 22 : 30, fontWeight: 800 }}>{row}</div><div dir="rtl" style={{ marginTop: 8, fontSize: portrait ? 17 : 21, opacity: .9 }}>{visual.translations[index] ?? ""}</div></div>)}
+    </div> : <div style={{ display: "grid", gap: 12 }}>
+      {rows.map((row, index) => {
+        const start = index * Math.max(7, Math.floor(scene.durationInFrames / Math.max(2, rows.length + 1)));
+        const progress = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        return <div key={index} style={{ opacity: progress, transform: `translateY(${(1 - progress) * 14}px)`, display: "grid", gridTemplateColumns: "36px 1fr", gap: 12, alignItems: "start", padding: portrait ? "12px 14px" : "16px 20px", borderRadius: 14, background: "rgba(255,255,255,.10)", borderInlineStart: `4px solid ${accent}` }}>
+          <span style={{ color: accent, fontWeight: 900, fontSize: 20 }}>{index + 1}</span>
+          <div><div style={{ fontSize: portrait ? 20 : 27, fontWeight: 700, lineHeight: 1.3 }}>{row}</div>{visual.translations[index] ? <div dir="rtl" style={{ marginTop: 6, fontSize: portrait ? 16 : 20, color: "rgba(255,255,255,.82)" }}>{visual.translations[index]}</div> : null}</div>
+        </div>;
+      })}
+    </div>}
+    {visual.stage === "practice" && visual.answer ? <div style={{ marginTop: 8, border: `2px solid ${accent}`, borderRadius: 16, padding: 18, background: "rgba(255,255,255,.10)", textAlign: "center" }}>
+      {revealAnswer ? <><div style={{ color: accent, fontSize: 15, fontWeight: 850 }}>ANSWER</div><div style={{ fontSize: portrait ? 22 : 30, fontWeight: 800 }}>{visual.answer.english}</div><div dir="rtl" style={{ fontSize: portrait ? 18 : 22, marginTop: 8 }}>{visual.answer.arabic}</div></> : <div style={{ fontSize: portrait ? 19 : 24, fontWeight: 750 }}>Pause and think before revealing the answer.</div>}
+    </div> : null}
+  </div>;
 };
 
 const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, index }) => {
@@ -216,15 +283,18 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
-  const accent = scene.accent ?? "#82aaff";
-
   const hasMedia = Boolean(scene.mediaSrc);
+  const lessonTheme = scene.themeId ? getLessonTheme(scene.themeId) : undefined;
+  const accent = scene.accent ?? lessonTheme?.accent ?? "#82aaff";
   const resolvedLayout: SceneLayout =
     scene.layout ??
     (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
 
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
-  const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const legacyTheme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const theme = lessonTheme
+    ? { bg: lessonTheme.background, ink: lessonTheme.foreground, subInk: lessonTheme.muted }
+    : legacyTheme;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const caption = activeCaptionText(scene, frameMs);
@@ -282,7 +352,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         }}
       />
 
-      {resolvedLayout === "split-media" && hasMedia ? (
+      {scene.grammarVisual ? <GrammarVisualBlock scene={scene} frame={frame} fps={fps} portrait={portrait} accent={accent} /> : resolvedLayout === "split-media" && hasMedia ? (
         <div
           style={{
             position: "relative",
@@ -427,7 +497,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
-            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+            <DiagramBlock scene={scene} accent={accent} palette={lessonTheme?.diagramPalette ?? [accent]} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
               {scene.bullets.slice(0, 4).map((item, i) => {
@@ -489,6 +559,44 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           </div>
         </div>
       ) : null}
+
+      {(() => {
+        const cue = [...(scene.cues ?? [])].filter((item) => item.atMs <= frame * 1000 / 30 && item.text && ["show-title", "show-bullet", "show-caption"].includes(item.kind)).at(-1);
+        if (!cue?.text) return null;
+        return <div dir={hasArabic(cue.text) ? "rtl" : "ltr"} style={{ position: "absolute", left: "8%", right: "8%", top: cue.kind === "show-title" ? "7%" : undefined, bottom: cue.kind === "show-title" ? undefined : "7%", zIndex: 6, textAlign: "center", padding: "12px 20px", borderRadius: 14, background: "rgba(9,15,29,.9)", color: "#fff", fontSize: portrait ? 22 : 26, fontWeight: 700 }}>{cue.text}</div>;
+      })()}
+      {scene.layers?.slice().sort((a, b) => a.zIndex - b.zIndex).map((layer) => (
+        <div
+          key={layer.id}
+          dir={hasArabic(layer.text) ? "rtl" : "ltr"}
+          style={{
+            position: "absolute",
+            left: `${layer.x}%`,
+            top: `${layer.y}%`,
+            width: `${layer.width}%`,
+            minHeight: `${layer.height}%`,
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: layer.align === "left" ? "flex-start" : layer.align === "right" ? "flex-end" : "center",
+            textAlign: layer.align,
+            padding: "1.1% 1.4%",
+            color: layer.color,
+            background: layer.backgroundColor === "transparent" ? "transparent" : layer.backgroundColor,
+            opacity: Math.max(0, Math.min(1, layer.opacity)),
+            borderRadius: layer.kind === "callout" ? 18 : 8,
+            fontSize: Math.max(12, Math.min(72, layer.fontSize)),
+            fontWeight: layer.kind === "callout" ? 800 : 650,
+            transform: `rotate(${layer.rotation}deg)`,
+            zIndex: 5 + Math.max(0, Math.min(50, layer.zIndex)),
+            overflowWrap: "anywhere",
+            pointerEvents: "none",
+            boxShadow: layer.kind === "callout" ? "0 8px 28px rgba(0,0,0,.22)" : undefined
+          }}
+        >
+          {layer.text}
+        </div>
+      ))}
 
       <div
         style={{

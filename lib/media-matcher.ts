@@ -1,5 +1,6 @@
 import { saveGeneratedImage } from "@/lib/asset-store";
 import { isRenderableMediaUrl, searchFreeMedia, type MediaAsset } from "@/lib/media-search";
+import { rankSceneMediaResults, selectBestSceneMediaResult } from "@/lib/media-intelligence";
 
 const UNSUPPORTED_EXT_RE = /\.(svg|tiff?|ogv|oga|pdf|djvu)(?:$|\?)/i;
 
@@ -29,19 +30,22 @@ export async function findBestStockMedia(options: {
   query: string;
   preferredKind?: "image" | "video";
   usedUrls?: Set<string>;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
 }): Promise<MediaAsset | null> {
   const query = options.query.replace(/\s+/g, " ").trim().slice(0, 100);
   if (query.length < 2) return null;
 
   const preferred = options.preferredKind ?? "image";
-  const payload = await searchFreeMedia(query);
+  const payload = await searchFreeMedia(query, options.aspectRatio ?? "16:9");
   const candidates = payload.results
     .filter((asset) => isSafeRenderableAsset(asset))
     .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
     .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
+  const ranked = rankSceneMediaResults(query, candidates.map((asset) => ({ ...asset, creator: asset.author })), options.aspectRatio ?? "16:9");
+  const best = selectBestSceneMediaResult(ranked, 21);
 
-  if (candidates.length > 0) {
-    const picked = candidates[0];
+  if (best) {
+    const picked = candidates.find((asset) => asset.mediaUrl === best.mediaUrl)!;
     options.usedUrls?.add(picked.mediaUrl);
     return picked;
   }
@@ -50,13 +54,15 @@ export async function findBestStockMedia(options: {
   const words = query.split(" ").filter((w) => w.length > 2);
   if (words.length > 2) {
     const fallbackQuery = words.slice(0, 2).join(" ");
-    const retry = await searchFreeMedia(fallbackQuery);
+    const retry = await searchFreeMedia(fallbackQuery, options.aspectRatio ?? "16:9");
     const retryCandidates = retry.results
       .filter((asset) => isSafeRenderableAsset(asset))
       .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
       .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
-    if (retryCandidates.length > 0) {
-      const picked = retryCandidates[0];
+    const retryRanked = rankSceneMediaResults(fallbackQuery, retryCandidates.map((asset) => ({ ...asset, creator: asset.author })), options.aspectRatio ?? "16:9");
+    const retryBest = selectBestSceneMediaResult(retryRanked, 21);
+    if (retryBest) {
+      const picked = retryCandidates.find((asset) => asset.mediaUrl === retryBest.mediaUrl)!;
       options.usedUrls?.add(picked.mediaUrl);
       return picked;
     }
@@ -69,7 +75,7 @@ export function isCloudflareImageConfigured(): boolean {
   return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
 }
 
-export async function generateCloudflareImage(rawPrompt: string): Promise<{ buffer: Buffer; imageId: string }> {
+export async function generateCloudflareImage(rawPrompt: string, aspectRatio: "16:9" | "9:16" | "1:1" = "16:9"): Promise<{ buffer: Buffer; imageId: string }> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !token) {
@@ -88,7 +94,7 @@ export async function generateCloudflareImage(rawPrompt: string): Promise<{ buff
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt: `${prompt}. Clean educational illustration, bright, clear shapes, no text, ${aspectRatio === "9:16" ? "vertical composition" : aspectRatio === "1:1" ? "square composition" : "wide 16:9 composition"}.` }),
     signal: AbortSignal.timeout(55_000)
   });
 

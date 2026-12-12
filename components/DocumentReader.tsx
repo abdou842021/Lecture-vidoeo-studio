@@ -25,6 +25,7 @@ export type GeneratedScene = {
   assetLicense?: string;
   assetLicenseUrl?: string;
   assetAuthor?: string;
+  assetAuthorUrl?: string;
   generatedImageId?: string;
   ttsAudioId?: string;
   ttsAudioUrl?: string;

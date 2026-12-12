@@ -11,6 +11,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
+function safeHttpsUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function POST(request: NextRequest) {
   const denied = requireBridgeAuth(request);
   if (denied) return denied;
@@ -22,6 +32,8 @@ export async function POST(request: NextRequest) {
     let summary = "";
     let provider = "Bridge Direct";
     const warnings: string[] = [];
+    const requestedRatio = body?.aspectRatio;
+    const aspectRatio = requestedRatio === "9:16" || requestedRatio === "1:1" ? requestedRatio : "16:9";
 
     if (Array.isArray(body?.scenes) && body.scenes.length > 0) {
       const baseId = Date.now();
@@ -41,7 +53,13 @@ export async function POST(request: NextRequest) {
         transition: ["fade", "slide", "zoom", "wipe", "none"].includes(raw?.transition) ? raw.transition : "fade",
         assetUrl: typeof raw?.assetUrl === "string" ? raw.assetUrl : undefined,
         assetName: typeof raw?.assetName === "string" ? raw.assetName : undefined,
-        mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined
+        mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined,
+        assetAuthor: typeof raw?.assetAuthor === "string" ? raw.assetAuthor.slice(0, 300) : undefined,
+        assetProvider: typeof raw?.assetProvider === "string" ? raw.assetProvider.slice(0, 120) : undefined,
+        assetSourceUrl: safeHttpsUrl(raw?.assetSourceUrl),
+        assetLicense: typeof raw?.assetLicense === "string" ? raw.assetLicense.slice(0, 300) : undefined,
+        assetLicenseUrl: safeHttpsUrl(raw?.assetLicenseUrl),
+        assetAuthorUrl: safeHttpsUrl(raw?.assetAuthorUrl)
       }));
 
       for (const scene of scenes) {
@@ -50,15 +68,19 @@ export async function POST(request: NextRequest) {
             const matched = await findBestStockMedia({
               query: scene.mediaQuery || scene.title,
               preferredKind: scene.kind === "video" ? "video" : "image",
-              usedUrls
+              usedUrls,
+              aspectRatio
             });
             if (matched) {
               scene.kind = matched.kind;
               scene.assetUrl = matched.mediaUrl;
               scene.assetName = matched.title;
+              scene.assetAuthor = matched.author;
+              scene.assetAuthorUrl = matched.authorUrl;
               scene.assetProvider = matched.provider;
               scene.assetSourceUrl = matched.sourceUrl;
               scene.assetLicense = matched.license;
+              scene.assetLicenseUrl = matched.licenseUrl;
             }
           } catch {
             // Keep scene without media if lookup fails.
@@ -105,6 +127,7 @@ export async function POST(request: NextRequest) {
     const projectPayload = {
       app: "Lecture Studio",
       schemaVersion: 1,
+      aspectRatio,
       name: projectName,
       mode: "bridge",
       showCaptions: body?.showCaptions !== false,

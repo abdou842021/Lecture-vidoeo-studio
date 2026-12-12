@@ -20,6 +20,9 @@ export type ProducedScene = {
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
+  diagram?: { nodes: { id: string; label: string; x?: number; y?: number }[]; edges: { from: string; to: string; label?: string }[] };
+  cues?: { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string }[];
+  grammarVisual?: { stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice"; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
   visualText: string;
   bullets?: string[];
   description: string;
@@ -46,17 +49,30 @@ export type AutoProduceOptions = {
   prompt?: string;
   lectureText?: string;
   language?: string;
+  teachingAudience?: string;
   voice?: string;
   rate?: string;
   sceneCount?: number;
   autoMedia?: boolean;
   useAiImages?: boolean;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
   autoVoice?: boolean;
+};
+
+export type DirectorAnalysis = {
+  centralIdea: string;
+  learnerLevel: string;
+  learningObjectives: string[];
+  prerequisites: string[];
+  keyConcepts: Array<{ term: string; explanation: string }>;
+  likelyMisconceptions: string[];
+  sourceGaps: string[];
 };
 
 export type AutoProduceResult = {
   projectName: string;
   summary: string;
+  analysis: DirectorAnalysis;
   scenes: ProducedScene[];
   provider: string;
   model: string;
@@ -129,6 +145,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
 
   const warnings: string[] = [];
   const requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
+  const teachingAudience = String(options.teachingAudience ?? "").trim().slice(0, 80);
+  const audienceHint = teachingAudience || "general learners (infer the appropriate level from the source)";
   const languageHint = options.language && options.language !== "auto"
     ? options.language
     : /[\u0600-\u06FF]/.test(prompt + " " + lectureText)
@@ -149,14 +167,21 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const systemPrompt =
     "You are an expert AI Video Director (Canva-style educational video creator). " +
     "Turn the user's command or lecture into a tightly synchronized, engaging educational video project where every scene's visual, bullet steps, and spoken narration match closely. " +
+    "Preserve facts accurately when lecture material is provided. Before planning scenes, identify the central idea, learner level, learning objectives, prerequisite knowledge, key terms, logical teaching sequence, difficult points, likely misconceptions, and any gaps or ambiguities in the source. Do not invent facts to fill gaps; explain uncertainty in the project summary or warnings. " +
+    "Teach rather than merely summarize: each scene must have one clear learning purpose, narration that explains why/how, concise on-screen text, and a visual that genuinely clarifies the concept. Use definitions for terminology, step sequences for procedures, comparison layouts for contrasts, cause-and-effect diagrams only when the source supports causality, worked examples grounded in the lecture, retrieval questions, and a final recap. " +
+    "Keep diagrams semantically meaningful: labels must be short, relationships must be accurate, and avoid decorative diagrams that add no information. Maintain progression from simple to complex and avoid repeating the same point across adjacent scenes. " +
     "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
     "Return ONLY valid JSON with keys: " +
-    "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
+    "projectName (concise title), summary (1-2 sentence overview), analysis (object with centralIdea, learnerLevel, learningObjectives array, prerequisites array, keyConcepts array of {term, explanation}, likelyMisconceptions array, and sourceGaps array), and scenes (array of " + requestedCount + " objects). " +
+    "Keep analysis grounded only in the supplied lecture; if the source does not support an answer, use an empty array or state the gap instead of inventing details. " +
     "Each scene MUST have: " +
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
     "diagramType (optional if diagram: flowchart, comparison, timeline, cards), " +
+    "diagram (optional semantic graph: nodes [{id,label,x,y}] and edges [{from,to,label}]; use only source-supported relationships), " +
+    "cues (optional timed visual events [{atMs,kind,target,text}] using show-title, show-bullet, highlight-node, show-caption), " +
+    "grammarVisual (optional for language lessons: {stage, translations, answer:{english,arabic,revealAtMs}}; stages title, usage, formula, affirmative, negative, question, spelling, keywords, practice), " +
     "visualText (short impactful on-screen headline, max 10 words), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
@@ -172,13 +197,22 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     json: true,
     timeoutMs: 110_000,
     system: systemPrompt,
-    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
+    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget learner audience: ${audienceHint}. Adapt vocabulary, explanation depth, pacing, and examples to this audience while preserving factual accuracy.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
   });
 
   const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const parsed = JSON.parse(cleanedJson) as {
     projectName?: string;
     summary?: string;
+    analysis?: {
+      centralIdea?: unknown;
+      learnerLevel?: unknown;
+      learningObjectives?: unknown;
+      prerequisites?: unknown;
+      keyConcepts?: unknown;
+      likelyMisconceptions?: unknown;
+      sourceGaps?: unknown;
+    };
     scenes?: Array<Record<string, unknown>>;
   };
 
@@ -208,6 +242,39 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const bullets = Array.isArray(raw.bullets)
       ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 4)
       : undefined;
+    const rawGraph = raw.diagram && typeof raw.diagram === "object" && !Array.isArray(raw.diagram) ? raw.diagram as Record<string, unknown> : null;
+    const graphNodes = Array.isArray(rawGraph?.nodes) ? rawGraph.nodes.slice(0, 12).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const node = value as Record<string, unknown>;
+      const id = String(node.id ?? "").trim().slice(0, 40), label = String(node.label ?? "").trim().slice(0, 160);
+      if (!id || !label) return [];
+      const x = Number(node.x), y = Number(node.y);
+      return [{ id, label, ...(Number.isFinite(x) ? { x: Math.max(0, Math.min(100, x)) } : {}), ...(Number.isFinite(y) ? { y: Math.max(0, Math.min(100, y)) } : {}) }];
+    }) : [];
+    const uniqueNodes = graphNodes.filter((node, index) => graphNodes.findIndex((other) => other.id === node.id) === index);
+    const nodeIds = new Set(uniqueNodes.map((node) => node.id));
+    const edges = Array.isArray(rawGraph?.edges) ? rawGraph.edges.slice(0, 16).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const edge = value as Record<string, unknown>, from = String(edge.from ?? ""), to = String(edge.to ?? "");
+      if (!nodeIds.has(from) || !nodeIds.has(to)) return [];
+      const label = String(edge.label ?? "").trim().slice(0, 120);
+      return [{ from, to, ...(label ? { label } : {}) }];
+    }) : [];
+    const diagram = uniqueNodes.length >= 2 ? { nodes: uniqueNodes, edges } : undefined;
+    const cues = Array.isArray(raw.cues) ? raw.cues.slice(0, 100).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const cue = value as Record<string, unknown>, atMs = Number(cue.atMs);
+      const kind = String(cue.kind ?? "");
+      if (!Number.isFinite(atMs) || atMs < 0 || !["show-title", "show-bullet", "highlight-node", "show-caption"].includes(kind)) return [];
+      return [{ atMs, kind: kind as "show-title" | "show-bullet" | "highlight-node" | "show-caption", ...(cue.target ? { target: String(cue.target).slice(0, 80) } : {}), ...(cue.text ? { text: String(cue.text).slice(0, 300) } : {}) }];
+    }).sort((a, b) => a.atMs - b.atMs) : undefined;
+    const rawGrammar = raw.grammarVisual && typeof raw.grammarVisual === "object" && !Array.isArray(raw.grammarVisual) ? raw.grammarVisual as Record<string, unknown> : null;
+    const grammarStages = ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"];
+    const grammarStage = String(rawGrammar?.stage ?? "");
+    const grammarTranslations = Array.isArray(rawGrammar?.translations) ? rawGrammar.translations.map((value) => String(value).slice(0, 300)).slice(0, 12) : [];
+    const rawAnswer = rawGrammar?.answer && typeof rawGrammar.answer === "object" && !Array.isArray(rawGrammar.answer) ? rawGrammar.answer as Record<string, unknown> : null;
+    const revealAtMs = Number(rawAnswer?.revealAtMs);
+    const grammarVisual = grammarStages.includes(grammarStage) ? { stage: grammarStage as NonNullable<ProducedScene["grammarVisual"]>["stage"], translations: grammarTranslations, ...(rawAnswer ? { answer: { english: String(rawAnswer.english ?? "").slice(0, 500), arabic: String(rawAnswer.arabic ?? "").slice(0, 500), revealAtMs: Number.isFinite(revealAtMs) ? Math.max(0, revealAtMs) : 0 } } : {}) } : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
@@ -220,6 +287,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       kind,
       layout,
       ...(diagramType ? { diagramType } : {}),
+      ...(diagram ? { diagram } : {}),
+      ...(cues?.length ? { cues } : {}),
+      ...(grammarVisual ? { grammarVisual } : {}),
       visualText,
       ...(bullets?.length ? { bullets } : {}),
       description,
@@ -247,7 +317,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       if (scene.kind === "diagram" && !useAiImages) return;
       try {
         if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
-          const generated = await generateCloudflareImage(scene.imagePrompt);
+          const generated = await generateCloudflareImage(scene.imagePrompt, options.aspectRatio ?? "16:9");
           scene.kind = "image";
           scene.generatedImageId = generated.imageId;
           scene.assetUrl = `/api/media/generated/${generated.imageId}`;
@@ -259,6 +329,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           const matched = await findBestStockMedia({
             query: scene.mediaQuery,
             preferredKind: scene.preferredMedia,
+            aspectRatio: options.aspectRatio ?? "16:9",
             usedUrls
           });
           if (matched) {
@@ -323,9 +394,30 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     return sum + m * 60 + sec;
   }, 0);
 
+  const cleanList = (value: unknown, limit = 8): string[] => Array.isArray(value)
+    ? value.map((item) => String(item).trim().slice(0, 300)).filter(Boolean).slice(0, limit)
+    : [];
+  const rawConcepts = Array.isArray(parsed.analysis?.keyConcepts) ? parsed.analysis.keyConcepts : [];
+  const analysis: DirectorAnalysis = {
+    centralIdea: String(parsed.analysis?.centralIdea || parsed.summary || parsed.projectName || "").trim().slice(0, 400),
+    learnerLevel: String(parsed.analysis?.learnerLevel || "Not specified").trim().slice(0, 120),
+    learningObjectives: cleanList(parsed.analysis?.learningObjectives),
+    prerequisites: cleanList(parsed.analysis?.prerequisites),
+    keyConcepts: rawConcepts.slice(0, 12).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as Record<string, unknown>;
+      const term = String(record.term || "").trim().slice(0, 120);
+      const explanation = String(record.explanation || "").trim().slice(0, 300);
+      return term ? [{ term, explanation }] : [];
+    }),
+    likelyMisconceptions: cleanList(parsed.analysis?.likelyMisconceptions),
+    sourceGaps: cleanList(parsed.analysis?.sourceGaps),
+  };
+
   return {
     projectName: String(parsed.projectName || "AI Lecture Video").trim().slice(0, 140),
     summary: String(parsed.summary || "").trim().slice(0, 500),
+    analysis,
     scenes: cleanScenes,
     provider: aiResult.provider,
     model: aiResult.model,

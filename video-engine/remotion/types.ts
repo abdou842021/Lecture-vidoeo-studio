@@ -1,5 +1,11 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
 export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
+export type DiagramNode = { id: string; label: string; x?: number; y?: number };
+export type DiagramEdge = { from: string; to: string; label?: string };
+export type SceneDiagram = { nodes: DiagramNode[]; edges: DiagramEdge[] };
+export type VisualCue = { atMs: number; kind: "show-title" | "show-bullet" | "highlight-node" | "show-caption"; target?: string; text?: string };
+export type GrammarStage = "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice";
+export type GrammarVisual = { stage: GrammarStage; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
 export type SceneLayout =
   | "hero-title"
   | "split-media"
@@ -8,6 +14,23 @@ export type SceneLayout =
   | "quote-spotlight"
   | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
+
+export type SceneVisualLayer = {
+  id: string;
+  kind: "text" | "callout";
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  color: string;
+  backgroundColor: string;
+  opacity: number;
+  rotation: number;
+  zIndex: number;
+  align: "left" | "center" | "right";
+};
 
 export type CaptionCue = {
   startMs: number;
@@ -25,7 +48,13 @@ export type VideoScene = {
   visualKind: VisualKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
+  /** Explicit semantic graph; keeps relationships separate from decorative bullet text. */
+  diagram?: SceneDiagram;
+  cues?: VisualCue[];
+  /** Structured bilingual grammar lesson mode; optional for non-language lessons. */
+  grammarVisual?: GrammarVisual;
   background?: "navy" | "blue" | "light" | "dark";
+  themeId?: "clear-light" | "calm-blue" | "high-contrast" | "dark-lecture";
   accent?: string;
   overlayOpacity?: number;
   fontScale?: "sm" | "md" | "lg" | "xl";
@@ -38,6 +67,8 @@ export type VideoScene = {
   captions?: CaptionCue[];
   showCaptions?: boolean;
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
+  /** Optional editable overlays; omitted in legacy projects. */
+  layers?: SceneVisualLayer[];
 };
 
 export type EducationalVideoProps = {

@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'migration/**']
   pull_request:
     branches: [main]
 
@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 22.12
       - run: npm install
+      - name: Run migrated-feature regression tests
+        run: npm run test:migration
       - name: Audit dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true

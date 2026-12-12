@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { rankMediaForQuery } from "@/lib/media-relevance";
 import { ExternalLink, Film, Image as ImageIcon, LoaderCircle, Search, X } from "lucide-react";
 
 export type FreeMediaAsset = {
@@ -30,11 +31,19 @@ type SearchResponse = {
 export default function FreeMediaLibrary({
   onClose,
   onSelect,
-  initialQuery = ""
+  onFillMissing,
+  batchBusy,
+  batchProgress,
+  initialQuery = "",
+  aspectRatio = "16:9"
 }: {
   onClose: () => void;
   onSelect: (asset: FreeMediaAsset) => void;
+  onFillMissing: (kind: "image" | "video") => Promise<void>;
+  batchBusy: boolean;
+  batchProgress: string;
   initialQuery?: string;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
@@ -45,8 +54,8 @@ export default function FreeMediaLibrary({
   const [error, setError] = useState("");
 
   const visibleResults = useMemo(
-    () => results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)),
-    [results, kind, provider]
+    () => rankMediaForQuery(query, results.filter((asset) => (kind === "all" || asset.kind === kind) && (provider === "all" || asset.provider === provider)), aspectRatio),
+    [results, kind, provider, query, aspectRatio]
   );
 
   async function selectAsset(asset: FreeMediaAsset) {
@@ -70,7 +79,7 @@ export default function FreeMediaLibrary({
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/media/search?q=${encodeURIComponent(term.trim().slice(0, 100))}`);
+      const response = await fetch(`/api/media/search?q=${encodeURIComponent(term.trim().slice(0, 100))}&ratio=${encodeURIComponent(aspectRatio)}`);
       const data = await response.json() as SearchResponse;
       if (!response.ok) throw new Error(data.error || "Media search failed.");
       setResults(data.results || []);
@@ -119,6 +128,12 @@ export default function FreeMediaLibrary({
             <button type="button" className={kind === "video" ? "active" : ""} onClick={() => setKind("video")}><Film size={13} /> Videos</button>
           </div>
           <div className="media-filter-row"><label htmlFor="media-provider-filter">Source</label><select id="media-provider-filter" value={provider} onChange={(event) => setProvider(event.target.value)}><option value="all">All sources</option><option value="Pixabay">Pixabay</option><option value="Pexels">Pexels</option><option value="Wikimedia Commons">Wikimedia Commons</option><option value="Openverse">Openverse</option><option value="Unsplash">Unsplash</option></select><span>{visibleResults.length} results</span></div>
+          <div className="media-batch-tools">
+            <span>Fill missing scenes:</span>
+            <button type="button" disabled={batchBusy} onClick={() => void onFillMissing("image")}>Find images</button>
+            <button type="button" disabled={batchBusy} onClick={() => void onFillMissing("video")}>Find video</button>
+            {batchBusy && <span role="status">Searching {batchProgress}…</span>}
+          </div>
         </div>
 
         <div className="media-provider-status">

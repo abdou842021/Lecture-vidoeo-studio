@@ -12,10 +12,72 @@ const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
   ? Math.max(1, Math.min(2, configuredConcurrency))
   : 1;
 
+function sanitizeLayers(input) {
+  if (!Array.isArray(input)) return undefined;
+  const clamp = (value, min, max, fallback = min) => {
+    const number = Number(value);
+    return Math.min(max, Math.max(min, Number.isFinite(number) ? number : fallback));
+  };
+  const ids = new Set();
+  return input.slice(0, 20).flatMap((item) => {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) || typeof item.text !== "string") return [];
+    ids.add(item.id);
+    const color = (value, fallback) => typeof value === "string" && (/^#[0-9a-f]{6}$/i.test(value) || value === "transparent") ? value : fallback;
+    return [{
+      id: item.id.slice(0, 100),
+      kind: item.kind === "callout" ? "callout" : "text",
+      text: item.text.slice(0, 500),
+      x: clamp(item.x, 0, 100 - clamp(item.width, 5, 100, 40)), y: clamp(item.y, 0, 100 - clamp(item.height, 3, 100, 14)),
+      width: clamp(item.width, 5, 100, 40), height: clamp(item.height, 3, 100, 14),
+      fontSize: clamp(item.fontSize, 10, 100, 30),
+      color: color(item.color, "#ffffff"),
+      backgroundColor: color(item.backgroundColor, "transparent"),
+      opacity: clamp(item.opacity, 0, 1, 1),
+      rotation: clamp(item.rotation, -180, 180),
+      zIndex: Math.round(clamp(item.zIndex, 0, 40)),
+      align: ["left", "right", "center"].includes(item.align) ? item.align : "center"
+    }];
+  });
+}
+
 function parseDuration(value) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
   if (!match || Number(match[2]) > 59) throw new Error("Invalid scene duration: " + value + ". Expected mm:ss.");
   return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * FPS;
+}
+
+function sanitizeDiagram(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const rawNodes = Array.isArray(value.nodes) ? value.nodes.slice(0, 12) : [];
+  const nodes = rawNodes.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const id = String(item.id ?? "").trim().slice(0, 40);
+    const label = String(item.label ?? "").trim().slice(0, 160);
+    if (!id || !label) return [];
+    const x = Number(item.x), y = Number(item.y);
+    return [{ id, label, ...(Number.isFinite(x) ? { x: Math.max(0, Math.min(100, x)) } : {}), ...(Number.isFinite(y) ? { y: Math.max(0, Math.min(100, y)) } : {}) }];
+  }).filter((node, index, all) => all.findIndex((other) => other.id === node.id) === index);
+  if (nodes.length < 2) return undefined;
+  const ids = new Set(nodes.map((node) => node.id));
+  const edges = (Array.isArray(value.edges) ? value.edges : []).slice(0, 16).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const from = String(item.from ?? ""), to = String(item.to ?? "");
+    if (!ids.has(from) || !ids.has(to)) return [];
+    const label = String(item.label ?? "").trim().slice(0, 120);
+    return [{ from, to, ...(label ? { label } : {}) }];
+  });
+  return { nodes, edges };
+}
+
+function sanitizeCues(value, durationMs) {
+  if (!Array.isArray(value)) return undefined;
+  const allowed = new Set(["show-title", "show-bullet", "highlight-node", "show-caption"]);
+  return value.slice(0, 100).flatMap((item) => {
+    if (!item || typeof item !== "object" || !Number.isFinite(Number(item.atMs))) return [];
+    const atMs = Math.max(0, Math.min(durationMs, Number(item.atMs)));
+    if (!allowed.has(String(item.kind))) return [];
+    return [{ atMs, kind: String(item.kind), ...(item.target ? { target: String(item.target).slice(0, 80) } : {}), ...(item.text ? { text: String(item.text).slice(0, 300) } : {}) }];
+  }).sort((a, b) => a.atMs - b.atMs);
 }
 
 function toVideoScene(scene, index, showCaptions = true) {
@@ -58,7 +120,11 @@ function toVideoScene(scene, index, showCaptions = true) {
     visualKind: kind,
     layout,
     diagramType,
+    diagram: sanitizeDiagram(scene.diagram),
+    cues: sanitizeCues(scene.cues, durationInFrames * 1000 / FPS),
+    grammarVisual: scene.grammarVisual && ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"].includes(String(scene.grammarVisual.stage)) ? { stage: scene.grammarVisual.stage, translations: Array.isArray(scene.grammarVisual.translations) ? scene.grammarVisual.translations.map((value) => String(value).slice(0, 300)).slice(0, 12) : [], ...(scene.grammarVisual.answer ? { answer: { english: String(scene.grammarVisual.answer.english ?? "").slice(0, 500), arabic: String(scene.grammarVisual.answer.arabic ?? "").slice(0, 500), revealAtMs: Math.max(0, Number(scene.grammarVisual.answer.revealAtMs) || 0) } } : {}) } : undefined,
     background,
+    themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(scene.themeId)) ? String(scene.themeId) : undefined,
     accent,
     overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
     fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
@@ -69,6 +135,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType: scene.kind === "video" ? "video" : scene.kind !== "audio" && scene.assetUrl ? "image" : undefined,
     captions,
+    layers: sanitizeLayers(scene.layers),
     showCaptions,
     transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
@@ -209,7 +276,8 @@ async function main() {
     if (project.backgroundMusicPath) {
       const musicPath = path.resolve(String(project.backgroundMusicPath));
       await fs.access(musicPath);
-      const musicVol = Math.max(0.05, Math.min(0.8, Number(project.musicVolume ?? 0.18)));
+      const requestedMusicVolume = Number(project.musicVolume ?? 0.18);
+      const musicVol = Number.isFinite(requestedMusicVolume) ? Math.min(0.8, Math.max(0, requestedMusicVolume)) : 0.18;
       const outputParts = path.parse(finalPath);
       const mixedPath = path.join(outputParts.dir, outputParts.name + ".with-music" + outputParts.ext);
       console.log("PROGRESS: 93");

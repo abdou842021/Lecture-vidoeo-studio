@@ -21,11 +21,13 @@ export async function POST(request: NextRequest) {
       prompt,
       lectureText,
       language: typeof body?.language === "string" ? body.language : "auto",
+      teachingAudience: typeof body?.teachingAudience === "string" ? body.teachingAudience.slice(0, 80) : undefined,
       voice: typeof body?.voice === "string" ? body.voice : "auto",
       rate: typeof body?.rate === "string" ? body.rate : "+0%",
       sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
       autoMedia: body?.autoMedia !== false,
       useAiImages: Boolean(body?.useAiImages),
+      aspectRatio: body?.aspectRatio === "9:16" || body?.aspectRatio === "1:1" ? body.aspectRatio : "16:9",
       autoVoice: body?.autoVoice !== false
     });
 

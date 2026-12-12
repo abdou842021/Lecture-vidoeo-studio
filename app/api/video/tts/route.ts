@@ -37,8 +37,9 @@ export async function POST(request: NextRequest) {
     const voice = typeof body?.voice === "string" ? body.voice : "auto";
     const rate = typeof body?.rate === "string" ? body.rate : "+0%";
     const pitch = typeof body?.pitch === "string" ? body.pitch : "+0Hz";
+    const style = typeof body?.style === "string" ? body.style.slice(0, 500) : "Natural, clear educational narration.";
 
-    const synthesized = await synthesizeSpeech({ text, voice, rate, pitch });
+    const synthesized = await synthesizeSpeech({ text, voice, rate, pitch, style });
     if (body?.preview === true) {
       return NextResponse.json({
         previewAudioDataUrl: `data:${synthesized.mimeType};base64,${synthesized.audio.toString("base64")}`,
