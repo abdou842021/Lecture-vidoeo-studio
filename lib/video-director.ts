@@ -54,6 +54,7 @@ export type AutoProduceOptions = {
   sceneCount?: number;
   autoMedia?: boolean;
   useAiImages?: boolean;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
   autoVoice?: boolean;
 };
 
@@ -313,7 +314,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       if (scene.kind === "diagram" && !useAiImages) return;
       try {
         if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
-          const generated = await generateCloudflareImage(scene.imagePrompt);
+          const generated = await generateCloudflareImage(scene.imagePrompt, options.aspectRatio ?? "16:9");
           scene.kind = "image";
           scene.generatedImageId = generated.imageId;
           scene.assetUrl = `/api/media/generated/${generated.imageId}`;
@@ -325,6 +326,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           const matched = await findBestStockMedia({
             query: scene.mediaQuery,
             preferredKind: scene.preferredMedia,
+            aspectRatio: options.aspectRatio ?? "16:9",
             usedUrls
           });
           if (matched) {
