@@ -853,3 +853,43 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Hosted Edge TTS returned HTTP 403 during this CI run, so the workflow used local `espeak-ng` fallback. This verifies the TTS fallback and full render pipeline, not live Edge TTS availability.
 - PR #8 remains open, draft, and unmerged. The source repository is unchanged.
 - Still outstanding: separate destination-owned Supabase provisioning and live auth/RLS/storage/cross-device tests; complete visual comparison of editor preview and MP4 output; manual desktop/mobile interaction acceptance; complete translation of every editor control.
+
+
+## Source-main re-audit and migration consolidation — 2026-12-12
+
+This pass re-opened the current LectureCraft `main` README and platform audit, then checked both destination migration pull requests (#8 and #9). It is a capability audit, not a filename-copy exercise.
+
+### Current source capabilities confirmed from LectureCraft
+
+- Local project/scene editing, scene layers, undo/redo, timeline controls, Remotion Player preview and browser MP4 export.
+- Lecture intake for selectable-text PDF, DOCX, PPTX, TXT, Markdown and CSV. Scanned-PDF OCR, legacy DOC/PPT conversion, and robust restoration of all media after reload are explicitly documented as incomplete in the source.
+- Gemini/Grok instructional analysis and storyboard Edge Functions; diagram proposals are structured data.
+- Manual per-scene image generation through Cloudflare Workers AI and scene-aware external media search.
+- Per-scene narration through the authenticated Gemini TTS Edge Function, plus project-level background music.
+- SRT, project manifest and media-credit exports.
+- Supabase project/scene/asset/source-file persistence with owner-scoped RLS and a private `studio-files` bucket; these workflows require the source backend to be configured and deployed.
+- No deployed background render queue/worker, no FFmpeg long-video concatenation service, and no ChatGPT-to-editor control bridge in the source's current README/audit.
+
+### Destination consolidation decision
+
+- PR #8 (`migration/lecturecraft-to-lecture-video`) is the broader destination-native migration: 62 changed files and 6,985 additions at the inspected head. It already contains a separate Lecture Video cloud schema, owner-only auth/library code, private-storage paths, source-document lifecycle, IndexedDB media continuity, editor command integration, themes/layers/diagrams/grammar visuals, TTS, media ranking, quality review and export artifacts.
+- PR #9 (`migration/lecturecraft-functional-parity`) is a second, overlapping migration branch with an alternative cloud module layout. Its files overlap PR #8 in the editor page, document extraction, media matching, render jobs, AI director and Remotion composition. Its cloud modules are not blindly copied into PR #8 because that would create two competing project/storage abstractions.
+- The two PRs are both open and unmerged. PR #8 remains the canonical continuation branch because its migration ledger and implementation cover the broader set of already-integrated destination workflows. PR #9 is retained as a comparison/reference branch, not treated as an additional independent feature bundle.
+- The source repository and its Supabase project remain untouched. No credentials, source user records, or service-role keys are transferred.
+
+### Important correction to the cloud status
+
+PR #8 contains a destination-owned SQL migration and cloud project library implementation. Therefore the accurate status is **implemented in code; live provisioning and security acceptance remain blocked**, not “no cloud code exists.” The target SQL must be applied only to a separately provisioned Lecture Video Supabase project. The source LectureCraft Supabase project must never be reused. Until a target project and its public URL/publishable key are supplied/configured, OTP sign-in, RLS, private Storage, bulk local-project migration and cross-device recovery cannot be truthfully marked live-verified.
+
+### Remaining acceptance work before source cleanup
+
+1. Verify the latest PR #8 head with fresh Build and real Video/Audio E2E workflow runs; older green runs do not validate later commits.
+2. Provision the independent Lecture Video backend, apply the target migration, configure only its public URL/publishable key, and test OTP, owner isolation, storage isolation, rollback, restore and deletion with separate test users.
+3. Run desktop/mobile browser acceptance for workspace navigation, layer drag/nudge, timeline trim, context menus, keyboard shortcuts, local IndexedDB recovery and project import/restore.
+4. Compare preview and rendered MP4 across 16:9, 9:16 and 1:1, including themes, diagrams, timed cues, captions, narration and background music.
+5. Exercise source-file edge cases and provider attribution/credit persistence with fixtures and real save/reopen/import cycles.
+6. Reconcile every remaining source-only behavior against the target. Do not delete, archive or overwrite the source repository until each relevant capability has destination evidence and tests.
+
+### Explicit non-transfer items
+
+Framework scaffolding (TanStack Start, Vite, Drizzle, Lovable gateway wiring and source-specific Supabase Edge Function deployment) is not copied as-is. Its user-visible behavior is adapted to the Next.js/Remotion destination where it adds capability. Generated files, lockfiles and framework configuration are not copied unless a destination runtime dependency is proven. Source limitations are not promoted as implemented features merely because the target could add them later.
