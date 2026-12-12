@@ -6,6 +6,8 @@ import InterfaceLanguageToggle from "@/components/InterfaceLanguageToggle";
 import { useI18n } from "@/lib/i18n";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import CloudConnectionPanel from "@/components/CloudConnectionPanel";
+import CloudProjectLibrary from "@/components/CloudProjectLibrary";
+import type { CloudScene } from "@/lib/cloud-projects";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
@@ -86,6 +88,7 @@ type Scene = {
 
 type SavedProjectRecord = {
   id: string;
+  cloudProjectId?: string;
   name: string;
   aspectRatio: AspectRatio;
   showCaptions: boolean;
@@ -213,6 +216,7 @@ export default function Home() {
   const { t } = useI18n();
   const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState("default");
+  const [cloudProjectId, setCloudProjectId] = useState<string | undefined>(undefined);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [activeScene, setActiveScene] = useState(1);
   const [activeTool, setActiveTool] = useState("Select");
@@ -495,6 +499,7 @@ export default function Home() {
           setProjects(parsed.items);
           const chosen = parsed.items.find(p => p.id === parsed.activeId) ?? parsed.items[0];
           setCurrentProjectId(chosen.id);
+          setCloudProjectId(chosen.cloudProjectId);
           setProjectName(chosen.name);
           setAspectRatio(chosen.aspectRatio || "16:9");
           setShowCaptions(chosen.showCaptions !== false);
@@ -586,7 +591,8 @@ export default function Home() {
         showCaptions,
         musicVolume,
         scenes: clean,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        ...(cloudProjectId ? { cloudProjectId } : {})
       };
       setProjects((prev) => {
         const idx = prev.findIndex((p) => p.id === currentProjectId);
@@ -599,7 +605,7 @@ export default function Home() {
       setSaveStatus("error");
       setNotice("Local autosave failed or storage is full. Download a project backup.");
     }
-  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
+  }, [hydrated, currentProjectId, cloudProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
 
   // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions)
   useEffect(() => {
@@ -684,6 +690,7 @@ export default function Home() {
       accentColor: "#82aaff"
     }];
     setCurrentProjectId(id);
+    setCloudProjectId(undefined);
     setProjectName(preset?.name ?? "New educational video");
     setScenes(newScenes);
     setActiveScene(newScenes[0].id);
@@ -700,6 +707,7 @@ export default function Home() {
 
   function openSavedProject(rec: SavedProjectRecord) {
     setCurrentProjectId(rec.id);
+    setCloudProjectId(rec.cloudProjectId);
     setProjectName(rec.name);
     setAspectRatio(rec.aspectRatio || "16:9");
     setShowCaptions(rec.showCaptions !== false);
@@ -713,6 +721,36 @@ export default function Home() {
     setFuture([]);
     setShowProjectsModal(false);
     setNotice(`Switched to "${rec.name}".`);
+  }
+
+  function handleCloudProjectRestore(project: {
+    localProjectId: string;
+    cloudProjectId: string;
+    name: string;
+    aspectRatio: AspectRatio;
+    showCaptions: boolean;
+    musicVolume: number;
+    scenes: CloudScene[];
+    backgroundMusicFile?: File;
+    sourceFilesCount: number;
+  }) {
+    const restoredScenes = project.scenes as unknown as Scene[];
+    setCurrentProjectId(project.localProjectId);
+    setCloudProjectId(project.cloudProjectId);
+    setProjectName(project.name);
+    setAspectRatio(project.aspectRatio);
+    setShowCaptions(project.showCaptions);
+    setMusicVolume(project.musicVolume);
+    setScenes(restoredScenes.length ? restoredScenes : initialScenes);
+    setActiveScene((restoredScenes[0] || initialScenes[0]).id);
+    setLocalMediaFiles({});
+    setLocalAudioFiles({});
+    setBgMusicFile(project.backgroundMusicFile);
+    setBgMusicPreviewUrl(project.backgroundMusicFile ? URL.createObjectURL(project.backgroundMusicFile) : "");
+    setHistory([]);
+    setFuture([]);
+    setShowProjectsModal(false);
+    setNotice(`Restored "${project.name}" from your private cloud library. ${project.sourceFilesCount} source document(s) remain available in the cloud record.`);
   }
 
   function deleteSavedProject(rec: SavedProjectRecord) {
@@ -2668,6 +2706,20 @@ export default function Home() {
               <button className="beautify-button" onClick={() => createNewProject()}><Plus size={14} /> New blank project</button>
               <button className="beautify-button" style={{ background: "#1c7c6b" }} onClick={() => createNewProject({ name: "Present Continuous — English Lesson", scenes: PRESENT_CONTINUOUS_SCENES })}><Sparkles size={14} /> Load Present Continuous lesson</button>
             </div>
+            <CloudProjectLibrary
+              localProjectId={currentProjectId}
+              cloudProjectId={cloudProjectId}
+              snapshot={{
+                name: projectName,
+                language: hasArabicText(projectName + " " + scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" : "en",
+                aspectRatio,
+                showCaptions,
+                musicVolume,
+                scenes: scenes as unknown as CloudScene[]
+              }}
+              onSaved={(nextId) => setCloudProjectId(nextId || undefined)}
+              onRestore={handleCloudProjectRestore}
+            />
             <div className="project-list-box">
               {projects.map((p) => (
                 <div key={p.id} className={`project-row ${p.id === currentProjectId ? "active" : ""}`}>
