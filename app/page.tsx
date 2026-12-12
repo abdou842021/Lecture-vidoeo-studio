@@ -1698,7 +1698,7 @@ export default function Home() {
   }
 
   function downloadMediaCredits() {
-    const unique = new Map<string, { creator: string; provider: string; license: string; sourceUrl: string; licenseUrl: string }>();
+    const unique = new Map<string, { creator: string; provider: string; license: string; sourceUrl: string; licenseUrl: string; authorUrl: string }>();
     for (const scene of scenes) {
       if (!scene.assetUrl && !scene.assetSourceUrl) continue;
       const entry = {
@@ -1706,7 +1706,8 @@ export default function Home() {
         provider: scene.assetProvider || "Not recorded",
         license: scene.assetLicense || "Check source license",
         sourceUrl: scene.assetSourceUrl || "Not recorded",
-        licenseUrl: scene.assetLicenseUrl || ""
+        licenseUrl: scene.assetLicenseUrl || "",
+        authorUrl: scene.assetAuthorUrl || ""
       };
       const key = entry.sourceUrl !== "Not recorded" ? entry.sourceUrl : [entry.provider, entry.creator, entry.license].join("|");
       if (!unique.has(key)) unique.set(key, entry);
@@ -1717,6 +1718,7 @@ export default function Home() {
       index += 1;
       lines.push(`${index}. ${item.creator}`, `   Provider: ${item.provider}`, `   License: ${item.license}`, `   Source: ${item.sourceUrl}`);
       if (item.licenseUrl) lines.push(`   License URL: ${item.licenseUrl}`);
+      if (item.authorUrl) lines.push(`   Creator URL: ${item.authorUrl}`);
       lines.push("");
     }
     const text = unique.size ? lines.join("\n").trimEnd() + "\n" : "No external media attribution is recorded for this project.\n";
@@ -2585,7 +2587,7 @@ export default function Home() {
                 </label>
               )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined, assetAuthorUrl: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
 
             <SceneLayerInspector layers={selected.layers} onChange={(layers) => updateSelected({ layers })} />
