@@ -224,7 +224,7 @@ test("Remotion diagram renderer keeps timed highlight-node cues reachable", asyn
 
 
 test("educational presets cover all teaching structures and preserve existing scene content", () => {
-  assert.equal(EDUCATIONAL_PRESETS.length, 8);
+  assert.equal(EDUCATIONAL_PRESETS.length, 9);
   const original = scene({
     title: "Keep this title",
     bullets: ["Keep this explanation"],
@@ -254,4 +254,28 @@ test("educational presets fill only empty bullet lists and reject unknown identi
   assert.deepEqual(applied.bullets, EDUCATIONAL_PRESETS.find((item) => item.id === "process").suggestedBullets);
   assert.equal(blank.bullets.length, 0);
   assert.throws(() => applyEducationalPreset(blank, "not-a-preset"), /Unknown educational scene preset/);
+});
+
+
+test("educational presets carry the source teaching themes and semantic diagram structures", () => {
+  const byId = (id) => EDUCATIONAL_PRESETS.find((item) => item.id === id);
+  assert.equal(byId("key-ideas").themeId, "calm-blue");
+  for (const id of ["process", "comparison", "cause-effect"]) {
+    const preset = byId(id);
+    assert.ok(preset.diagram, id + " includes a semantic diagram");
+    assert.ok(preset.diagram.nodes.length >= 2, id + " has enough diagram nodes");
+    const nodeIds = new Set(preset.diagram.nodes.map((node) => node.id));
+    assert.ok(preset.diagram.edges.every((edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to)), id + " edges resolve");
+  }
+  const applied = applyEducationalPreset(scene({ bullets: [] }), "process");
+  assert.equal(applied.themeId, "calm-blue");
+  assert.equal(applied.diagram.nodes.length, 3);
+  assert.equal(applied.diagram.edges.length, 2);
+});
+
+test("applying a diagram preset preserves an existing user-authored semantic graph", () => {
+  const existing = { nodes: [{ id: "custom-a", label: "Custom A" }, { id: "custom-b", label: "Custom B" }], edges: [{ from: "custom-a", to: "custom-b" }] };
+  const applied = applyEducationalPreset(scene({ diagram: existing }), "process");
+  assert.deepEqual(applied.diagram, existing);
+  assert.notEqual(applied.diagram, existing);
 });
