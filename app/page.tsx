@@ -740,6 +740,8 @@ export default function Home() {
         scenes: cloudScenes,
         settings: { showCaptions, musicVolume },
       });
+      setCloudProjectId(saved.projectId);
+      setCurrentProjectId(`cloud-${saved.projectId}`);
       if (bgMusicFile) temporaryMusicUrl = URL.createObjectURL(bgMusicFile);
       const synced = await persistSessionMediaToCloud({
         scenes: cloudScenes,
@@ -761,8 +763,6 @@ export default function Home() {
         if (media.videoUrl) next.kind = "video";
         return next;
       }));
-      setCloudProjectId(saved.projectId);
-      setCurrentProjectId(`cloud-${saved.projectId}`);
       setBgMusicFile(undefined);
       setNotice(`Saved "${projectName}" to the private cloud. ${scenes.length} scenes synchronized; temporary media was uploaded where applicable.`);
     } catch (error) {
