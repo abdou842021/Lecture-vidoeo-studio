@@ -836,3 +836,20 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Source parity review found that LectureCraft's Lecture Director allowed the user to specify the teaching audience/learner level, while the destination AI Director inferred learner level from source text but did not accept an explicit audience preference.
 - Added a bounded (80-character) learner-audience field to the destination AI Director, passed it through the auto-produce API, and included it in the director's planning prompt. The director is instructed to adapt vocabulary, explanation depth, pacing, and examples to the requested audience while continuing to ground facts in the supplied lecture.
 - Added a regression test covering editor-to-route-to-director wiring and the length bound. CI on head `6aba8061657f0d024eecf9745dd5cd512cb5299d` has been triggered; results are pending.
+
+
+## Narration persistence and learner-audience parity — 2026-12-12
+
+- The source Lecture Director exposed a configurable teaching audience. The destination AI Director now accepts an 80-character audience/learner-level preference and passes it through the API into planning instructions. The director is instructed to adapt vocabulary, explanation depth, pacing, and examples without inventing facts beyond the supplied lecture.
+- Generated narration was previously retained only in the server-side TTS asset cache (12-hour TTL). This meant generated voice tracks were not guaranteed to survive server-cache expiry or travel with browser backups/cloud sync. The destination now copies generated MP3/WAV output into the browser IndexedDB scene-audio vault, keeps the displayed voice label separate from the local file identity, and reuses the cached file for portable backups and MP4 render uploads.
+- Cloud restore now sets the local audio filename identity when it downloads a private narration asset, so the editor's IndexedDB restoration and render upload can reconnect the audio to the correct scene.
+- Regression coverage was added for generated narration caching, local restore identity, portable backup restoration, cloud restore identity, and render FormData wiring.
+- Arabic/English interface switching is now present through the shared i18n provider, with a saved language preference and document-level RTL/LTR direction. Translation coverage across all editor controls remains partial.
+
+## Verification — implementation head `2f675f79d8f561abaa6ccff70a9a77cdc6518113`
+
+- Build check passed: **60/60 tests**, dependency audit, Node syntax check, and production Next.js build succeeded.
+- Video/Audio E2E passed on the exact implementation head: Wikimedia stock media fetched; Arabic narration generated (304,972 bytes with 9 word timings); the 7-scene lesson rendered to a 76.80-second MP4 with both video and audio streams; artifact upload succeeded (artifact ID `16612877907`, run `48964963678`).
+- Hosted Edge TTS returned HTTP 403 during this CI run, so the workflow used local `espeak-ng` fallback. This verifies the TTS fallback and full render pipeline, not live Edge TTS availability.
+- PR #8 remains open, draft, and unmerged. The source repository is unchanged.
+- Still outstanding: separate destination-owned Supabase provisioning and live auth/RLS/storage/cross-device tests; complete visual comparison of editor preview and MP4 output; manual desktop/mobile interaction acceptance; complete translation of every editor control.
