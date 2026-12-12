@@ -6,6 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { CloudConnectionPanel } from "@/components/CloudConnectionPanel";
+import CloudSourceFilesPanel from "@/components/CloudSourceFilesPanel";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
 import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
@@ -209,6 +210,8 @@ export default function Home() {
   const [showBridgeModal, setShowBridgeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
   const [cloudProjectIdInput, setCloudProjectIdInput] = useState("");
+  const [cloudProjectId, setCloudProjectId] = useState("");
+  const [showCloudSourcesModal, setShowCloudSourcesModal] = useState(false);
   const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -679,6 +682,7 @@ export default function Home() {
 
       if (!restoredScenes.length) throw new Error("The selected cloud project contains no scenes.");
       setCurrentProjectId(`cloud-${cloud.id}`);
+      setCloudProjectId(cloud.id);
       setProjectName(cloud.name || "Cloud educational video");
       setAspectRatio(cloud.aspectRatio === "9:16" || cloud.aspectRatio === "1:1" ? cloud.aspectRatio : "16:9");
       setMusicVolume(typeof cloud.musicVolume === "number" ? Math.min(0.8, Math.max(0, cloud.musicVolume)) : 0.18);
@@ -701,6 +705,7 @@ export default function Home() {
 
   function createNewProject(preset?: { name: string; scenes: Scene[] }) {
     const id = `proj-${Date.now()}`;
+    setCloudProjectId("");
     const newScenes = preset?.scenes ?? [{
       id: Date.now(),
       title: "Introduction",
@@ -729,6 +734,7 @@ export default function Home() {
   }
 
   function openSavedProject(rec: SavedProjectRecord) {
+    setCloudProjectId("");
     setCurrentProjectId(rec.id);
     setProjectName(rec.name);
     setAspectRatio(rec.aspectRatio || "16:9");
@@ -2116,6 +2122,7 @@ export default function Home() {
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={[selected?.mediaQuery, selected?.title].filter(Boolean).join(" ").slice(0, 100)} />}
+      {showCloudSourcesModal && cloudProjectId && <CloudSourceFilesPanel projectId={cloudProjectId} onClose={() => setShowCloudSourcesModal(false)} />}
 
       {showTemplatesModal && (
         <div className="media-library-overlay" role="dialog" aria-modal="true">
@@ -2297,6 +2304,7 @@ export default function Home() {
               <button className="beautify-button" disabled={cloudRestoreBusy} onClick={() => void restoreCloudProject()}><CloudDownload size={14} /> {cloudRestoreBusy ? "Restoring cloud project…" : "Restore latest cloud project"}</button>
               <input className="text-field" aria-label="Cloud project ID" placeholder="Or paste a cloud project ID" value={cloudProjectIdInput} onChange={event => setCloudProjectIdInput(event.target.value)} style={{ flex: "1 1 220px", minWidth: 180 }} />
               <button className="media-library-close" disabled={cloudRestoreBusy || !cloudProjectIdInput.trim()} onClick={() => void restoreCloudProject(cloudProjectIdInput)}>Open cloud ID</button>
+              {cloudProjectId && <button className="media-library-close" onClick={() => setShowCloudSourcesModal(true)}><FolderOpen size={14} /> Source files</button>}
             </div>
             <div className="project-list-box">
               {projects.map((p) => (
