@@ -114,7 +114,7 @@ async function extractPdf(buffer: Buffer) {
   } else if (pages.some(page => !page.trim())) {
     warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted from this mixed PDF.");
   }
-  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\\n${page}` : `[Page ${i + 1}]\\n[No selectable text]`).join("\\n\\n"), pages: pagesRead, warnings };
+  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pagesRead, warnings };
 }
 
 function decodeXml(value: string) {
