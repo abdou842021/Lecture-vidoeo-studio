@@ -63,3 +63,5 @@ The target now includes:
 - Regression coverage for the sign-in restrictions, configuration variables, database/storage checks, and settings integration.
 
 The Supabase SQL migration remains unapplied to any live project. Authenticated project CRUD, cloud media upload/restore, source-file upload, local-to-cloud migration, and live cross-user security tests remain outstanding. The panel explicitly reports that synchronization is not enabled; sign-in and diagnostics must not be mistaken for cloud save/restore.
+
+The Settings diagnostics panel also reads the target's `/api/studio/diagnostics` endpoint and displays the server-side Groq, Gemini, Grok, persistent-render-storage, and Node runtime configuration checks. These are configuration-presence checks only; a READY result does not claim that a live provider request or a render write has succeeded.
