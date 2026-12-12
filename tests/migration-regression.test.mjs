@@ -252,6 +252,10 @@ test("cloud project library saves and restores owner-scoped scenes and private m
   assert.ok(cloud.includes('from("assets")'));
   assert.ok(cloud.includes('createSignedUrl'));
   assert.ok(cloud.includes('listProjectMedia(localProjectId)'));
+  assert.ok(cloud.includes('/storage\\/v1\\/object\\/sign\\/'));
+  assert.ok(cloud.includes('[?&]token='));
+  const createNewProject = page.slice(page.indexOf("function createNewProject"), page.indexOf("function openSavedProject"));
+  assert.ok(createNewProject.includes("setCloudProjectId(undefined)"), "new local projects must not overwrite the previous cloud project");
   assert.ok(cloud.includes('localMediaKey'));
   assert.ok(cloud.includes('uploadCloudSourceFile'));
   assert.ok(cloud.includes('updateCloudSourceExtraction'));
