@@ -879,6 +879,7 @@ export default function Home() {
       kind: selected.kind === "image" || selected.kind === "video" || selected.kind === "audio" ? selected.kind : nextKind,
       diagramType: preset.diagramType as DiagramStyle | undefined,
       background: preset.background,
+      themeId: preset.themeId,
       accentColor: preset.accent,
       duration: formatDuration(Math.max(durationSeconds(selected.duration), preset.suggestedDurationSeconds)),
       bullets: selected.bullets?.length ? selected.bullets : [...preset.suggestedBullets],
