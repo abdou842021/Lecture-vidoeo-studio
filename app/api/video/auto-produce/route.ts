@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
       sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
       autoMedia: body?.autoMedia !== false,
       useAiImages: Boolean(body?.useAiImages),
+      aspectRatio: body?.aspectRatio === "9:16" || body?.aspectRatio === "1:1" ? body.aspectRatio : "16:9",
       autoVoice: body?.autoVoice !== false
     });
 
