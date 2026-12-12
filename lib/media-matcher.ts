@@ -75,7 +75,7 @@ export function isCloudflareImageConfigured(): boolean {
   return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
 }
 
-export async function generateCloudflareImage(rawPrompt: string): Promise<{ buffer: Buffer; imageId: string }> {
+export async function generateCloudflareImage(rawPrompt: string, aspectRatio: "16:9" | "9:16" | "1:1" = "16:9"): Promise<{ buffer: Buffer; imageId: string }> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !token) {
@@ -94,7 +94,7 @@ export async function generateCloudflareImage(rawPrompt: string): Promise<{ buff
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt: `${prompt}. Clean educational illustration, bright, clear shapes, no text, ${aspectRatio === "9:16" ? "vertical composition" : aspectRatio === "1:1" ? "square composition" : "wide 16:9 composition"}.` }),
     signal: AbortSignal.timeout(55_000)
   });
 
