@@ -211,6 +211,28 @@ test("cloud connection panel uses owner-only OTP sign-in and never enables publi
   assert.ok(panel.includes("Project synchronization is not enabled"));
 });
 
+test("cloud project library saves and restores owner-scoped scenes and private media", async () => {
+  const cloud = await readFile(new URL("../lib/cloud-projects.ts", import.meta.url), "utf8");
+  const library = await readFile(new URL("../components/CloudProjectLibrary.tsx", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(cloud.includes('eq("owner_id", user.id)'));
+  assert.ok(cloud.includes('from("projects")'));
+  assert.ok(cloud.includes('from("scenes")'));
+  assert.ok(cloud.includes('from("assets")'));
+  assert.ok(cloud.includes('createSignedUrl'));
+  assert.ok(cloud.includes('listProjectMedia(localProjectId)'));
+  assert.ok(cloud.includes('localMediaKey'));
+  assert.ok(cloud.includes('uploadCloudSourceFile'));
+  assert.ok(cloud.includes('updateCloudSourceExtraction'));
+  assert.ok(cloud.includes('deleteCloudSourceFile'));
+  assert.ok(library.includes('"/api/documents/extract"'));
+  assert.ok(library.includes("saveProjectMedia(nextLocalId"));
+  assert.ok(library.includes("deleteCloudProject"));
+  assert.ok(page.includes("<CloudProjectLibrary"));
+  assert.ok(page.includes("cloudProjectId"));
+  assert.ok(page.includes("handleCloudProjectRestore"));
+});
+
 test("cloud workspace migration defines owner isolation and private asset storage", async () => {
   const migration = await readFile(new URL("../supabase/migrations/202612120001_lecture_video_cloud_workspace.sql", import.meta.url), "utf8");
   for (const table of ["projects", "scenes", "assets", "source_files"]) {
