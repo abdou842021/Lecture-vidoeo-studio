@@ -8,6 +8,8 @@ export type VideoProjectManifest = {
   scenes: Array<{
     id: string; position: number; startMs: number; endMs: number; durationMs: number;
     title: string; subtitle: string; narration: string; bullets: string[];
+    background: VideoScene["background"] | null; accent: string | null; overlayOpacity: number | null;
+    fontScale: VideoScene["fontScale"] | null; transition: VideoScene["transition"] | null;
     visualKind: VideoScene["visualKind"]; layout: VideoScene["layout"] | null;
     diagramType: VideoScene["diagramType"] | null; themeId: VideoScene["themeId"] | null;
     diagram: VideoScene["diagram"] | null; cues: NonNullable<VideoScene["cues"]>; grammarVisual: VideoScene["grammarVisual"] | null;
@@ -61,7 +63,10 @@ export function buildVideoProjectManifest(input: { title: string; aspectRatio?: 
     return {
       id: safeText(scene.id), position, startMs, endMs: cursorMs, durationMs: duration,
       title: safeText(scene.title), subtitle: safeText(scene.subtitle), narration: safeText(scene.narration),
-      bullets: scene.bullets.map(safeText), visualKind: scene.visualKind, layout: scene.layout ?? null,
+      bullets: scene.bullets.map(safeText), background: scene.background ?? null, accent: scene.accent ?? null,
+      overlayOpacity: Number.isFinite(scene.overlayOpacity) ? scene.overlayOpacity! : null,
+      fontScale: scene.fontScale ?? null, transition: scene.transition ?? null,
+      visualKind: scene.visualKind, layout: scene.layout ?? null,
       diagramType: scene.diagramType ?? null, themeId: scene.themeId ?? null,
       diagram: scene.diagram ? { nodes: scene.diagram.nodes.map((node) => ({ ...node })), edges: scene.diagram.edges.map((edge) => ({ ...edge })) } : null,
       cues: (scene.cues ?? []).map((cue) => ({ ...cue })),
