@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Cloud, CloudDownload, CloudUpload, RefreshCw, Trash2, FileText } from "lucide-react";
 import { clearProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
+import { isStudioCloudConfigured } from "@/lib/supabase-browser";
 import {
   deleteCloudProject, deleteCloudSourceFile, listCloudProjects, listCloudSourceFiles, loadCloudProject, saveCloudProject, uploadCloudSourceFile, updateCloudSourceExtraction,
   type CloudProjectSnapshot, type CloudProjectSummary, type CloudScene
@@ -42,6 +43,12 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
   const [sources, setSources] = useState<Array<{ id: string; file_name: string; size_bytes: number | null; extraction_status: string; extracted_text: string | null; download_url: string }>>([]);
 
   const refresh = useCallback(async () => {
+    if (!isStudioCloudConfigured()) {
+      setProjects([]); setSources([]);
+      setError("Cloud library is unavailable until the target Supabase URL and publishable key are configured.");
+      setBusy(null);
+      return;
+    }
     setBusy("refresh"); setError("");
     try {
       setProjects(await listCloudProjects());
