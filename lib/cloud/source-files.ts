@@ -131,3 +131,40 @@ export async function deleteCloudSourceFile(fileId: string) {
   }
 }
 
+export type CloudSourceFileRow = {
+  id: string;
+  file_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  storage_path: string | null;
+  extraction_status: string;
+  extracted_text: string | null;
+};
+
+export type CloudSourceFile = {
+  id: string;
+  fileName: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  storagePath?: string;
+  extractionStatus: "pending" | "processing" | "done" | "failed";
+  extractedText: string | null;
+};
+
+/** Convert the Supabase row shape to the editor's camelCase source-file model. */
+export function mapCloudSourceFile(row: CloudSourceFileRow): CloudSourceFile {
+  const extractionStatus = row.extraction_status === "done"
+    || row.extraction_status === "failed"
+    || row.extraction_status === "processing"
+    ? row.extraction_status
+    : "pending";
+  return {
+    id: row.id,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    sizeBytes: row.size_bytes,
+    ...(row.storage_path ? { storagePath: row.storage_path } : {}),
+    extractionStatus,
+    extractedText: row.extracted_text,
+  };
+}
