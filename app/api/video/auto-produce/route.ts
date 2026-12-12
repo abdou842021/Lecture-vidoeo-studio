@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
       rate: typeof body?.rate === "string" ? body.rate : "+0%",
       sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
       autoMedia: body?.autoMedia !== false,
+      aspectRatio: body?.aspectRatio === "9:16" || body?.aspectRatio === "1:1" ? body.aspectRatio : "16:9",
       useAiImages: Boolean(body?.useAiImages),
       autoVoice: body?.autoVoice !== false
     });
