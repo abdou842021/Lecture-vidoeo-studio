@@ -21,7 +21,21 @@ export default function StudyToolsPage() {
   const [activeCard, setActiveCard] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [notes, setNotes] = useState("");\n  const [notesReady, setNotesReady] = useState(false);\n  useEffect(() => { try { setNotes(window.localStorage.getItem("lecture-video-study-notes") || ""); } catch {} setNotesReady(true); }, []);\n  useEffect(() => { if (notesReady) { try { window.localStorage.setItem("lecture-video-study-notes", notes); } catch {} } }, [notes, notesReady]);
+  const [notes, setNotes] = useState("");
+  const [notesReady, setNotesReady] = useState(false);
+  useEffect(() => {
+    try {
+      setNotes(window.localStorage.getItem("lecture-video-study-notes") || "");
+    } catch {}
+    setNotesReady(true);
+  }, []);
+  useEffect(() => {
+    if (notesReady) {
+      try {
+        window.localStorage.setItem("lecture-video-study-notes", notes);
+      } catch {}
+    }
+  }, [notes, notesReady]);
   const [showNotes, setShowNotes] = useState(false);
   const wordCount = useMemo(() => text.trim().split(/\s+/).filter(Boolean).length, [text]);
 
