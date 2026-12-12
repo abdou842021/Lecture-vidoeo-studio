@@ -6,11 +6,12 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
+import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
 import { copySceneMedia, deleteProjectMedia, deleteProjectMusic, deleteSceneMedia, listProjectMedia, saveLocalMedia, saveProjectMusic } from "@/lib/local-media-store";
 import {
-  AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
+  AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard, CloudDownload,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
@@ -205,6 +206,8 @@ export default function Home() {
   const [showDirectorModal, setShowDirectorModal] = useState(false);
   const [showBridgeModal, setShowBridgeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+  const [cloudProjectIdInput, setCloudProjectIdInput] = useState("");
+  const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -617,6 +620,79 @@ export default function Home() {
       window.clearTimeout(timer);
     };
   }, [playing, activeScene, scenes, selectedAudioSrc]);
+
+  async function restoreCloudProject(projectId?: string) {
+    setCloudRestoreBusy(true);
+    try {
+      const cloud = projectId?.trim()
+        ? await loadCloudStudioProject(projectId.trim())
+        : await loadLatestCloudStudioProject();
+      if (!cloud) {
+        setNotice("No cloud project was found for this account.");
+        return;
+      }
+
+      const restoredScenes: Scene[] = (cloud.scenes as Array<Record<string, unknown>>).map((raw, index) => {
+        const visual = raw.visual && typeof raw.visual === "object"
+          ? raw.visual as Record<string, unknown> : {};
+        const title = typeof raw.title === "string" ? raw.title : `Scene ${index + 1}`;
+        const imageUrl = typeof raw.imageUrl === "string" ? raw.imageUrl : undefined;
+        const videoUrl = typeof raw.videoUrl === "string" ? raw.videoUrl : undefined;
+        const narrationUrl = typeof raw.narrationAudioUrl === "string" ? raw.narrationAudioUrl : undefined;
+        const sourceLayout = typeof raw.layout === "string" ? raw.layout : "bullets";
+        const theme = ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(raw.themeId))
+          ? raw.themeId as Scene["themeId"] : undefined;
+        const kind: SceneKind = videoUrl ? "video" : imageUrl ? "image"
+          : sourceLayout === "diagram" || visual.kind === "diagram" ? "diagram"
+          : sourceLayout === "title" ? "title" : "text";
+        const layout: SceneLayout = sourceLayout === "title" ? "hero-title"
+          : sourceLayout === "diagram" ? "diagram-visual"
+          : sourceLayout === "image" ? "split-media"
+          : sourceLayout === "quote" ? "quote-spotlight" : "recap-checklist";
+        const durationMs = Number(raw.durationMs);
+        const bullets = Array.isArray(raw.bullets)
+          ? raw.bullets.filter((item): item is string => typeof item === "string") : [];
+        return {
+          id: index + 1,
+          title,
+          duration: formatDuration(Number.isFinite(durationMs) ? durationMs / 1000 : 15),
+          kind,
+          layout,
+          description: typeof raw.script === "string" ? raw.script : "",
+          visualText: typeof raw.caption === "string" && raw.caption ? raw.caption : title,
+          bullets,
+          assetUrl: videoUrl ?? imageUrl,
+          assetName: imageUrl || videoUrl ? title + " media" : undefined,
+          ttsAudioUrl: narrationUrl,
+          ttsVoice: typeof raw.voice === "string" ? raw.voice : undefined,
+          themeId: theme,
+          background: theme === "calm-blue" ? "blue" : theme === "clear-light" ? "light" : "navy",
+          transition: "fade",
+          accentColor: "#82aaff",
+        };
+      });
+
+      if (!restoredScenes.length) throw new Error("The selected cloud project contains no scenes.");
+      setCurrentProjectId(`cloud-${cloud.id}`);
+      setProjectName(cloud.name || "Cloud educational video");
+      setAspectRatio(cloud.aspectRatio === "9:16" || cloud.aspectRatio === "1:1" ? cloud.aspectRatio : "16:9");
+      setMusicVolume(typeof cloud.musicVolume === "number" ? Math.min(0.8, Math.max(0, cloud.musicVolume)) : 0.18);
+      setScenes(restoredScenes);
+      setActiveScene(restoredScenes[0].id);
+      setLocalMediaFiles({});
+      setLocalAudioFiles({});
+      setBgMusicFile(undefined);
+      setHistory([]);
+      setFuture([]);
+      setPlaying(false);
+      setShowProjectsModal(false);
+      setNotice(`Restored "${cloud.name}" from cloud: ${restoredScenes.length} scenes, ${cloud.sourceFiles.length} source files and ${cloud.assets.length} media assets. Cloud originals remain unchanged.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not restore the cloud project.");
+    } finally {
+      setCloudRestoreBusy(false);
+    }
+  }
 
   function createNewProject(preset?: { name: string; scenes: Scene[] }) {
     const id = `proj-${Date.now()}`;
@@ -2147,6 +2223,11 @@ export default function Home() {
             <div className="director-actions" style={{ justifyContent: "flex-start", gap: 8, marginBottom: 14 }}>
               <button className="beautify-button" onClick={() => createNewProject()}><Plus size={14} /> New blank project</button>
               <button className="beautify-button" style={{ background: "#1c7c6b" }} onClick={() => createNewProject({ name: "Present Continuous — English Lesson", scenes: PRESENT_CONTINUOUS_SCENES })}><Sparkles size={14} /> Load Present Continuous lesson</button>
+            </div>
+            <div className="director-actions" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
+              <button className="beautify-button" disabled={cloudRestoreBusy} onClick={() => void restoreCloudProject()}><CloudDownload size={14} /> {cloudRestoreBusy ? "Restoring cloud project…" : "Restore latest cloud project"}</button>
+              <input className="text-field" aria-label="Cloud project ID" placeholder="Or paste a cloud project ID" value={cloudProjectIdInput} onChange={event => setCloudProjectIdInput(event.target.value)} style={{ flex: "1 1 220px", minWidth: 180 }} />
+              <button className="media-library-close" disabled={cloudRestoreBusy || !cloudProjectIdInput.trim()} onClick={() => void restoreCloudProject(cloudProjectIdInput)}>Open cloud ID</button>
             </div>
             <div className="project-list-box">
               {projects.map((p) => (
