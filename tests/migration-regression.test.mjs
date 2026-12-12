@@ -204,6 +204,7 @@ test("cloud connection panel uses owner-only OTP sign-in and never enables publi
   assert.ok(panel.includes("signInWithOtp"));
   assert.ok(panel.includes("lecture-video-private"));
   assert.ok(panel.includes('from("projects")'));
+  assert.ok(panel.includes("/api/studio/diagnostics"));
   assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_URL"));
   assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"));
   assert.ok(page.includes("<CloudConnectionPanel />"));
