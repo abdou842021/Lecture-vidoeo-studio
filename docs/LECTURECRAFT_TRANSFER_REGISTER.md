@@ -819,3 +819,13 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - GitHub Actions Build check on this exact head completed successfully: migrated-feature regression tests, dependency audit, Node syntax check, and production Next.js build all passed.
 - GitHub Actions Video/Audio E2E on this exact head: setup, FFmpeg, npm dependencies, and Remotion Chromium preparation completed; the real TTS/media/MP4 render step was still in progress at the checkpoint. No E2E pass is claimed until verification and artifact upload complete.
 - PR #8 description has been refreshed to identify this exact head and distinguish passed build verification from the still-running E2E job. PR remains draft/open and unmerged; source repository remains untouched.
+
+
+## Verification result — 2026-12-12 (commit `c78d2e965da3c0f72988e08d780df4ebbd8f9273`)
+
+- Build check passed on the exact commit: regression suite, dependency audit, Node syntax check, and production Next.js build all succeeded.
+- Video/audio E2E passed on the exact commit. The test fetched and attached a real Wikimedia stock image, generated Arabic and English narration audio, rendered the seven-scene lesson, and verified a 76.80-second MP4 containing both video and audio streams.
+- The verified MP4 (3.65 MB) was uploaded successfully as GitHub Actions artifact `present-continuous-verified-video` (artifact ID `16613115083`, run `48963801656`, retention 14 days).
+- Important provider limitation: hosted Edge TTS returned HTTP 403 during this run; the CI used its local `espeak-ng` fallback. Arabic and English audio generation and the final render were verified, but live Edge TTS availability was not.
+- The source-to-destination quality-review payload gap is fixed and covered by regression tests: diagram graph, timed cues, grammar stage/translations/answer reveal, and scene accent now reach the quality checker.
+- This confirms CI build/render behavior on this commit; it does not replace manual desktop/mobile acceptance or live cloud auth/storage verification.
