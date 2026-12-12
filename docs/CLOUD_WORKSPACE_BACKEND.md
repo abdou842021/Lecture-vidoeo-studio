@@ -81,3 +81,25 @@ The target now has `lib/cloud-projects.ts` and `components/CloudProjectLibrary.t
 Source documents can be uploaded to the private project bucket, passed through the existing document extraction route, and stored with extraction status and extracted text. The UI lists, downloads, and deletes these source records. The current flow saves the active project or runs a sequential bulk migration of the locally saved project library, and restores selected cloud projects.
 
 The migration now grants the authenticated role explicit Data API table privileges while RLS remains the row-ownership boundary. No live Supabase database was provisioned or modified by this repository change.
+
+
+## Reuse of the existing Lecture Studio Supabase project — 2026-12-12
+
+The user explicitly chose to adapt the existing Supabase database rather than create a second project. The connected project was inspected and reused:
+
+- Supabase project display name: `Lecture Studio`.
+- Project ref: `wmjbsrrwscudaniloaou`.
+- Region: `eu-west-1`.
+- Project status at inspection: `ACTIVE_HEALTHY`.
+- API URL: `https://wmjbsrrwscudaniloaou.supabase.co`.
+- The LectureCraft source repository's `supabase/config.toml` also points at this same project ref. This database is therefore shared with the source project until that source is retired; no existing source tables, bucket, or rows were dropped.
+
+The database already had the destination's twelve public tables (`projects`, `scenes`, `assets`, `source_files`, `render_jobs`, `job_events`, `project_analyses`, `scene_layers`, `diagrams`, `subtitle_tracks`, `narration_tracks`, `project_versions`), all with RLS enabled, owner policies, and the owner-parent foreign-key integrity constraints. The tables were empty at inspection. The existing `studio-files` bucket and its owner-folder policies were preserved.
+
+An additive Supabase migration named `lecture_video_private_storage_bucket` was successfully applied. It created the private `lecture-video-private` bucket (50 MiB file limit, document/image/audio/video MIME allowlist) and owner-folder SELECT/INSERT/UPDATE/DELETE policies requiring the first object path segment to equal the authenticated user's ID. It did not drop or rename the existing bucket or public tables.
+
+The Render web service `lecture-video-studio` (`srv-dcb7h93rjlhs73cadsg0`, free plan, Oregon) has been configured with the Supabase project URL and its publishable key using a merge-only environment update. No deploy was triggered by that update. The values will take effect on the next deployment; no secret/service-role key was placed in the browser or repository.
+
+Important deployment boundary: Render currently tracks destination `main`, whose live deployment is commit `0732dd7822a952354c23c86283a94cbcfbbed64e`. The cloud project library/client (`lib/cloud-projects.ts`, `lib/supabase-browser.ts`, `components/CloudProjectLibrary.tsx`) is on the migration branch, not yet on `main`. Therefore environment configuration is saved, but the live site is not yet using cloud CRUD/media sync until PR #8 is integrated and deployed. Do not report live app-to-database operation as complete before that deployment and an authenticated browser test.
+
+The canonical migration branch's latest commit `aace76edf7d3387627b4df5eac36516105121773` passed both Build check and End-to-End Video & Audio Verification. The PR is still open and draft, and is one commit behind `main`; GitHub reports it as diverged/unmergeable at this point. Resolve that integration before deploying the cloud client. Live OTP redirect allowlist, two-user cross-account isolation, and cross-device restore still require browser-level verification.
