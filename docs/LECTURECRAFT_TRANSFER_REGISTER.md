@@ -721,3 +721,10 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - The current cloud workflow saves the active project and its IndexedDB media one project at a time; a guided bulk migration of every local project has not been added.
 - Cloud SQL is not provisioned or applied to a live Supabase project. Live owner auth, RLS cross-user denial, storage isolation, and cross-device restoration therefore remain unverified.
 - Media URLs that were not stored in the local media vault are retained as references; if those external URLs expire, the user may need to reattach the source media.
+
+
+## AI Director and generated-media aspect-ratio parity — 2026-12-12
+
+- Extended the target AI Director request contract to carry the active 16:9, 9:16, or 1:1 project format through the page, API route, scene image generation, and free-stock media matching.
+- Generated educational illustrations now receive an explicit composition hint matching the selected format. The manual single-scene image generator and the full AI Director both use the same aspect-ratio-aware generator.
+- Added regression assertions for both paths.
