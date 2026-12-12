@@ -45,6 +45,7 @@ export type VideoScene = {
   captions?: CaptionCue[];
   showCaptions?: boolean;
   layers?: VisualLayer[];
+  theme?: { background: string; surface: string; foreground: string; muted: string; accent: string; rule: string; diagramPalette: string[] };
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
 };
 
