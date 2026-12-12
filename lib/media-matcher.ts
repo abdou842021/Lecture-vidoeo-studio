@@ -40,7 +40,6 @@ export async function findBestStockMedia(options: {
   const picked = chooseRelevant(payload.results, query);
   if (picked) { options.usedUrls?.add(picked.mediaUrl); return picked; }
 
-  // Retry a shorter query while still requiring descriptive overlap.
   const words = query.split(" ").filter((word) => word.length > 2);
   if (words.length > 2) {
     const fallbackQuery = words.slice(0, 2).join(" ");
@@ -48,45 +47,6 @@ export async function findBestStockMedia(options: {
     const fallback = chooseRelevant(retry.results, fallbackQuery);
     if (fallback) { options.usedUrls?.add(fallback.mediaUrl); return fallback; }
   }
-  return null;
-}
-(options: {
-  query: string;
-  preferredKind?: "image" | "video";
-  usedUrls?: Set<string>;
-}): Promise<MediaAsset | null> {
-  const query = options.query.replace(/\s+/g, " ").trim().slice(0, 100);
-  if (query.length < 2) return null;
-
-  const preferred = options.preferredKind ?? "image";
-  const payload = await searchFreeMedia(query);
-  const candidates = payload.results
-    .filter((asset) => isSafeRenderableAsset(asset))
-    .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
-    .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
-
-  if (candidates.length > 0) {
-    const picked = candidates[0];
-    options.usedUrls?.add(picked.mediaUrl);
-    return picked;
-  }
-
-  // Fallback: try shorter 2-word query if specific query returned no renderable asset.
-  const words = query.split(" ").filter((w) => w.length > 2);
-  if (words.length > 2) {
-    const fallbackQuery = words.slice(0, 2).join(" ");
-    const retry = await searchFreeMedia(fallbackQuery);
-    const retryCandidates = retry.results
-      .filter((asset) => isSafeRenderableAsset(asset))
-      .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
-      .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
-    if (retryCandidates.length > 0) {
-      const picked = retryCandidates[0];
-      options.usedUrls?.add(picked.mediaUrl);
-      return picked;
-    }
-  }
-
   return null;
 }
 
