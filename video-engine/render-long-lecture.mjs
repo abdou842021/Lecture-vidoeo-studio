@@ -38,6 +38,21 @@ function toVideoScene(scene, index, showCaptions = true) {
   const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
     ? scene.accentColor
     : accents[background] ?? accents.navy;
+  const grammarSource = scene.grammarVisual && typeof scene.grammarVisual === "object" ? scene.grammarVisual : null;
+  const grammarStages = ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"];
+  const grammarVisual = grammarSource && grammarStages.includes(String(grammarSource.stage)) && Array.isArray(grammarSource.translations)
+    ? {
+        stage: String(grammarSource.stage),
+        translations: grammarSource.translations.slice(0, 8).map((value) => String(value).slice(0, 300)),
+        ...(grammarSource.answer && typeof grammarSource.answer === "object" ? {
+          answer: {
+            english: String(grammarSource.answer.english ?? "").slice(0, 300),
+            arabic: String(grammarSource.answer.arabic ?? "").slice(0, 300),
+            revealAtMs: Math.max(0, Math.min(600000, Number(grammarSource.answer.revealAtMs) || 0))
+          }
+        } : {})
+      }
+    : undefined;
   const captions = Array.isArray(scene.captions)
     ? scene.captions
         .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
@@ -54,6 +69,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     subtitle: String(scene.visualText ?? ""),
     bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
     narration: description,
+    grammarVisual,
     durationInFrames,
     visualKind: kind,
     layout,
