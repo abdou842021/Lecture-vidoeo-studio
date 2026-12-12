@@ -747,3 +747,5 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - This hardening is committed to the migration branch. Build and end-to-end video/audio checks are pending for the latest commit; no live Supabase migration or live account security test has been performed.
 
 - Follow-up CI review caught a TypeScript narrowing issue in the cloud-restore rollback URL list (CloudScene exposes extension fields as unknown). The restore path now stores each newly created object URL in a local string before assigning it to the extensible scene record and tracking it for rollback. This is a compile-time correction; the rerun must confirm it.
+
+- Follow-up CI review caught a TypeScript narrowing issue in the cloud-restore rollback URL list: CloudScene exposes extension fields as unknown. The restore path now stores each newly created object URL in a local string before assigning it to the extensible scene record and tracking it for rollback. This is a compile-time correction; the rerun must confirm it.
