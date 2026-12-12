@@ -2186,7 +2186,8 @@ export default function Home() {
       if (attached) commit(nextScenes);
       const remaining = scenes.filter(scene => !scene.assetUrl && !nextScenes.some(updated => updated.id === scene.id && updated.assetUrl)).length;
       const limitNote = remaining > 0 && pending.length === 25 ? ` The batch limit is 25 scenes; run it again for the remaining ${remaining}.` : "";
-      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${limitNote} Review source licenses before publishing.`);
+      const generatedNote = generatedImages ? ` Generated ${generatedImages} AI illustration(s) where stock media had no suitable match.` : "";
+      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${generatedNote}${limitNote} Review source licenses before publishing.`);
     } finally {
       setBatchMediaBusy(false);
       setBatchMediaProgress("");
