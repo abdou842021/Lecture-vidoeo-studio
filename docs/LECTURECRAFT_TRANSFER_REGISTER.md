@@ -728,3 +728,12 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Extended the target AI Director request contract to carry the active 16:9, 9:16, or 1:1 project format through the page, API route, scene image generation, and free-stock media matching.
 - Generated educational illustrations now receive an explicit composition hint matching the selected format. The manual single-scene image generator and the full AI Director both use the same aspect-ratio-aware generator.
 - Added regression assertions for both paths.
+
+
+## Bulk migration of the local project library — 2026-12-12
+
+- Added a sequential "Migrate all local projects" action to the Cloud Project Library.
+- The action processes every locally saved project (up to the existing 20-project local-library cap), reuses existing cloud IDs when available, uploads each project's local IndexedDB media, and continues to the next project when an individual save fails.
+- Successful local-to-cloud ID mappings are written back to the local project library after the batch, including partial-success batches. The active project's mapping is also reflected in the current editor state.
+- Added regression assertions for the bulk migration control, per-project cloud save, and page wiring.
+- This is now implemented in the branch; live Supabase provisioning, interrupted-batch recovery tests, and cross-user/storage security validation remain outstanding.
