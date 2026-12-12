@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,7 +10,19 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Link href="/study-tools" aria-label="Open lecture study tools" style={{
+          position: "fixed", right: "18px", bottom: "18px", zIndex: 80,
+          display: "inline-flex", alignItems: "center", gap: "8px",
+          padding: "11px 15px", borderRadius: "999px",
+          background: "#164e63", color: "#fff", textDecoration: "none",
+          fontSize: "13px", fontWeight: 700, boxShadow: "0 8px 24px #102f3b33",
+          border: "1px solid #ffffff33"
+        }}>
+          <span aria-hidden="true">▤</span> Study tools
+        </Link>
+      </body>
     </html>
   );
 }
