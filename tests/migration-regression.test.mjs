@@ -502,7 +502,7 @@ test("portable project manifests retain visual styling and scene transition sett
     assert.ok(helper.includes(field), "portable manifest builder must preserve " + field);
   }
   const manifestBlock = page.slice(page.indexOf("function downloadProjectManifest"), page.indexOf("function downloadMediaCredits"));
-  for (const field of ["background: scene.background", "accent: scene.accentColor ?? null", "overlayOpacity: scene.overlayOpacity ?? null", "fontScale: scene.fontScale ?? null", "textAlign: scene.textAlign ?? null", "mediaFit: scene.mediaFit ?? null", "transition: scene.transition", "authorUrl: scene.assetAuthorUrl || null", "licenseUrl: scene.assetLicenseUrl || null"]) {
+  for (const field of ["background: scene.background", "accent: scene.accentColor ?? null", "overlayOpacity: scene.overlayOpacity ?? null", "fontScale: scene.fontScale ?? null", "textAlign: scene.textAlign ?? null", "mediaFit: scene.mediaFit ?? null", "transition: scene.transition", "themeId: scene.themeId ?? null", "captions: (scene.captions ?? []).map", "layers: (scene.layers ?? []).map", "narrationVoice: scene.narrationVoice ?? null", "narrationRate: scene.narrationRate ?? null", "narrationPitch: scene.narrationPitch ?? null", "audioDurationSec: scene.audioDurationSec ?? null", "authorUrl: scene.assetAuthorUrl || null", "licenseUrl: scene.assetLicenseUrl || null", "backgroundMusic: { attached: Boolean(bgMusicFile)"]) {
     assert.ok(manifestBlock.includes(field), "editor manifest must preserve " + field);
   }
 });
