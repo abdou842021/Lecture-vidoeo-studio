@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -1045,6 +1046,29 @@ export default function Home() {
     setNotice("Standalone Interactive HTML lesson package downloaded.");
   }
 
+  function downloadLectureArtifact(fileName: string, content: string, mimeType: string) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.rel = "noopener";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function downloadProjectManifest() {
+    const manifest = buildLectureProjectManifest({ name: projectName, aspectRatio, quality: exportQuality, showCaptions, scenes });
+    downloadLectureArtifact(`${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-manifest.json`, JSON.stringify(manifest, null, 2), "application/json");
+    setNotice("Portable project manifest downloaded. Temporary and local media URLs are not included.");
+  }
+
+  function downloadMediaCredits() {
+    const credits = buildLectureMediaCredits(scenes, projectName);
+    downloadLectureArtifact(`${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-media-credits.txt`, credits, "text/plain;charset=utf-8");
+    setNotice("Media credits downloaded.");
+  }
+
   function downloadProject() {
     const portableScenes = sanitizeScenesForStorage(scenes);
     const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
@@ -1097,6 +1121,13 @@ export default function Home() {
     const invalidScene = scenes.find(scene => !/^\d{1,4}:\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59);
     if (invalidScene) {
       setNotice(`Correct the duration of “${invalidScene.title}” before exporting.`);
+      return;
+    }
+    const qualityIssues = inspectLecturePlan(scenes);
+    const blockingIssues = qualityIssues.filter(issue => issue.severity === "error");
+    if (blockingIssues.length) {
+      setNotice(`Export blocked: ${blockingIssues[0].message}`);
+      setShowExportModal(true);
       return;
     }
 
@@ -1692,12 +1723,40 @@ export default function Home() {
                 </select>
               </label>
             </div>
+            {(() => {
+              const issues = inspectLecturePlan(scenes);
+              const errors = issues.filter(issue => issue.severity === "error");
+              const warnings = issues.filter(issue => issue.severity === "warning");
+              return (
+                <div className="assistant-proposal" style={{ marginTop: 14, marginBottom: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>Pre-export quality review</strong>
+                    <span className="muted-small">{errors.length ? `${errors.length} blocking` : warnings.length ? `${warnings.length} suggestions` : "Ready"}</span>
+                  </div>
+                  {!issues.length ? <p className="muted-small">No automatic storyboard issues were detected.</p> :
+                    <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 8 }}>
+                      {issues.slice(0, 12).map((issue, index) => (
+                        <button key={`${issue.sceneId ?? "project"}-${index}`} onClick={() => {
+                          if (issue.sceneId !== undefined) setActiveScene(issue.sceneId);
+                          setShowExportModal(false);
+                        }} style={{ display: "flex", width: "100%", textAlign: "left", gap: 8, padding: "7px 0", background: "transparent", color: "inherit", border: 0, borderBottom: "1px solid rgba(128,150,180,.18)" }}>
+                          <span style={{ color: issue.severity === "error" ? "#dc6464" : "#c18b35" }}>{issue.severity === "error" ? "Blocking" : "Review"}</span>
+                          <span>{issue.sceneTitle ? `${issue.sceneTitle}: ` : ""}{issue.message}</span>
+                        </button>
+                      ))}
+                    </div>}
+                  <p className="muted-small">Automatic checks only; they do not replace watching the rendered video.</p>
+                </div>
+              );
+            })()}
             <div className="export-hub-actions">
               <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
                 <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
+                <button onClick={downloadProjectManifest}><Download size={14} /> Project manifest (.json)</button>
+                <button onClick={downloadMediaCredits}><FileImage size={14} /> Media credits (.txt)</button>
                 <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
               </div>
             </div>
