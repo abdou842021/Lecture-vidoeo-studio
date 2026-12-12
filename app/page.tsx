@@ -269,6 +269,7 @@ export default function Home() {
   const [directorProposal, setDirectorProposal] = useState<DirectorProposalView | null>(null);
   const [directorApplyMode, setDirectorApplyMode] = useState<"replace" | "append">("replace");
   const [directorLanguage, setDirectorLanguage] = useState("auto");
+  const [directorAudience, setDirectorAudience] = useState("general learners");
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
@@ -1507,6 +1508,7 @@ export default function Home() {
           prompt: directorPrompt,
           lectureText: directorLectureText,
           language: directorLanguage,
+          teachingAudience: directorAudience,
           voice: selectedVoice,
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
@@ -2966,6 +2968,9 @@ export default function Home() {
                 <input className="text-field" type="number" min={4} max={20} value={directorScenesCount} onChange={(e) => setDirectorScenesCount(Math.max(4, Math.min(20, Number(e.target.value) || 7)))} />
               </label>
             </div>
+            <label className="field-label">Teaching audience / learner level
+              <input className="text-field" value={directorAudience} onChange={(e) => setDirectorAudience(e.target.value.slice(0, 80))} maxLength={80} placeholder="e.g. beginner English learners, university students" />
+            </label>
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
