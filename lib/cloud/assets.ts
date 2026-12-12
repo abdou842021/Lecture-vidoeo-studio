@@ -52,3 +52,47 @@ export async function getCloudAssetDownloadUrl(path: string, expiresInSeconds = 
   if (error) throw error;
   return data.signedUrl;
 }
+
+export async function listCloudAssets(projectId: string, sceneId?: string) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before loading project media.");
+
+  let query = supabase.from("assets")
+    .select("id,project_id,scene_id,kind,name,storage_path,metadata,created_at")
+    .eq("project_id", projectId)
+    .eq("owner_id", authData.user.id)
+    .order("created_at", { ascending: false });
+  if (sceneId) query = query.eq("scene_id", sceneId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteCloudAsset(assetId: string) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before deleting project media.");
+
+  const { data: asset, error: readError } = await supabase
+    .from("assets")
+    .select("id,storage_path")
+    .eq("id", assetId)
+    .eq("owner_id", authData.user.id)
+    .single();
+  if (readError) throw readError;
+
+  const { error: deleteError } = await supabase.from("assets")
+    .delete()
+    .eq("id", assetId)
+    .eq("owner_id", authData.user.id);
+  if (deleteError) throw deleteError;
+
+  if (asset.storage_path) {
+    const { error: storageError } = await supabase.storage.from(BUCKET).remove([asset.storage_path]);
+    if (storageError) console.warn("Media record was deleted, but its storage object could not be removed.", storageError);
+  }
+}
+
