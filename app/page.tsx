@@ -971,6 +971,7 @@ export default function Home() {
           voice: selectedVoice,
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
+          aspectRatio,
           useAiImages: directorUseAiImages,
           autoVoice: directorAutoVoice
         })
