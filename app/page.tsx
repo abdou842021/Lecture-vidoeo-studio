@@ -1688,6 +1688,10 @@ export default function Home() {
   async function downloadProject() {
     try {
       const mediaItems = await listProjectMedia(currentProjectId);
+      const totalMediaBytes = mediaItems.reduce((total, item) => total + item.file.size, 0);
+      if (totalMediaBytes > 100 * 1024 * 1024) {
+        throw new Error("This project contains more than 100 MB of local media. Remove or export some media separately before creating a portable backup.");
+      }
       const media = await Promise.all(mediaItems.map(async ({ record, file }) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         let binary = "";
@@ -1704,10 +1708,6 @@ export default function Home() {
           dataBase64: btoa(binary)
         };
       }));
-      const estimatedBytes = media.reduce((total, item) => total + Math.ceil(item.dataBase64.length * 0.75), 0);
-      if (estimatedBytes > 100 * 1024 * 1024) {
-        throw new Error("This project contains more than 100 MB of local media. Remove or export some media separately before creating a portable backup.");
-      }
       const payload = {
         app: "Lecture Video Studio",
         schemaVersion: 2,
