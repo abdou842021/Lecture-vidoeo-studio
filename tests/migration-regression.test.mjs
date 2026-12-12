@@ -170,6 +170,18 @@ test("AI bridge retains requested aspect ratio and full stock-media attribution"
   assert.match(route, /safeHttpsUrl\(raw\?\.assetSourceUrl\)/);
 });
 
+test("portable project backup includes local binary media and restores it on import", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /async function downloadProject\\(\\)/);
+  assert.match(page, /schemaVersion: 2/);
+  assert.match(page, /listProjectMedia\\(currentProjectId\\)/);
+  assert.match(page, /dataBase64: btoa\\(binary\\)/);
+  assert.match(page, /async function importProject\\(file\\?: File\\)/);
+  assert.match(page, /await saveProjectMedia\\(importedProjectId, item\\.kind, item\\.file, item\\.sceneId\\)/);
+  assert.match(page, /await clearProjectMedia\\(importedProjectId\\)/);
+  assert.match(page, /100 \\* 1024 \\* 1024/);
+});
+
 test("cloud workspace migration defines owner isolation and private asset storage", async () => {
   const migration = await readFile(new URL("../supabase/migrations/202612120001_lecture_video_cloud_workspace.sql", import.meta.url), "utf8");
   for (const table of ["projects", "scenes", "assets", "source_files"]) {
