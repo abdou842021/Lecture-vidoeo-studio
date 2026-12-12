@@ -787,3 +787,15 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Important provider boundary: the hosted Edge TTS endpoint returned HTTP 403 in CI; the test correctly exercised the configured local `espeak-ng` fallback. This verifies the fallback audio/render/export pipeline, but does not establish that the external Edge TTS service is currently reachable.
 - Pull request #8 description was corrected to report this exact head and these exact verification limits. The PR remains open, draft, and unmerged.
 - The latest successful automated checks do not close the remaining live-environment gaps: a separate Lecture Video-owned Supabase project and credentials, real cloud auth/RLS/storage/cross-device tests, and manual desktop/mobile browser acceptance remain outstanding.
+
+
+## Batch media assignment parity — 2026-12-12
+
+- Ported the source editor's batch scene-media fill workflow into the destination-native media library. Users can now search for images or video clips for scenes that do not yet have media, without leaving the current media workspace.
+- The destination implementation uses its own `/api/media/search` route and `rankMediaForQuery` relevance scorer; it does not copy the source Supabase Edge Function or TanStack UI.
+- Each scene receives only a sufficiently relevant result. Existing media is preserved, duplicate URLs are avoided within a batch, and provider/source/author/license metadata is copied to the scene for later review and credits.
+- The action is sequential and capped at 25 scenes per run to stay within the destination search route's current per-minute request guard. Scenes without a sufficiently relevant result are skipped rather than filled with arbitrary media. The user can run another batch for remaining scenes.
+- Added responsive controls to the media library and regression coverage for batch search wiring and attribution fields.
+- This is a free-stock assignment path; it does not automatically generate paid/provider images. Users should review source licenses and provider usage terms before publishing.
+- The latest source tree audit found the source's individual editor panels, command engine, media search, audio controls, document extraction, and cloud helpers all have destination-native counterparts. Framework-specific UI primitives and old source Supabase integration files are intentionally not copied.
+- Cloud provisioning and cross-device verification remain external dependencies; this batch media feature works with the destination's current media search configuration and local project save workflow.
