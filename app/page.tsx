@@ -926,7 +926,7 @@ export default function Home() {
   async function duplicateScene() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    let copiedMedia;
+    let copiedMedia: Awaited<ReturnType<typeof copySceneMedia>> = [];
     try {
       copiedMedia = await copySceneMedia(currentProjectId, selected.id, id);
     } catch (error) {
@@ -934,20 +934,29 @@ export default function Home() {
       return;
     }
 
-    const copy = { ...selected, id, title: `${selected.title} copy` };
+    const files = copiedMedia.map(record => ({
+      kind: record.kind,
+      file: new File([record.blob], record.fileName, { type: record.mimeType })
+    }));
+    const visualFile = files.find(item => item.kind === "image" || item.kind === "video")?.file;
+    const audioFile = files.find(item => item.kind === "audio")?.file;
+    const mediaPatch: Partial<Scene> = {};
+    if (visualFile) {
+      setLocalMediaFiles(current => ({ ...current, [id]: visualFile }));
+      mediaPatch.assetUrl = URL.createObjectURL(visualFile);
+      mediaPatch.assetName = visualFile.name;
+    }
+    if (audioFile) {
+      setLocalAudioFiles(current => ({ ...current, [id]: audioFile }));
+      mediaPatch.ttsAudioUrl = URL.createObjectURL(audioFile);
+      mediaPatch.ttsAudioId = undefined;
+      mediaPatch.ttsVoice = audioFile.name;
+    }
+
+    const copy = { ...selected, ...mediaPatch, id, title: `${selected.title} copy` };
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
-    if (copiedMedia.length) {
-      const files = copiedMedia.map(record => ({
-        kind: record.kind,
-        file: new File([record.blob], record.fileName, { type: record.mimeType })
-      }));
-      const visualFile = files.find(item => item.kind === "image" || item.kind === "video")?.file;
-      const audioFile = files.find(item => item.kind === "audio")?.file;
-      if (visualFile) setLocalMediaFiles(current => ({ ...current, [id]: visualFile }));
-      if (audioFile) setLocalAudioFiles(current => ({ ...current, [id]: audioFile }));
-    }
     setActiveScene(id);
     setNotice(copiedMedia.length ? "Scene duplicated with its saved media." : "Scene duplicated.");
   }
