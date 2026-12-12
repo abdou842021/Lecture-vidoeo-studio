@@ -208,7 +208,7 @@ test("cloud connection panel uses owner-only OTP sign-in and never enables publi
   assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_URL"));
   assert.ok(client.includes("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"));
   assert.ok(page.includes("<CloudConnectionPanel />"));
-  assert.ok(panel.includes("Project synchronization is not enabled"));
+  assert.ok(panel.includes("Live synchronization requires the separate Lecture Video Studio Supabase project"));
 });
 
 test("AI Director propagates the project aspect ratio into generated and stock scene media", async () => {
