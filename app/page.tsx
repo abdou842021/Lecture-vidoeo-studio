@@ -2106,6 +2106,7 @@ export default function Home() {
     let attached = 0;
     let skipped = 0;
     let generatedImages = 0;
+    let imageFallbackUnavailable = false;
     try {
       for (let index = 0; index < pending.length; index += 1) {
         const scene = pending[index];
@@ -2121,13 +2122,14 @@ export default function Home() {
           if (!best) {
             // Generate an educational image when stock search has no suitable match.
             // Respect the image endpoint's per-connection hourly generation limit.
-            if (kind === "image" && generatedImages < 12) {
+            if (kind === "image" && generatedImages < 12 && !imageFallbackUnavailable) {
               const imageResponse = await fetch("/api/media/generate-image", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompt: `Educational illustration: ${query}`.slice(0, 1200), aspectRatio })
               });
               if (!imageResponse.ok) {
+                imageFallbackUnavailable = true;
                 const errorPayload = await imageResponse.json().catch(() => null);
                 throw new Error(errorPayload?.error || "AI image fallback failed.");
               }
@@ -2189,7 +2191,8 @@ export default function Home() {
       const remaining = scenes.filter(scene => !scene.assetUrl && !nextScenes.some(updated => updated.id === scene.id && updated.assetUrl)).length;
       const limitNote = remaining > 0 && pending.length === 25 ? ` The batch limit is 25 scenes; run it again for the remaining ${remaining}.` : "";
       const generatedNote = generatedImages ? ` Generated ${generatedImages} AI illustration(s) where stock media had no suitable match.` : "";
-      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${generatedNote}${limitNote} Review source licenses before publishing.`);
+      const fallbackNote = imageFallbackUnavailable ? " AI image generation was unavailable or rate-limited; later unmatched scenes were skipped." : "";
+      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${generatedNote}${fallbackNote}${limitNote} Review source licenses before publishing.`);
     } finally {
       setBatchMediaBusy(false);
       setBatchMediaProgress("");
