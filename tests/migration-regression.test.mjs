@@ -260,6 +260,10 @@ test("cloud project library saves and restores owner-scoped scenes and private m
   assert.ok(library.includes("saveProjectMedia(nextLocalId"));
   assert.ok(library.includes("deleteCloudProject"));
   assert.ok(library.includes("View extracted text"));
+  assert.ok(library.includes("migrateAllLocalProjects"));
+  assert.ok(library.includes("saveCloudProject(local.snapshot"));
+  assert.ok(page.includes("localProjects={["));
+  assert.ok(page.includes("onBulkSaved={(updates)"));
   assert.ok(page.includes("<CloudProjectLibrary"));
   assert.ok(page.includes("cloudProjectId"));
   assert.ok(page.includes("handleCloudProjectRestore"));
