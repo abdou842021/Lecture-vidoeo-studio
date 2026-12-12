@@ -5,6 +5,7 @@ import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
+import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -66,6 +67,7 @@ type Scene = {
   audioDurationSec?: number;
   captions?: CaptionCue[];
   layers?: VisualLayer[];
+  themeId?: "clear-light" | "calm-blue" | "high-contrast" | "dark-lecture";
   background: string;
   transition: TransitionKind;
 };
@@ -608,6 +610,36 @@ export default function Home() {
     setActiveScene(id);
     setActiveTool("Select");
     setNotice(`${scene.title} added (00:15).`);
+  }
+
+  function applyLessonPreset(preset: typeof SCENE_PRESETS[number], createNew = true) {
+    const theme = getLessonTheme(preset.themeId);
+    const layout = preset.layout as SceneLayout;
+    const kind = preset.kind as SceneKind;
+    const background = preset.themeId === "dark-lecture" ? "navy" : preset.themeId === "calm-blue" ? "blue" : "light";
+    if (createNew || !selected) {
+      const id = Math.max(0, ...scenes.map(scene => scene.id)) + 1;
+      const next: Scene = {
+        id, title: preset.title, duration: preset.duration, kind, layout,
+        diagramType: preset.diagramType as DiagramStyle | undefined,
+        description: "", visualText: preset.visualText, bullets: [...preset.bullets],
+        background, accentColor: theme.accent, themeId: preset.themeId, transition: preset.transition as TransitionKind
+      };
+      commit([...scenes, next]);
+      setActiveScene(id);
+      setShowTemplatesModal(false);
+      setNotice(`${preset.name} scene added.`);
+    } else {
+      updateSelected({
+        title: preset.title, duration: preset.duration, kind, layout,
+        diagramType: preset.diagramType as DiagramStyle | undefined,
+        visualText: preset.visualText, bullets: [...preset.bullets],
+        background, accentColor: theme.accent, themeId: preset.themeId,
+        transition: preset.transition as TransitionKind
+      });
+      setShowTemplatesModal(false);
+      setNotice(`${preset.name} applied to the selected scene.`);
+    }
   }
 
   function applyTemplateToSelected(tpl: typeof CANVA_TEMPLATES[number], createNew = false) {
@@ -1647,6 +1679,29 @@ export default function Home() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div style={{ marginTop: 22 }}>
+              <div className="media-library-header" style={{ padding: "8px 0" }}>
+                <div><span>LECTURECRAFT EDUCATIONAL PRESETS</span><h3>Lesson structure presets</h3><p>Ready-made teaching patterns for definitions, processes, comparisons and recaps.</p></div>
+              </div>
+              <div className="templates-grid">
+                {SCENE_PRESETS.map(preset => {
+                  const theme = getLessonTheme(preset.themeId);
+                  return (
+                    <div key={preset.id} className="template-card">
+                      <div className="template-swatch" style={{ borderColor: theme.accent, background: theme.background, color: theme.foreground }}>
+                        <span style={{ color: theme.accent }}>{preset.themeId.replace("-", " ").toUpperCase()}</span>
+                        <strong>{preset.name}</strong>
+                        <small style={{ color: theme.muted }}>{preset.description}</small>
+                      </div>
+                      <div className="template-actions">
+                        <button type="button" className="beautify-button" onClick={() => applyLessonPreset(preset, false)}>Apply to scene</button>
+                        <button type="button" className="media-library-close" onClick={() => applyLessonPreset(preset, true)}>+ Add new</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
         </div>
