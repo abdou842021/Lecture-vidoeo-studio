@@ -307,6 +307,78 @@ export default function Home() {
   }, [showSettingsModal]);
 
   useEffect(() => {
+    const handleEditorShortcuts = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      const commitShortcut = (next: Scene[]) => {
+        if (editTimerRef.current) clearTimeout(editTimerRef.current);
+        editTimerRef.current = null;
+        editGroupRef.current = false;
+        setHistory(items => [...items.slice(-29), scenes]);
+        setFuture([]);
+        setScenes(next);
+      };
+      const redoShortcut = () => {
+        if (!future.length) return;
+        event.preventDefault();
+        setHistory(items => [...items, scenes]);
+        setScenes(future[0]);
+        setFuture(items => items.slice(1));
+      };
+
+      if (modifier && event.key.toLowerCase() === "z") {
+        if (event.shiftKey) { redoShortcut(); return; }
+        if (!history.length) return;
+        event.preventDefault();
+        if (editTimerRef.current) clearTimeout(editTimerRef.current);
+        editTimerRef.current = null;
+        editGroupRef.current = false;
+        setFuture(items => [scenes, ...items]);
+        setScenes(history[history.length - 1]);
+        setHistory(items => items.slice(0, -1));
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") { redoShortcut(); return; }
+      if (modifier && event.key.toLowerCase() === "d" && selected) {
+        event.preventDefault();
+        const id = Math.max(0, ...scenes.map(scene => scene.id)) + 1;
+        const copy = { ...selected, id, title: `${selected.title} copy` };
+        const next = [...scenes]; next.splice(activeIndex + 1, 0, copy);
+        commitShortcut(next); setActiveScene(id); return;
+      }
+      if (event.altKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        const to = activeIndex + (event.key === "ArrowUp" ? -1 : 1);
+        if (to < 0 || to >= scenes.length) return;
+        event.preventDefault();
+        const next = [...scenes]; [next[activeIndex], next[to]] = [next[to], next[activeIndex]];
+        commitShortcut(next); return;
+      }
+      if (event.altKey && event.shiftKey && selected && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        const current = durationSeconds(selected.duration);
+        const minSeconds = selected.audioDurationSec ? Math.ceil(selected.audioDurationSec + 0.35) : 1;
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const nextSeconds = Math.min(1800, Math.max(minSeconds, current + delta));
+        if (nextSeconds !== current) commitShortcut(scenes.map(scene => scene.id === selected.id ? { ...scene, duration: formatDuration(nextSeconds) } : scene));
+        return;
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && selected) {
+        if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
+        event.preventDefault();
+        if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+        setLocalMediaFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
+        setLocalAudioFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
+        const next = scenes.filter(scene => scene.id !== activeScene);
+        commitShortcut(next); setActiveScene(next[Math.max(0, activeIndex - 1)].id);
+      }
+    };
+    window.addEventListener("keydown", handleEditorShortcuts);
+    return () => window.removeEventListener("keydown", handleEditorShortcuts);
+  }, [scenes, history, future, selected, activeIndex, activeScene]);
+
+  useEffect(() => {
     const player = previewAudioRef.current;
     if (player) {
       player.pause();
