@@ -702,6 +702,7 @@ export default function Home() {
       setAspectRatio(cloud.aspectRatio === "9:16" || cloud.aspectRatio === "1:1" ? cloud.aspectRatio : "16:9");
       setMusicVolume(typeof cloud.musicVolume === "number" ? Math.min(0.8, Math.max(0, cloud.musicVolume)) : 0.18);
       let restoredMusicFile: File | undefined;
+      let musicRestoreWarning = false;
       if (cloud.backgroundMusicUrl) {
         try {
           const response = await fetch(cloud.backgroundMusicUrl);
@@ -712,7 +713,7 @@ export default function Home() {
             type: blob.type || "audio/mpeg",
           });
         } catch {
-          setNotice("The project was restored, but its background music could not be downloaded. You can add it again from the music control.");
+          musicRestoreWarning = true;
         }
       }
       setBgMusicFile(restoredMusicFile);
@@ -725,7 +726,7 @@ export default function Home() {
       setFuture([]);
       setPlaying(false);
       setShowProjectsModal(false);
-      setNotice(`Restored "${cloud.name}" from cloud: ${restoredScenes.length} scenes, ${cloud.sourceFiles.length} source files and ${cloud.assets.length} media assets. Cloud originals remain unchanged.`);
+      setNotice(`Restored "${cloud.name}" from cloud: ${restoredScenes.length} scenes, ${cloud.sourceFiles.length} source files and ${cloud.assets.length} media assets. Cloud originals remain unchanged.${musicRestoreWarning ? " Background music could not be downloaded; add it again from the music control." : ""}`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not restore the cloud project.");
     } finally {
