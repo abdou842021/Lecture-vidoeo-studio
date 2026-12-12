@@ -8,7 +8,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
-import { copySceneMedia, deleteProjectMedia, deleteSceneMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
+import { copySceneMedia, deleteProjectMedia, deleteProjectMusic, deleteSceneMedia, listProjectMedia, saveLocalMedia, saveProjectMusic } from "@/lib/local-media-store";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -492,6 +492,10 @@ export default function Home() {
       const sceneUpdates = new Map<number, Partial<Scene>>();
       for (const record of records) {
         const file = new File([record.blob], record.fileName, { type: record.mimeType });
+        if (record.kind === "music") {
+          setBgMusicFile(file);
+          continue;
+        }
         const url = URL.createObjectURL(file);
         createdUrls.push(url);
         if (record.kind === "audio") {
@@ -653,6 +657,7 @@ export default function Home() {
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
+    setBgMusicFile(undefined);
     setHistory([]);
     setFuture([]);
     setShowProjectsModal(false);
@@ -991,6 +996,37 @@ export default function Home() {
     commit(next);
     setActiveScene(draggedId);
     setNotice("Scene order updated.");
+  }
+
+  async function handleBackgroundMusic(file?: File) {
+    if (!file) return;
+    const projectId = currentProjectId;
+    try {
+      await saveProjectMusic(projectId, file);
+      if (currentProjectId === projectId) {
+        setBgMusicFile(file);
+        setNotice(`Background music "${file.name}" attached and saved for this project.`);
+      }
+    } catch (error) {
+      if (currentProjectId === projectId) {
+        setNotice(error instanceof Error ? error.message : "Could not save background music in this browser.");
+      }
+    }
+  }
+
+  async function clearBackgroundMusic() {
+    const projectId = currentProjectId;
+    try {
+      await deleteProjectMusic(projectId);
+      if (currentProjectId === projectId) {
+        setBgMusicFile(undefined);
+        setNotice("Background music removed from this project.");
+      }
+    } catch (error) {
+      if (currentProjectId === projectId) {
+        setNotice(error instanceof Error ? error.message : "Could not remove saved background music.");
+      }
+    }
   }
 
   async function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
@@ -1833,7 +1869,7 @@ export default function Home() {
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={() => void clearBackgroundMusic()} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
                 <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
@@ -1934,7 +1970,7 @@ export default function Home() {
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
+      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; void handleBackgroundMusic(file); event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
