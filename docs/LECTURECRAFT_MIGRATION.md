@@ -1,0 +1,53 @@
+# LectureCraft → Lecture Video Studio migration
+
+Target branch: `migration/lecturecraft-functional-parity`
+Source: `abdouhamadouch/lecture-studio`
+Target: `abdou842021/Lecture-vidoeo-studio`
+
+## Migration rule
+
+Port behavior into the target's Next.js/Remotion architecture. Do not copy the source TanStack/Supabase application wholesale, duplicate target features, or copy secrets/provider credentials.
+
+## Added in this migration branch
+
+- `lib/lecturecraft-parity.ts`
+  - Scene visual-layer data model and create/sort/reorder/position/nudge operations.
+  - Timeline construction, frame/time conversion, clip width and duration-resize calculations.
+  - Scene duration extension helper for narration.
+  - Validated immutable project command engine: add/update/delete/duplicate/move/merge/split/update project.
+  - Bounded undo/redo history.
+  - Deterministic pre-export scene review.
+  - Project manifest containing scene order, layer definitions, and media attribution fields.
+- `lib/lecturecraft-presets.ts`
+  - Four lesson themes, WCAG-style contrast-ratio calculation, eight scene presets, and preset-to-scene conversion.
+
+## Target features that already cover source capabilities (do not duplicate)
+
+- AI lecture-to-video planning and scene generation: `lib/video-director.ts`.
+- Multi-provider AI fallback: `lib/ai-provider.ts`.
+- Stock media search and provider/licence metadata: `lib/media-search.ts`, `lib/media-matcher.ts`.
+- Cloudflare image generation: `lib/media-matcher.ts`.
+- Neural narration and timed word captions: `lib/tts.ts`, `lib/subtitles.ts`.
+- MP4 production through Remotion/FFmpeg and the long-lecture renderer.
+- ChatGPT bridge endpoints and OpenAPI schema.
+- Current responsive editor, templates, undo/redo and local project backup.
+
+## Still required before claiming full functional parity
+
+1. Wire the new layer model into the actual editor scene type, inspector, canvas renderer, keyboard/pointer interactions, and Remotion composition. The new module is a core engine; it is not yet connected to the UI.
+2. Replace or adapt the editor's existing scene mutation handlers to call the validated command engine. Confirm every command persists and undo/redo restore media consistently.
+3. Integrate the imported presets/themes into the editor's template picker and renderer; add per-scene theme selection and contrast warnings.
+4. Connect pre-export review to the actual export action and show actionable scene-level warnings/errors.
+5. Connect project manifest generation to a user-visible JSON/manifest export and include complete asset credits/licence records.
+6. Compare and port any remaining source-only media relevance/query ranking, asset persistence/recovery, and scene cue/timeline behavior after auditing their target equivalents.
+7. Verify lecture import coverage. Source supports PDF, DOCX, PPTX, TXT, Markdown and CSV; target README currently advertises PDF, DOCX, PPTX and TXT. Markdown/CSV must be checked against the actual importer before being marked covered.
+8. Audit source cloud project persistence and target asset storage together. Preserve target's current storage approach unless a missing durable save/reopen capability is proven.
+9. Run typecheck, production build, unit tests, real browser workflows and real MP4 export on this branch. No feature is complete merely because its code exists.
+
+## Explicit exclusions / unfinished source work
+
+The source audit itself records unfinished OCR for scanned PDFs, legacy DOC/PPT conversion, large-file cloud processing/retry, reliable deployed provider configuration, fully automated media queue, word-aligned captions and durable server-side rendering. These are not source features ready to copy. They may be implemented in the target as separate enhancements.
+
+## Current verification status
+
+The new TypeScript modules were committed to this branch. No local install, typecheck, build, browser test, or MP4 export has yet been run in this environment. The migration is therefore in progress, not complete. Do not delete or archive the source repository until every item above is integrated and verified.
