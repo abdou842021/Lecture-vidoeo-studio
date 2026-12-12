@@ -8,7 +8,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
-import { deleteProjectMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
+import { deleteProjectMedia, deleteSceneMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -375,6 +375,7 @@ export default function Home() {
         if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
         event.preventDefault();
         if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+        void deleteSceneMedia(currentProjectId, activeScene).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
         setLocalMediaFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
         setLocalAudioFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
         const next = scenes.filter(scene => scene.id !== activeScene);
@@ -880,6 +881,7 @@ export default function Home() {
     } else if (action === "delete") {
       if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); setSceneContextMenu(null); return; }
       if (scene.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(scene.assetUrl);
+      void deleteSceneMedia(currentProjectId, sceneId).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
       setLocalMediaFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
       setLocalAudioFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
       next.splice(index, 1); commit(next); setActiveScene(next[Math.max(0, index - 1)].id); setNotice("Scene deleted.");
@@ -934,6 +936,7 @@ export default function Home() {
   function deleteScene() {
     if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
     if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+    void deleteSceneMedia(currentProjectId, activeScene).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
     setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     setLocalAudioFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     const next = scenes.filter((scene) => scene.id !== activeScene);
