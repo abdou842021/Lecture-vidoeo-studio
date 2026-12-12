@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Cloud, CloudDownload, CloudUpload, RefreshCw, Trash2 } from "lucide-react";
+import { Cloud, CloudDownload, CloudUpload, RefreshCw, Trash2, FileText } from "lucide-react";
 import { clearProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
 import {
-  deleteCloudProject, listCloudProjects, loadCloudProject, saveCloudProject,
+  deleteCloudProject, deleteCloudSourceFile, listCloudProjects, listCloudSourceFiles, loadCloudProject, saveCloudProject, uploadCloudSourceFile, updateCloudSourceExtraction,
   type CloudProjectSnapshot, type CloudProjectSummary, type CloudScene
 } from "@/lib/cloud-projects";
 
@@ -39,13 +39,17 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
   const [busy, setBusy] = useState<"refresh" | "save" | "open" | "delete" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [sources, setSources] = useState<Array<{ id: string; file_name: string; size_bytes: number | null; extraction_status: string; download_url: string }>>([]);
 
   const refresh = useCallback(async () => {
     setBusy("refresh"); setError("");
-    try { setProjects(await listCloudProjects()); }
+    try {
+      setProjects(await listCloudProjects());
+      setSources(cloudProjectId ? await listCloudSourceFiles(cloudProjectId) : []);
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load cloud projects."); }
     finally { setBusy(null); }
-  }, []);
+  }, [cloudProjectId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -110,6 +114,38 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
     } finally { setBusy(null); }
   }
 
+  async function uploadSource(file?: File) {
+    if (!file) return;
+    if (!cloudProjectId) { setError("Save this project to the cloud before uploading source documents."); return; }
+    if (file.size > 25 * 1024 * 1024) { setError("Document extraction accepts files up to 25 MB. Split this document and upload the parts separately."); return; }
+    setBusy("save"); setError(""); setMessage("");
+    let sourceId = "";
+    try {
+      const record = await uploadCloudSourceFile(cloudProjectId, file);
+      sourceId = record.id;
+      const form = new FormData(); form.append("file", file);
+      const response = await fetch("/api/documents/extract", { method: "POST", body: form });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || typeof result?.text !== "string") {
+        await updateCloudSourceExtraction(sourceId, "", "failed");
+        throw new Error(result?.error || "The source file was stored, but text extraction failed.");
+      }
+      await updateCloudSourceExtraction(sourceId, result.text, "done");
+      setMessage("Uploaded and extracted " + file.name + " · " + (result.words ?? 0) + " words. Source and text are stored privately.");
+      setSources(await listCloudSourceFiles(cloudProjectId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Source document upload failed.");
+      if (sourceId) { try { setSources(await listCloudSourceFiles(cloudProjectId)); } catch { /* preserve original error */ } }
+    } finally { setBusy(null); }
+  }
+
+  async function removeSource(sourceId: string) {
+    if (!window.confirm("Delete this source document and its extracted text from the cloud project?")) return;
+    setBusy("delete"); setError("");
+    try { await deleteCloudSourceFile(sourceId); setSources(items => items.filter(item => item.id !== sourceId)); setMessage("Source document deleted from private cloud storage."); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not delete the source document."); }
+    finally { setBusy(null); }
+  }
   async function removeProject(project: CloudProjectSummary) {
     if (!window.confirm(`Permanently delete cloud project "${project.title}" and its private files?`)) return;
     setBusy("delete"); setError(""); setMessage("");
@@ -150,6 +186,18 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
         </div>
       ))}
     </div>
-    <p className="field-hint">Cloud save synchronizes the scene layout and files stored in this browser's media vault. External media URLs that were not downloaded into the vault remain references and may need reattachment. Cloud source-document records are preserved separately.</p>
+    <div style={{ marginTop: 14, borderTop: "1px solid var(--studio-border, #dce4ef)", paddingTop: 14 }}>
+      <h4 style={{ margin: "0 0 8px" }}><FileText size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />Cloud source documents</h4>
+      <label className="beautify-button" style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: cloudProjectId ? "pointer" : "not-allowed", opacity: cloudProjectId ? 1 : 0.55 }}>
+        <CloudUpload size={14} />Upload PDF / Word / PowerPoint / text
+        <input type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.csv" hidden disabled={!cloudProjectId || busy !== null} onChange={event => { const file = event.currentTarget.files?.[0]; void uploadSource(file); event.currentTarget.value = ""; }} />
+      </label>
+      {!cloudProjectId && <p className="field-hint">Save the current project to cloud first to enable source-document uploads.</p>}
+      {sources.map(source => <div key={source.id} className="project-row">
+        <div style={{ minWidth: 0 }}><strong>{source.file_name}</strong><small>{source.size_bytes ? (source.size_bytes / 1024 / 1024).toFixed(1) + " MB" : "File"} · {source.extraction_status}</small></div>
+        <div style={{ display: "flex", gap: 6 }}><a className="beautify-button" href={source.download_url} target="_blank" rel="noreferrer">Download</a><button className="media-library-close" type="button" disabled={busy !== null} onClick={() => void removeSource(source.id)} aria-label={"Delete " + source.file_name}><Trash2 size={14} /></button></div>
+      </div>)}
+    </div>
+    <p className="field-hint">Cloud save synchronizes scene layout and media stored in this browser. External URLs not downloaded into the media vault remain references and may need reattachment. Source files and extracted text are stored separately in the private cloud workspace.</p>
   </section>;
 }
