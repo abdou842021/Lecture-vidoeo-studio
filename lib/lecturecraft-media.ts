@@ -3,17 +3,17 @@ const AR_STOP = new Set("هذا هذه ذلك تلك هنا هناك هو هي �
 
 function normalise(value: string): string {
   return value.toLocaleLowerCase().normalize("NFKD")
-    .replace(/[\\u0300-\\u036f\\u064b-\\u065f\\u0670]/g, "").replace(/ـ/g, "");
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, "").replace(/ـ/g, "");
 }
 
 export function mediaSearchTerms(value: string): string[] {
-  return [...new Set(normalise(value).split(/[^\\p{L}\\p{N}]+/u)
+  return [...new Set(normalise(value).split(/[^\p{L}\p{N}]+/u)
     .filter(term => term.length > 2 && !EN_STOP.has(term) && !AR_STOP.has(term)))];
 }
 
 export function buildSceneSearchQuery(title: string, script: string, visual: string): string {
-  const visualText = visual.trim().replace(/\\s+/g, " ");
-  const titleText = title.trim().replace(/\\s+/g, " ");
+  const visualText = visual.trim().replace(/\s+/g, " ");
+  const titleText = title.trim().replace(/\s+/g, " ");
   const scriptTerms = mediaSearchTerms(script).slice(0, 6);
   const primary = [visualText, titleText].filter(Boolean);
   const used = new Set(primary.flatMap(mediaSearchTerms));
