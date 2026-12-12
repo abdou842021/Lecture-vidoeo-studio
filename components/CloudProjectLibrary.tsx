@@ -39,7 +39,7 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
   const [busy, setBusy] = useState<"refresh" | "save" | "open" | "delete" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [sources, setSources] = useState<Array<{ id: string; file_name: string; size_bytes: number | null; extraction_status: string; download_url: string }>>([]);
+  const [sources, setSources] = useState<Array<{ id: string; file_name: string; size_bytes: number | null; extraction_status: string; extracted_text: string | null; download_url: string }>>([]);
 
   const refresh = useCallback(async () => {
     setBusy("refresh"); setError("");
@@ -194,8 +194,10 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
       </label>
       {!cloudProjectId && <p className="field-hint">Save the current project to cloud first to enable source-document uploads.</p>}
       {sources.map(source => <div key={source.id} className="project-row">
-        <div style={{ minWidth: 0 }}><strong>{source.file_name}</strong><small>{source.size_bytes ? (source.size_bytes / 1024 / 1024).toFixed(1) + " MB" : "File"} · {source.extraction_status}</small></div>
-        <div style={{ display: "flex", gap: 6 }}><a className="beautify-button" href={source.download_url} target="_blank" rel="noreferrer">Download</a><button className="media-library-close" type="button" disabled={busy !== null} onClick={() => void removeSource(source.id)} aria-label={"Delete " + source.file_name}><Trash2 size={14} /></button></div>
+        <div style={{ minWidth: 0, flex: 1 }}><strong>{source.file_name}</strong><small>{source.size_bytes ? (source.size_bytes / 1024 / 1024).toFixed(1) + " MB" : "File"} · {source.extraction_status}</small>
+          {source.extracted_text && <details style={{ marginTop: 6 }}><summary style={{ cursor: "pointer", fontSize: 12 }}>View extracted text</summary><pre style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto", fontSize: 12, padding: 8, borderRadius: 8, background: "var(--studio-panel, #f5f7fb)" }}>{source.extracted_text}</pre></details>}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}><a className="beautify-button" href={source.download_url} target="_blank" rel="noreferrer">Download</a><button className="media-library-close" type="button" disabled={busy !== null} onClick={() => void removeSource(source.id)} aria-label={"Delete " + source.file_name}><Trash2 size={14} /></button></div>
       </div>)}
     </div>
     <p className="field-hint">Cloud save synchronizes scene layout and media stored in this browser. External URLs not downloaded into the media vault remain references and may need reattachment. Source files and extracted text are stored separately in the private cloud workspace.</p>
