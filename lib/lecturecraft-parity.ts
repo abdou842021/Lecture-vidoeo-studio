@@ -73,7 +73,7 @@ const MAX_HISTORY = 50;
 const MIN_SCENE_MS = 1000;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const parseDuration = (value: string): number => {
-  const match = /^(\\d{1,4}):(\\d{2})$/.exec(value);
+  const match = /^(\d{1,4}):(\d{2})$/.exec(value);
   return match ? (Number(match[1]) * 60 + Number(match[2])) * 1000 : 15000;
 };
 const formatDuration = (ms: number): string => {
@@ -138,7 +138,7 @@ export function applyStudioCommand(document: StudioDocument, command: StudioComm
     case "merge-with-next": {
       const i = indexOf(command.sceneId); if (i < 0 || i >= scenes.length - 1) throw new StudioCommandError("A following scene is required.");
       const a = scenes[i], b = scenes[i + 1];
-      scenes[i] = withoutAudio({ ...a, description: [a.description, b.description].filter(Boolean).join("\\n\\n"),
+      scenes[i] = withoutAudio({ ...a, description: [a.description, b.description].filter(Boolean).join("\n\n"),
         visualText: [a.visualText, b.visualText].filter(Boolean).join(" · "),
         bullets: [...(a.bullets ?? []), ...(b.bullets ?? [])], duration: formatDuration(parseDuration(a.duration) + parseDuration(b.duration)),
         layers: [...(a.layers ?? []), ...(b.layers ?? []).map((layer) => ({ ...layer, id: `${layer.id}-merged`, zIndex: (a.layers?.length ?? 0) + layer.zIndex }))] });
