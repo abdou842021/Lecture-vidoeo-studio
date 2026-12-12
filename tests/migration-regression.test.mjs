@@ -160,6 +160,16 @@ test("automatic media matching forwards portrait and square ratios to both searc
   assert.equal((matcher.match(/searchFreeMedia\(query, options\.aspectRatio \?\? "16:9"\)/g) ?? []).length, 1);
   assert.equal((matcher.match(/searchFreeMedia\(fallbackQuery, options\.aspectRatio \?\? "16:9"\)/g) ?? []).length, 1);
 });
+test("AI bridge retains requested aspect ratio and full stock-media attribution", async () => {
+  const route = await readFile(new URL("../app/api/bridge/projects/route.ts", import.meta.url), "utf8");
+  assert.match(route, /aspectRatio\s*[,}]/);
+  assert.match(route, /aspectRatio\s*\n\s*\}\);/);
+  for (const field of ["assetAuthor", "assetAuthorUrl", "assetProvider", "assetSourceUrl", "assetLicense", "assetLicenseUrl"]) {
+    assert.match(route, new RegExp("scene\\." + field + "\\s*="));
+  }
+  assert.match(route, /safeHttpsUrl\(raw\?\.assetSourceUrl\)/);
+});
+
 test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
   const selected = selectMediaRendition([
     { url: "wide.jpg", width: 1920, height: 1080 },
