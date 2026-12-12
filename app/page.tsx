@@ -5,6 +5,7 @@ import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import { CloudConnectionPanel } from "@/components/CloudConnectionPanel";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
 import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
@@ -2180,6 +2181,10 @@ export default function Home() {
                 <label>Export quality<select className="studio-select" value={exportQuality} onChange={(e) => setExportQuality(e.target.value as "1080p" | "720p")}><option value="1080p">1080p · Full HD</option><option value="720p">720p · Faster</option></select></label>
                 <label className="settings-check"><input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)}/> Include captions in video</label>
               </div>
+            </div>
+            <div className="settings-group">
+              <h3>Private cloud connection</h3>
+              <CloudConnectionPanel />
             </div>
             <div className="settings-group">
               <h3>Default narration</h3>
