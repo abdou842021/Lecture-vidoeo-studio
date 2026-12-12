@@ -7,7 +7,7 @@ export type LecturePlanIssue = {
 
 type SceneLike = {
   id: number; title: string; duration: string; kind: string; description: string;
-  visualText?: string; assetUrl?: string; assetSourceUrl?: string; assetProvider?: string;
+  visualText?: string; bullets?: string[]; assetUrl?: string; assetSourceUrl?: string; assetProvider?: string;
   assetLicense?: string; assetLicenseUrl?: string; assetAuthor?: string;
   layers?: Array<{id:string;text:string;x:number;y:number;width:number;height:number;visible?:boolean}>;
   captions?: Array<{startMs:number;endMs:number;text:string}>;
