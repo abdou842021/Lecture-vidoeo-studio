@@ -408,3 +408,11 @@ test("applying a diagram preset preserves an existing user-authored semantic gra
   assert.deepEqual(applied.diagram, existing);
   assert.notEqual(applied.diagram, existing);
 });
+
+test("applying an educational preset also applies its selected lesson theme", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const applyBlock = page.slice(page.indexOf("function applyLearningPreset"), page.indexOf("function beginTimelineTrim"));
+  assert.match(applyBlock, /background:\s*preset\.background/);
+  assert.match(applyBlock, /themeId:\s*preset\.themeId/);
+  assert.match(applyBlock, /accentColor:\s*preset\.accent/);
+});
