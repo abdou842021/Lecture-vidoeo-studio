@@ -6,6 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
+import { layerPositionFromPointer } from "@/lib/lecturecraft-parity";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
