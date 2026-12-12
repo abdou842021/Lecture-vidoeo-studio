@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
+import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
@@ -204,6 +205,7 @@ export default function Home() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [timelineTrimPreview, setTimelineTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
+  const [sceneContextMenu, setSceneContextMenu] = useState<{ sceneId: number; x: number; y: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
@@ -795,6 +797,50 @@ export default function Home() {
     commit(next);
     setActiveScene(merged.id);
     setNotice("Merged two adjacent scenes.");
+  }
+
+  function handleSceneContextAction(action: SceneClipAction, sceneId: number) {
+    const index = scenes.findIndex(scene => scene.id === sceneId);
+    if (index < 0) { setSceneContextMenu(null); return; }
+    const scene = scenes[index];
+    const next = [...scenes];
+    if (action === "duplicate") {
+      const id = Math.max(0, ...scenes.map(item => item.id)) + 1;
+      next.splice(index + 1, 0, { ...scene, id, title: scene.title + " copy" });
+      commit(next); setActiveScene(id); setNotice("Scene duplicated.");
+    } else if (action === "split") {
+      const totalSec = durationSeconds(scene.duration);
+      if (totalSec < 4) { setNotice("Scene is too short to split (minimum 4 seconds)."); setSceneContextMenu(null); return; }
+      const sentences = scene.description.split(/(?<=[.!?؟؛\n])\s+/).map(s => s.trim()).filter(Boolean);
+      const mid = Math.max(1, Math.ceil(sentences.length / 2));
+      const partA = sentences.length > 1 ? sentences.slice(0, mid).join(" ") : scene.description;
+      const partB = sentences.length > 1 ? sentences.slice(mid).join(" ") : scene.description;
+      const secA = Math.max(2, Math.floor(totalSec / 2)), secB = Math.max(2, totalSec - secA);
+      const id = Math.max(Date.now(), ...scenes.map(item => item.id)) + 1;
+      const first: Scene = { ...scene, title: scene.title + " (1)", duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      const second: Scene = { ...scene, id, title: scene.title + " (2)", duration: formatDuration(secB), description: partB, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      next.splice(index, 1, first, second); commit(next); setActiveScene(id); setNotice("Scene split into two parts.");
+    } else if (action === "merge-next") {
+      if (index >= scenes.length - 1) { setSceneContextMenu(null); return; }
+      const following = scenes[index + 1];
+      const merged: Scene = { ...scene, title: (scene.title + " + " + following.title).slice(0, 100),
+        duration: formatDuration(durationSeconds(scene.duration) + durationSeconds(following.duration)),
+        description: [scene.description, following.description].filter(Boolean).join(" "),
+        ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      next.splice(index, 2, merged); commit(next); setActiveScene(merged.id); setNotice("Adjacent scenes merged.");
+    } else if (action === "move-earlier" || action === "move-later") {
+      const target = index + (action === "move-earlier" ? -1 : 1);
+      if (target < 0 || target >= scenes.length) { setSceneContextMenu(null); return; }
+      [next[index], next[target]] = [next[target], next[index]];
+      commit(next); setActiveScene(sceneId); setNotice("Scene order updated.");
+    } else if (action === "delete") {
+      if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); setSceneContextMenu(null); return; }
+      if (scene.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(scene.assetUrl);
+      setLocalMediaFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
+      setLocalAudioFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
+      next.splice(index, 1); commit(next); setActiveScene(next[Math.max(0, index - 1)].id); setNotice("Scene deleted.");
+    }
+    setSceneContextMenu(null);
   }
 
   function updateSelected(patch: Partial<Scene>) {
@@ -1745,7 +1791,7 @@ export default function Home() {
               {scenes.map((scene, index) => {
                 const displayDuration = timelineTrimPreview?.sceneId === scene.id ? timelineTrimPreview.duration : scene.duration;
                 return (
-                  <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(displayDuration), position: "relative" }}>
+                  <button key={scene.id} onClick={() => setActiveScene(scene.id)} onContextMenu={event => { event.preventDefault(); setActiveScene(scene.id); setSceneContextMenu({ sceneId: scene.id, x: event.clientX, y: event.clientY }); }} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(displayDuration), position: "relative" }}>
                     <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayDuration}</small>
                     <span
                       aria-hidden="true"
@@ -1792,6 +1838,15 @@ export default function Home() {
           </div>
         </div>
       </section>
+      {sceneContextMenu && (() => {
+        const index = scenes.findIndex(scene => scene.id === sceneContextMenu.sceneId);
+        const scene = scenes[index];
+        return scene ? <SceneClipContextMenu sceneId={scene.id} x={sceneContextMenu.x} y={sceneContextMenu.y}
+          canMoveEarlier={index > 0} canMoveLater={index < scenes.length - 1}
+          canMergeNext={index >= 0 && index < scenes.length - 1} canDelete={scenes.length > 1}
+          canSplit={durationSeconds(scene.duration) >= 4}
+          onClose={() => setSceneContextMenu(null)} onAction={handleSceneContextAction} /> : null;
+      })()}
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
