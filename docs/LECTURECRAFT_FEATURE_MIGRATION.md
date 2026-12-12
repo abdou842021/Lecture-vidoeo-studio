@@ -64,3 +64,34 @@ A LectureCraft source file may be removed only after its behavior has been imple
 - [ ] Media credits survive project save and export.
 - [ ] No secrets are present in client bundles or committed files.
 - [ ] Typecheck, tests, and production build pass.
+
+## Implementation status reconciliation — 2026-12-12
+
+The blueprint above records the intended migration sequence; it is not the current implementation status. The following destination files were inspected on the canonical migration branch.
+
+### Confirmed implemented in the destination branch
+
+| Capability | Destination implementation evidence | Current boundary |
+|---|---|---|
+| Scene layers and editor commands | `lib/scene-layer-editor.ts`, `lib/video-editor-commands.ts`, `lib/editor-scene-command-bridge.ts`, `components/SceneLayerInspector.tsx`, Remotion scene layer types/rendering | Regression tests cover bounded layer CRUD, ordering, pointer movement and keyboard nudging. |
+| Themes, educational templates and diagrams | `lib/lesson-themes.ts`, `lib/educational-presets.ts`, `video-engine/remotion/EducationalVideo.tsx` | Themes/presets and semantic diagrams have regression coverage; final browser parity still requires visual acceptance. |
+| AI planning and media selection | `lib/video-director.ts`, `app/api/video/auto-produce/route.ts`, `lib/media-intelligence.ts`, `lib/media-matcher.ts` | Provider secrets remain server-only; actual provider calls require valid deployment configuration and quota. |
+| Document intake | `app/api/documents/extract/route.ts`, `components/DocumentReader.tsx` | PDF, DOCX, PPTX, TXT, Markdown, CSV, and PNG/JPG/WebP are supported. Gemini OCR is implemented for scanned PDFs and images. Legacy DOC is explicitly unsupported; image-only content embedded in PPTX is not OCR'd. |
+| Narration and captions | `app/api/video/tts/route.ts`, `lib/tts.ts`, scene caption cues and SRT export | Long narration is chunked and merged; provider availability and host execution limits still apply. |
+| Project background music | `app/page.tsx`, `components/CloudProjectLibrary.tsx`, `lib/cloud-projects.ts`, `app/api/video/render/route.ts`, `lib/render-jobs.ts`, `video-engine/render-long-lecture.mjs` | Music is included in the local media vault, cloud asset sync/restore, and render upload/mix path. Live cloud durability still needs a provisioned target backend. |
+| Project backup and media recovery | `lib/local-media-vault.ts`, `lib/project-export-artifacts.ts`, `components/CloudProjectLibrary.tsx` | Local portable backups include binary media; cloud project restore uses private assets and short-lived signed URLs. Test with a live backend before relying on cross-device recovery. |
+| Secure app bridge | `app/api/bridge/projects/route.ts` plus destination bridge routes and server-side bearer-key validation | Only destination-native endpoints are appropriate; this is not permission to expose arbitrary source operations. |
+| Quality checks and export artifacts | `lib/video-quality.ts`, `lib/project-export-artifacts.ts`, `lib/render-jobs.ts` | Quality review, SRT, manifest and credits are present; a successful static test is not proof of a production render. |
+
+### Explicit source gaps that remain intentionally unsupported or need separate implementation
+
+1. Legacy binary `.doc` and `.ppt` conversion is not implemented. Users must convert these files to DOCX/PPTX before import.
+2. OCR of image-only diagrams embedded inside PPTX is not implemented; the extractor reads selectable slide text.
+3. Source-side cloud deployment state cannot be copied. The destination Supabase migration is independent and has not been applied to a live target project.
+4. Real cross-account RLS/storage isolation, OTP redirects, cloud save/restore and bulk migration require a provisioned target Supabase project and two test accounts.
+5. The destination render path has a server-side FFmpeg/Remotion worker process, but deployment persistence, process lifetime, concurrency and long-job behavior must be verified on the actual host. Do not describe it as a managed durable queue until that is proven.
+6. Source-specific framework setup, Lovable gateway configuration, TanStack/Vite/Drizzle scaffolding and Supabase Edge Function deployment files are not copied. Their useful behavior is translated to destination routes and providers where implemented.
+
+### Verification correction
+
+A source-level regression check found 59 of 60 tests passing; the sole failure was a stale assertion expecting the old cloud-panel sentence, while the panel already displayed the newer explicit provisioning requirement. The assertion has been updated to check the actual message. The new build workflow run is pending and must pass before this migration head is marked green. The separate real video/audio E2E workflow is also pending. Do not infer a passing result from either pending run.
