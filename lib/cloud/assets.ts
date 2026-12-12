@@ -208,7 +208,7 @@ export async function persistSessionMediaToCloud<TScene extends SessionMediaScen
         if (field.kind === "video") next = { ...next, videoUrl: result.url, videoStoragePath: result.path };
         if (field.kind === "audio") next = { ...next, narrationAudioUrl: result.url, narrationAudioStoragePath: result.path };
       }
-      scenes[index] = next;
+      scenes[index] = next as TScene;
     }
 
     let backgroundMusicUrl = project.backgroundMusicUrl;
