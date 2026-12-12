@@ -35,7 +35,9 @@ async function extractImageOcr(buffer: Buffer, mimeType: string) {
           role: "user",
           parts: [
             {
-              text: "Transcribe all visible text, headings, lists, and tables from this lecture image accurately in reading order (preserve Arabic or English). Do not summarize or invent any text."
+              text: mimeType === "application/pdf"
+                ? "This is a lecture PDF that contains scanned pages. Transcribe all visible text, headings, lists, equations, and tables from every page in reading order. Preserve Arabic and English exactly as written. Separate pages with clear [Page N] markers. Do not summarize, translate, or invent text."
+                : "Transcribe all visible text, headings, lists, and tables from this lecture image accurately in reading order (preserve Arabic or English). Do not summarize or invent any text."
             },
             {
               inlineData: {
@@ -102,9 +104,17 @@ async function extractPdf(buffer: Buffer) {
       }
     }
   } finally { await pdf.destroy(); }
-  if (pages.every(page => !page.trim())) warnings.push("No selectable text was found. This may be a scanned/image-only PDF; upload page images with GEMINI_API_KEY configured for OCR.");
-  else if (pages.some(page => !page.trim())) warnings.push("Some pages contain no selectable text and may consist of scanned images.");
-  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pagesRead, warnings };
+  if (pages.every(page => !page.trim())) {
+    if (process.env.GEMINI_API_KEY) {
+      const ocr = await extractImageOcr(buffer, "application/pdf");
+      warnings.push("No selectable PDF text was found; the complete document was transcribed using Gemini PDF OCR. Review page order, tables, equations, and Arabic text before generating content.", ...ocr.warnings);
+      return { text: ocr.text, pages: pagesRead, warnings };
+    }
+    warnings.push("No selectable text was found. This appears to be a scanned/image-only PDF. Configure GEMINI_API_KEY on the server to enable automatic PDF OCR, or upload page images.");
+  } else if (pages.some(page => !page.trim())) {
+    warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted from this mixed PDF.");
+  }
+  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\\n${page}` : `[Page ${i + 1}]\\n[No selectable text]`).join("\\n\\n"), pages: pagesRead, warnings };
 }
 
 function decodeXml(value: string) {
