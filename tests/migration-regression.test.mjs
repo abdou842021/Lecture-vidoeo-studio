@@ -211,6 +211,17 @@ test("cloud connection panel uses owner-only OTP sign-in and never enables publi
   assert.ok(panel.includes("Project synchronization is not enabled"));
 });
 
+test("AI Director propagates the project aspect ratio into generated and stock scene media", async () => {
+  const director = await readFile(new URL("../lib/video-director.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/api/video/auto-produce/route.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(director.includes('aspectRatio?: "16:9" | "9:16" | "1:1"'));
+  assert.ok(director.includes('generateCloudflareImage(scene.imagePrompt, options.aspectRatio ?? "16:9")'));
+  assert.ok(director.includes('aspectRatio: options.aspectRatio ?? "16:9"'));
+  assert.ok(route.includes("aspectRatio: body?.aspectRatio"));
+  assert.ok(page.includes("aspectRatio,\n          autoVoice: directorAutoVoice"));
+});
+
 test("generated educational images honor the selected project aspect ratio", async () => {
   const matcher = await readFile(new URL("../lib/media-matcher.ts", import.meta.url), "utf8");
   const route = await readFile(new URL("../app/api/media/generate-image/route.ts", import.meta.url), "utf8");
