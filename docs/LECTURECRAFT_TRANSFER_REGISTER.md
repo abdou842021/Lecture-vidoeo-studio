@@ -751,3 +751,10 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Follow-up CI review caught a TypeScript narrowing issue in the cloud-restore rollback URL list: CloudScene exposes extension fields as unknown. The restore path now stores each newly created object URL in a local string before assigning it to the extensible scene record and tracking it for rollback. This is a compile-time correction; the rerun must confirm it.
 
 - The next build exposed a second TypeScript narrowing issue: the cloud project ID remained optional after the create/update branches. Added an explicit guard before scene persistence, so subsequent operations and the return value only use a verified project ID. CI is rerunning against the new commit.
+
+## Educational preset theme integration — 2026-12-12
+
+- Fixed the target editor's educational-preset application path: applying a preset now writes its `themeId` as well as its background and accent. Previously, the preset catalogue carried a theme and the Remotion renderer supported it, but the editor omitted the theme ID when applying the preset, so the selected theme could be lost in preview/export.
+- Added a regression test that checks the preset application block updates all three style values.
+- This is a target-native integration fix; no source files were changed or deleted, and no database provisioning or PR merge was performed.
+- Verification status: the code and regression assertion are committed; CI/build and rendered preview-versus-MP4 verification still need to run against the newest branch head.
