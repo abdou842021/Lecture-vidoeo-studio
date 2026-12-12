@@ -173,12 +173,12 @@ test("AI bridge retains requested aspect ratio and full stock-media attribution"
 test("cloud workspace migration defines owner isolation and private asset storage", async () => {
   const migration = await readFile(new URL("../supabase/migrations/202612120001_lecture_video_cloud_workspace.sql", import.meta.url), "utf8");
   for (const table of ["projects", "scenes", "assets", "source_files"]) {
-    assert.match(migration, new RegExp("alter table public\\." + table + " enable row level security", "i"));
-    assert.match(migration, new RegExp("create policy [^\\n]+ on public\\." + table, "i"));
+    assert.ok(migration.includes("alter table public." + table + " enable row level security"));
+    assert.ok(migration.includes("on public." + table + " for all"));
   }
-  assert.match(migration, /lecture-video-private/);
-  assert.match(migration, /public, file_size_limit[\\s\\S]*values \\('lecture-video-private', 'lecture-video-private', false/);
-  assert.match(migration, /storage\\.foldername\\(name\\)\\)\\[1\\] = auth\\.uid\\(\\)::text/);
+  assert.ok(migration.includes("lecture-video-private"));
+  assert.ok(migration.includes("values ('lecture-video-private', 'lecture-video-private', false"));
+  assert.ok(migration.includes("(storage.foldername(name))[1] = auth.uid()::text"));
 });
 
 test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
