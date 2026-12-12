@@ -799,3 +799,14 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - This is a free-stock assignment path; it does not automatically generate paid/provider images. Users should review source licenses and provider usage terms before publishing.
 - The latest source tree audit found the source's individual editor panels, command engine, media search, audio controls, document extraction, and cloud helpers all have destination-native counterparts. Framework-specific UI primitives and old source Supabase integration files are intentionally not copied.
 - Cloud provisioning and cross-device verification remain external dependencies; this batch media feature works with the destination's current media search configuration and local project save workflow.
+
+
+
+## Quality-review payload parity correction — 2026-12-12
+
+- Source review found a real data-loss gap in the destination quality endpoint: the editor submitted semantic diagrams, timed visual cues, structured grammar-answer timing, and selected scene accents, but the API route discarded those fields before calling the quality checker.
+- Updated `app/api/video/quality/route.ts` to preserve and bound/normalize diagram nodes and edges, visual cues, grammar-stage translations and answer reveal timing, and valid hex accent colors. It also retains validated scene layouts, theme IDs, backgrounds, captions, and visual layers.
+- Updated both the manual quality-review request and the export preflight snapshot in `app/page.tsx` to include the selected scene accent color. This ensures the checker evaluates the same accent the learner sees in the editor.
+- Added a regression test asserting that all those fields remain connected end-to-end and that both manual review and export preflight send the accent.
+- The route still intentionally bounds scene counts, node/edge counts, cue counts, string lengths, and caption counts; malformed cue timing is retained as a non-finite number for the checker to flag rather than silently corrected.
+- Verification for this correction is pending the GitHub Actions run on the resulting branch head. Do not treat it as CI-verified until that run completes.
