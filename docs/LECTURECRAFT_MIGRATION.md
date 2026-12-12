@@ -295,5 +295,5 @@ The target already exports the portable project manifest and media-credit report
 - المستودع المصدر المؤكد: `abdouhamadouch/lecture-studio`، وليس مستودعاً باسم شرطة أو اسماً افتراضياً.
 - راجع التدقيق الأصلي للمصدر `docs/PLATFORM_AUDIT.md` وREADME، بما فيهما حدود Supabase وEdge Functions وCloudflare Workers AI وGemini TTS والتصدير داخل المتصفح.
 - في الوجهة، أصبح OCR لصفحات PDF الممسوحة جزئياً مدعوماً على مستوى الصفحة: تُحفظ الصفحات ذات النص القابل للتحديد، ويُستكمل النص للصفحات الفارغة عند نجاح OCR وإمكانية مطابقة أرقام الصفحات. لا ينبغي وصفه بأنه OCR مضمون لكل ملف.
-- فحص Build check نجح على الالتزام `c914fe8de936ff00cf5c14247c6dc74c7d839820`. اختبار End-to-End Video & Audio Verification ما زال قيد التشغيل عند آخر تحقق؛ لم يُسجل نجاحه بعد.
+- فحص Build check نجح على الالتزام `c914fe8de936ff00cf5c14247c6dc74c7d839820` (run `48991186201`). واكتمل اختبار End-to-End Video & Audio Verification بنجاح على الالتزام نفسه (run `48991186134`): ثُبّتت الحزم، وشُغّل TTS والوسائط، وصُدّر فيديو MP4 فعلي لدرس Present Continuous، ثم رُفع ملف الناتج كأثر اختبار باسم `present-continuous-verified-video`.
 - ما يزال ربط Supabase الفعلي غير مكتمل: لا يوجد مشروع متصل أو مخطط مطبق أو تسجيل دخول سحابي أو مزامنة تلقائية للمحرر. لا تُنشأ موارد سحابية ولا تُضاف مفاتيح من دون بيانات مشروع المستخدم.
