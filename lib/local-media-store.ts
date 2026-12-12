@@ -74,6 +74,26 @@ export async function listProjectMedia(projectId: string): Promise<StoredLocalMe
   } finally { db.close(); }
 }
 
+export async function copySceneMedia(projectId: string, sourceSceneId: number, targetSceneId: number): Promise<StoredLocalMedia[]> {
+  if (sourceSceneId === targetSceneId) return [];
+  const sourceRecords = (await listProjectMedia(projectId)).filter((record) => record.sceneId === sourceSceneId);
+  if (!sourceRecords.length) return [];
+
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const copies = sourceRecords.map((record) => ({ ...record, sceneId: targetSceneId }));
+    for (const record of copies) store.put(record);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not duplicate the scene media."));
+      tx.onabort = () => reject(tx.error ?? new Error("Scene media duplication was interrupted."));
+    });
+    return copies;
+  } finally { db.close(); }
+}
+
 export async function deleteProjectMedia(projectId: string): Promise<void> {
   const db = await openDatabase();
   try {
