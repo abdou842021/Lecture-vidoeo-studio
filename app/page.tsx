@@ -8,6 +8,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
+import { deleteProjectMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -480,6 +481,44 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || currentProjectId.startsWith("bridge-")) return;
+    let cancelled = false;
+    const createdUrls: string[] = [];
+    void listProjectMedia(currentProjectId).then(records => {
+      if (cancelled) return;
+      const mediaFiles: Record<number, File> = {};
+      const audioFiles: Record<number, File> = {};
+      const sceneUpdates = new Map<number, Partial<Scene>>();
+      for (const record of records) {
+        const file = new File([record.blob], record.fileName, { type: record.mimeType });
+        const url = URL.createObjectURL(file);
+        createdUrls.push(url);
+        if (record.kind === "audio") {
+          audioFiles[record.sceneId] = file;
+          sceneUpdates.set(record.sceneId, { ...(sceneUpdates.get(record.sceneId) ?? {}), ttsAudioUrl: url, ttsAudioId: undefined, ttsVoice: file.name });
+        } else {
+          mediaFiles[record.sceneId] = file;
+          sceneUpdates.set(record.sceneId, { ...(sceneUpdates.get(record.sceneId) ?? {}), assetUrl: url, assetName: file.name, kind: record.kind });
+        }
+      }
+      setLocalMediaFiles(mediaFiles);
+      setLocalAudioFiles(audioFiles);
+      if (sceneUpdates.size) {
+        setScenes(current => current.map(scene => {
+          const update = sceneUpdates.get(scene.id);
+          return update ? { ...scene, ...update } : scene;
+        }));
+      }
+    }).catch(() => {
+      if (!cancelled) setNotice("Saved project media could not be restored from this browser. Reattach the missing files if needed.");
+    });
+    return () => {
+      cancelled = true;
+      createdUrls.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [hydrated, currentProjectId]);
+
+  useEffect(() => {
     if (!hydrated) return;
     setSaveStatus("saving");
     try {
@@ -622,6 +661,7 @@ export default function Home() {
   function deleteSavedProject(rec: SavedProjectRecord) {
     if (!window.confirm(`Delete project "${rec.name}"? This cannot be undone.`)) return;
     const remaining = projects.filter(p => p.id !== rec.id);
+    void deleteProjectMedia(rec.id).catch(() => setNotice("The project was deleted, but its locally stored media could not be cleared."));
     setProjects(remaining);
     try {
       localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: remaining[0]?.id || "default", items: remaining }));
@@ -922,20 +962,27 @@ export default function Home() {
     setNotice("Scene order updated.");
   }
 
-  function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
+  async function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
+    const projectId = currentProjectId;
+    const sceneId = selected.id;
+    try {
+      await saveLocalMedia(projectId, sceneId, kind, file);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save this file in this browser. Check available storage and try again.");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
     if (kind === "audio") {
-      const previewUrl = URL.createObjectURL(file);
-      setLocalAudioFiles(current => ({ ...current, [selected.id]: file }));
+      setLocalAudioFiles(current => ({ ...current, [sceneId]: file }));
       updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name });
-      setNotice(`Narration audio "${file.name}" attached to "${selected.title}".`);
+      setNotice(`Narration audio "${file.name}" attached and saved for this project.`);
       return;
     }
     if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
-    const previewUrl = URL.createObjectURL(file);
-    setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
+    setLocalMediaFiles(current => ({ ...current, [sceneId]: file }));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
-    setNotice(`${file.name} attached to "${selected.title}".`);
+    setNotice(`${file.name} attached and saved for this project.`);
   }
 
   async function previewSelectedVoice() {
