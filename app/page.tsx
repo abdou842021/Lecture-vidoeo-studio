@@ -8,7 +8,7 @@ import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace"
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
-import { deleteProjectMedia, deleteSceneMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
+import { copySceneMedia, deleteProjectMedia, deleteSceneMedia, listProjectMedia, saveLocalMedia } from "@/lib/local-media-store";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -923,14 +923,33 @@ export default function Home() {
     setFuture((items) => items.slice(1));
   }
 
-  function duplicateScene() {
+  async function duplicateScene() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
+    let copiedMedia;
+    try {
+      copiedMedia = await copySceneMedia(currentProjectId, selected.id, id);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Could not duplicate attached media: ${error.message}` : "Could not duplicate attached media. Try again.");
+      return;
+    }
+
     const copy = { ...selected, id, title: `${selected.title} copy` };
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
+    if (copiedMedia.length) {
+      const files = copiedMedia.map(record => ({
+        kind: record.kind,
+        file: new File([record.blob], record.fileName, { type: record.mimeType })
+      }));
+      const visualFile = files.find(item => item.kind === "image" || item.kind === "video")?.file;
+      const audioFile = files.find(item => item.kind === "audio")?.file;
+      if (visualFile) setLocalMediaFiles(current => ({ ...current, [id]: visualFile }));
+      if (audioFile) setLocalAudioFiles(current => ({ ...current, [id]: audioFile }));
+    }
     setActiveScene(id);
+    setNotice(copiedMedia.length ? "Scene duplicated with its saved media." : "Scene duplicated.");
   }
 
   function deleteScene() {
