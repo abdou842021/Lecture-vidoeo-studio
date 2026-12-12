@@ -436,4 +436,5 @@ test("scanned lecture PDFs use Gemini document OCR when no selectable text exist
   assert.match(route, /Configure GEMINI_API_KEY to OCR the scanned pages/);
   assert.match(route, /recognizedPages\.get\(index \+ 1\)/);
   assert.match(route, /if \(pages\[index\]\.trim\(\)\) continue/);
+  assert.match(route, /Selectable text was preserved, but OCR of scanned pages failed/);
 });
