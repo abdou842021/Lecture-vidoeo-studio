@@ -597,3 +597,40 @@ Commit: `628af651f73864001826edf53844e9a3787d7147`. A fresh workflow run for thi
 - Added checks that suggested bullets are inserted only into an empty bullet list, the original scene remains immutable, and unknown preset IDs are rejected.
 - Test commit: `4a5011ebf83c3bcdc7a69ac0f9413396ce94cbfa`.
 - CI verification for this commit and the register update is pending; do not mark these tests passed until the latest workflow runs complete.
+
+
+## Latest verified transfer and remaining-gap correction — 2026-12-12
+
+### Verification for the current migration head
+
+- Current head tested: `7352974525ac9dbb20c041cc508017f969eb42ad`.
+- Build workflow `48911680490`: **success**. Dependency installation, migrated-feature regression tests, dependency audit, Node syntax check, and `npm run build` all completed successfully.
+- Video/Audio E2E workflow `48911680614`: **success**. The real TTS + media + Remotion/FFmpeg MP4 verification completed and the verified MP4 artifact was uploaded.
+- These two checks refer to the same exact head SHA above. They do not establish browser/mobile acceptance or cloud persistence.
+
+### Source-to-target re-audit: do not misclassify implemented work as missing
+
+The following earlier open items are now present in the target code and should be treated as implemented at code/integration level, while retaining their stated manual acceptance boundaries:
+
+- **Educational quality preflight and export gate:** `lib/video-quality.ts`, `app/api/video/quality/route.ts`, and `app/page.tsx` are connected. The export path submits the exact current scene snapshot to the quality endpoint and refuses to start rendering when the returned report contains critical errors. Warnings remain visible for correction; this is not a policy that blocks every warning.
+- **Focused workspace navigation:** `components/StudioWorkspaceNav.tsx` supplies Edit, Media, Layouts/Motion, Audio, and Deliver workspaces, menu actions, and accessible tab/menu roles. The page wires these to the existing panels and dialogs. Responsive behavior, keyboard focus, touch interactions, and small-screen usability still require real-browser acceptance.
+- **Educational presets:** the target catalogue currently contains nine presets (including Key ideas); tests cover identity/content preservation, blank bullet insertion, diagram semantics, immutability, and unknown IDs. The earlier note describing eight presets is superseded.
+- **Theme selection:** target theme tokens are consumed by the editor inspector and the quality checker. Consistent visual parity across every editor surface and final MP4 still needs screenshot/render comparison.
+
+### Cloud-project behavior comparison
+
+A direct read of source `src/lib/cloud-studio.ts` and `src/lib/cloud-assets.ts` confirms that LectureCraft cloud behavior is substantially more than saving a project JSON: authenticated owner checks; create/update/list/load project records; stable scene IDs and scene-row upserts; deletion cleanup for removed scenes/assets; private media upload and expiring signed URLs; project music and per-scene image/video/narration persistence; source-file upload and extraction status; and cloud asset restoration.
+
+The target currently has browser-local project metadata plus IndexedDB media storage. Its Bridge/render filesystem is not an authenticated project library. Therefore this source capability remains **not transferred**: cloud authentication, multi-project server library, private object storage, owner-scoped access policies, signed asset delivery, source-file cloud retention, deletion cleanup, and cross-device recovery. Do not mark it complete by pointing to IndexedDB or render storage.
+
+This gap is blocked on provisioning a separate Lecture Video-owned backend (or another approved durable authenticated service), its schema/storage policies, and target credentials. The LectureCraft Supabase project and its credentials must not be reused or copied. No backend was provisioned and no credentials were created as part of this pass.
+
+### Remaining acceptance work
+
+1. Provision and implement the independent authenticated cloud project/asset service described above.
+2. Run browser acceptance for workspace navigation, mobile layout, keyboard/touch layer editing, context menus, timeline trimming/snapping, and undo/redo under concurrent async updates.
+3. Verify preview-to-MP4 parity for landscape, portrait, and square projects, including narration, background-music mix, captions, and attribution.
+4. Add/complete extraction fixtures for malformed Office archives, scanned-PDF warnings, long-document truncation, and media-provider failure/provenance edge cases.
+5. Verify project backup portability boundaries: JSON backup intentionally excludes binary local media; document this clearly in the UI or provide a separate media-package workflow before claiming full self-contained backup.
+
+No source files were modified or deleted. PR #8 remains unmerged.
