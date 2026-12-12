@@ -9,8 +9,12 @@ import {
   type CloudProjectSnapshot, type CloudProjectSummary, type CloudScene
 } from "@/lib/cloud-projects";
 
+type LocalProjectMigration = { localProjectId: string; cloudProjectId?: string; snapshot: CloudProjectSnapshot };
+
 type Props = {
   localProjectId: string;
+  localProjects: LocalProjectMigration[];
+  onBulkSaved: (updates: Array<{ localProjectId: string; cloudProjectId: string }>) => void;
   cloudProjectId?: string;
   snapshot: CloudProjectSnapshot;
   onSaved: (cloudProjectId: string) => void;
@@ -35,9 +39,9 @@ async function restoreFile(url: string, name: string, fallbackType: string): Pro
   return new File([blob], name, { type: blob.type || fallbackType, lastModified: Date.now() });
 }
 
-export default function CloudProjectLibrary({ localProjectId, cloudProjectId, snapshot, onSaved, onRestore }: Props) {
+export default function CloudProjectLibrary({ localProjectId, cloudProjectId, snapshot, localProjects, onSaved, onBulkSaved, onRestore }: Props) {
   const [projects, setProjects] = useState<CloudProjectSummary[]>([]);
-  const [busy, setBusy] = useState<"refresh" | "save" | "open" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"refresh" | "save" | "bulk" | "open" | "delete" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [sources, setSources] = useState<Array<{ id: string; file_name: string; size_bytes: number | null; extraction_status: string; extracted_text: string | null; download_url: string }>>([]);
@@ -72,6 +76,29 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
     } finally { setBusy(null); }
   }
 
+  async function migrateAllLocalProjects() {
+    if (!localProjects.length) { setMessage("There are no local projects to migrate."); return; }
+    setBusy("bulk"); setError(""); setMessage("");
+    const updates: Array<{ localProjectId: string; cloudProjectId: string }> = [];
+    const failures: string[] = [];
+    for (const local of localProjects) {
+      try {
+        const saved = await saveCloudProject(local.snapshot, local.localProjectId, local.cloudProjectId);
+        updates.push({ localProjectId: local.localProjectId, cloudProjectId: saved.cloudProjectId });
+        onBulkSaved([...updates]);
+      } catch (reason) {
+        failures.push(local.snapshot.name + ": " + (reason instanceof Error ? reason.message : "save failed"));
+      }
+    }
+    try { setProjects(await listCloudProjects()); } catch { /* Preserve migration result below. */ }
+    setBusy(null);
+    if (failures.length) {
+      setMessage("Migrated " + updates.length + " of " + localProjects.length + " local projects.");
+      setError("Some projects could not be migrated: " + failures.join(" · "));
+    } else {
+      setMessage("Successfully migrated all " + updates.length + " local projects and their browser-stored media.");
+    }
+  }
   async function openProject(project: CloudProjectSummary) {
     setBusy("open"); setError(""); setMessage("");
     const nextLocalId = `cloud-${project.id}`;
@@ -176,6 +203,9 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
         <CloudUpload size={14} />{busy === "save" ? "Saving…" : cloudProjectId ? "Update cloud copy" : "Save current project to cloud"}
       </button>
       <button type="button" onClick={() => void refresh()} disabled={busy !== null}>Refresh library</button>
+      <button type="button" onClick={() => void migrateAllLocalProjects()} disabled={busy !== null || localProjects.length === 0}>
+        <CloudUpload size={14} />{busy === "bulk" ? "Migrating local projects…" : "Migrate all local projects (" + localProjects.length + ")"}
+      </button>
     </div>
     {message && <p className="field-hint" role="status">{message}</p>}
     {error && <p className="field-hint" role="alert" style={{ color: "#b42318" }}>{error}</p>}
