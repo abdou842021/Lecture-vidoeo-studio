@@ -668,3 +668,11 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Export checks the media size before Base64 encoding to avoid needlessly allocating large strings.
 - Regression coverage was added for the portable export/import path. Build and real-media E2E workflows for head `82729773a8914b0c75dd8cba3fdaac444fa5175d` are currently running; the code is not marked verified until they finish.
 - Limitation: the portable package is JSON/Base64 and can be large; it is capped at 100 MB of binary media. This does not replace authenticated cloud sync or a resumable upload system.
+
+
+## CI runner repair for real video/audio verification — 2026-12-12
+
+- The portable-backup regression initially failed because its assertion expected an async function declaration, while the UI entry point intentionally starts an async inner task from a synchronous file-input handler. The assertion was corrected to match the actual implementation.
+- On the next run, all migrated-feature regression tests, dependency audit, Node syntax check, and production Next build passed.
+- The video/audio E2E job did not reach the application tests: Ubuntu 26.04 runner image's optional Microsoft apt feed returned HTTP 403 during `apt-get update`, preventing FFmpeg installation. The workflow now removes only that unrelated optional feed before installing FFmpeg and espeak-ng from Ubuntu's signed repositories.
+- A fresh E2E run is required to verify that this infrastructure correction works and that the real MP4 render completes.
