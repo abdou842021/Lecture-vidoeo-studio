@@ -676,3 +676,12 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - On the next run, all migrated-feature regression tests, dependency audit, Node syntax check, and production Next build passed.
 - The video/audio E2E job did not reach the application tests: Ubuntu 26.04 runner image's optional Microsoft apt feed returned HTTP 403 during `apt-get update`, preventing FFmpeg installation. The workflow now removes only that unrelated optional feed before installing FFmpeg and espeak-ng from Ubuntu's signed repositories.
 - A fresh E2E run is required to verify that this infrastructure correction works and that the real MP4 render completes.
+
+
+## English/Arabic interface foundation — 2026-12-12
+
+- Ported the source project's English/Arabic translation dictionary and persistent language preference into `lib/i18n.tsx`.
+- Added a root `I18nProvider`, an interface-language switch in the main toolbar, and connected the primary navigation labels (Projects, AI Director, AI Assistant, scene templates, media import/library, and voice generation) to the dictionary.
+- The language preference persists in localStorage and updates the document language and direction (LTR/RTL).
+- This is the localization foundation and primary-navigation coverage, not a claim that every inspector label, modal, help string, or child component has been translated. Full Arabic UI string coverage and RTL visual QA remain outstanding.
+- Regression coverage added for provider mounting and bilingual dictionary/navigation wiring; CI for the newest commit is pending.
