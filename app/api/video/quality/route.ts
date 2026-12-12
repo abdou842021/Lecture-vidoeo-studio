@@ -47,7 +47,7 @@ function normalizeCues(value: unknown): VideoScene["cues"] {
     const cue = isRecord(raw) ? raw : {};
     return {
       atMs: Number(cue.atMs),
-      kind: CUE_KINDS.includes(cue.kind as typeof CUE_KINDS[number]) ? cue.kind as VideoScene["cues"][number]["kind"] : "show-caption",
+      kind: CUE_KINDS.includes(cue.kind as typeof CUE_KINDS[number]) ? cue.kind as NonNullable<VideoScene["cues"]>[number]["kind"] : "show-caption",
       ...(typeof cue.target === "string" ? { target: cue.target.slice(0, 80) } : {}),
       ...(typeof cue.text === "string" ? { text: cue.text.slice(0, 300) } : {}),
     };
@@ -58,7 +58,7 @@ function normalizeGrammarVisual(value: unknown): VideoScene["grammarVisual"] {
   if (!isRecord(value) || !GRAMMAR_STAGES.includes(value.stage as typeof GRAMMAR_STAGES[number])) return undefined;
   const answer = isRecord(value.answer) ? value.answer : undefined;
   return {
-    stage: value.stage as VideoScene["grammarVisual"]["stage"],
+    stage: value.stage as NonNullable<VideoScene["grammarVisual"]>["stage"],
     translations: Array.isArray(value.translations) ? value.translations.slice(0, 12).map((item) => String(item).slice(0, 300)) : [],
     ...(answer ? {
       answer: {
