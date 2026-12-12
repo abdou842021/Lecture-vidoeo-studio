@@ -243,7 +243,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
-  const accent = scene.accent ?? "#82aaff";
+  const accent = scene.theme?.accent ?? scene.accent ?? "#82aaff";
 
   const hasMedia = Boolean(scene.mediaSrc);
   const resolvedLayout: SceneLayout =
@@ -251,7 +251,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
     (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
 
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
-  const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const fallbackTheme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const theme = scene.theme ? { bg: scene.theme.background, ink: scene.theme.foreground, subInk: scene.theme.muted } : fallbackTheme;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const caption = activeCaptionText(scene, frameMs);
