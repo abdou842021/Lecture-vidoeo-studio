@@ -49,6 +49,7 @@ export type AutoProduceOptions = {
   prompt?: string;
   lectureText?: string;
   language?: string;
+  teachingAudience?: string;
   voice?: string;
   rate?: string;
   sceneCount?: number;
@@ -144,6 +145,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
 
   const warnings: string[] = [];
   const requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
+  const teachingAudience = String(options.teachingAudience ?? "").trim().slice(0, 80);
+  const audienceHint = teachingAudience || "general learners (infer the appropriate level from the source)";
   const languageHint = options.language && options.language !== "auto"
     ? options.language
     : /[\u0600-\u06FF]/.test(prompt + " " + lectureText)
