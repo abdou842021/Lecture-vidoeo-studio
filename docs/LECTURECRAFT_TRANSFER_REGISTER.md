@@ -778,3 +778,12 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Updated regression expectations for the new mixed-PDF behavior and added an assertion for provider-failure fallback.
 - Commits: `7c3784d` (update prior OCR expectations), `41b8607` (preserve searchable text on OCR failure), `3d74037` (failure-fallback regression assertion).
 - Verification boundary: the previous Build check for head `7d149f7` failed because one test still asserted the superseded warning text (53 passed, 1 failed). That assertion was updated; the new commits require a fresh CI run. Do not treat this correction as verified until a new Build and E2E run completes.
+
+
+## Latest verification correction — 2026-12-12, head c17e213d
+
+- This entry supersedes earlier pending/failing verification notes for older heads. On exact head `c17e213d82e685c28a9292f3e3dcf92f54f7e2bf`, Build check run `48961923930` completed successfully: **54 tests passed, 0 failed**, dependency-audit step completed, Node syntax check passed, and the production Next.js build compiled successfully.
+- On the same exact head, Video/Audio E2E run `48961923912` completed successfully. The workflow generated Arabic and English audio, rendered the 7-scene Present Continuous MP4, verified a 76.80-second output containing video and audio streams, and uploaded the verified MP4 artifact.
+- Important provider boundary: the hosted Edge TTS endpoint returned HTTP 403 in CI; the test correctly exercised the configured local `espeak-ng` fallback. This verifies the fallback audio/render/export pipeline, but does not establish that the external Edge TTS service is currently reachable.
+- Pull request #8 description was corrected to report this exact head and these exact verification limits. The PR remains open, draft, and unmerged.
+- The latest successful automated checks do not close the remaining live-environment gaps: a separate Lecture Video-owned Supabase project and credentials, real cloud auth/RLS/storage/cross-device tests, and manual desktop/mobile browser acceptance remain outstanding.
