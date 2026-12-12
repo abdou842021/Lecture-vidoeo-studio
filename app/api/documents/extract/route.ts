@@ -116,12 +116,12 @@ async function extractPdf(buffer: Buffer) {
         // OCR the original PDF once, then merge only pages that had no selectable text.
         // Existing extracted text is never replaced by a less reliable OCR result.
         const ocr = await extractImageOcr(buffer, "application/pdf");
-        const pageMatches = [...ocr.text.matchAll(/(?:^|\\n)\\[Page\\s+(\\d+)\\]\\s*\\n([\\s\\S]*?)(?=\\n\\[Page\\s+\\d+\\]|$)/gi)];
+        const pageMatches = [...ocr.text.matchAll(/(?:^|\n)\[Page\s+(\d+)\]\s*\n([\s\S]*?)(?=\n\[Page\s+\d+\]|$)/gi)];
         const ocrPages = new Map<number, string>();
         for (const match of pageMatches) {
           const pageNumber = Number(match[1]);
           const pageText = match[2].trim();
-          if (Number.isInteger(pageNumber) && pageNumber > 0 && pageText && !/^\\[No selectable text\\]$/i.test(pageText)) {
+          if (Number.isInteger(pageNumber) && pageNumber > 0 && pageText && !/^\[No selectable text\]$/i.test(pageText)) {
             ocrPages.set(pageNumber, pageText);
           }
         }
