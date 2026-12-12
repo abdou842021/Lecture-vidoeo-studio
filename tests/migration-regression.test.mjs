@@ -502,6 +502,11 @@ test("AI Director carries a bounded learner-audience preference into lesson plan
   assert.match(director, /teachingAudience\?: string/);
   assert.match(director, /Target learner audience: \$\{audienceHint\}/);
   assert.match(director, /Adapt vocabulary, explanation depth, pacing, and examples/);
+  const i18n = await readFile(new URL("../lib/i18n.tsx", import.meta.url), "utf8");
+  assert.match(page, /t\("teachingAudience"\)/);
+  assert.match(page, /placeholder=\{t\("teachingAudienceHint"\)\}/);
+  assert.match(i18n, /teachingAudience: "Teaching audience \/ learner level"/);
+  assert.match(i18n, /teachingAudience: "الفئة المستهدفة \/ مستوى المتعلمين"/);
 });
 
 test("portable project manifests retain visual styling and scene transition settings", async () => {
