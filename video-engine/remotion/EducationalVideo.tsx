@@ -12,6 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
+import { GrammarLessonVisual } from "./GrammarLessonVisual";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -486,6 +487,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           ) : null}
         </>
       )}
+
+      {scene.grammarVisual ? <GrammarLessonVisual scene={scene} durationInFrames={scene.durationInFrames} /> : null}
 
       <VisualLayers layers={scene.layers} width={width} />
 
