@@ -452,3 +452,11 @@ test("media library supports relevance-ranked batch filling of missing scene med
   assert.match(library, /Find images/);
   assert.match(library, /Find video/);
 });
+
+
+test("batch media fill rejects weak matches and avoids reusing one source URL", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /asset\.matchScore >= 21 && asset\.matchLabel !== "Provider order"/);
+  assert.match(page, /const usedUrls = new Set\(scenes\.flatMap/);
+  assert.match(page, /!usedUrls\.has\(asset\.mediaUrl\)/);
+});
