@@ -416,3 +416,12 @@ test("applying an educational preset also applies its selected lesson theme", as
   assert.match(applyBlock, /themeId:\s*preset\.themeId/);
   assert.match(applyBlock, /accentColor:\s*preset\.accent/);
 });
+
+test("scanned lecture PDFs use Gemini document OCR when no selectable text exists", async () => {
+  const route = await readFile(new URL("../app/api/documents/extract/route.ts", import.meta.url), "utf8");
+  assert.match(route, /extractImageOcr\(buffer, "application\/pdf"\)/);
+  assert.match(route, /mimeType === "application\/pdf"/);
+  assert.match(route, /Separate pages with clear \[Page N\] markers/);
+  assert.match(route, /only selectable text was extracted from this mixed PDF/);
+  assert.match(route, /Configure GEMINI_API_KEY on the server to enable automatic PDF OCR/);
+});
