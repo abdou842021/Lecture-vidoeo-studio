@@ -386,3 +386,32 @@ export async function deleteCloudSourceFile(sourceFileId: string): Promise<void>
     if (storageError) throw storageError;
   }
 }
+
+export type CloudSourceFileSummary = {
+  id: string;
+  file_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  extraction_status: string;
+  extracted_text: string | null;
+  download_url: string;
+};
+
+export async function listCloudSourceFiles(projectId: string): Promise<CloudSourceFileSummary[]> {
+  const { client, user } = await requireUser();
+  const { data, error } = await client.from("source_files")
+    .select("id,file_name,mime_type,size_bytes,storage_path,extraction_status,extracted_text")
+    .eq("project_id", projectId).eq("owner_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return Promise.all((data ?? []).map(async row => {
+    const { data: signed, error: signedError } = await client.storage.from(BUCKET)
+      .createSignedUrl(row.storage_path, 3600, { download: row.file_name });
+    if (signedError || !signed?.signedUrl) throw new Error(`Could not create a private download link for "${row.file_name}".`);
+    return {
+      id: row.id, file_name: row.file_name, mime_type: row.mime_type,
+      size_bytes: row.size_bytes, extraction_status: row.extraction_status,
+      extracted_text: row.extracted_text, download_url: signed.signedUrl
+    };
+  }));
+}
