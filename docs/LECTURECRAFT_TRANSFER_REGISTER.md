@@ -588,3 +588,12 @@ Reviewed destination `app/api/documents/extract/route.ts` against source `src/li
 Updated the PDF loop so every acquired page is cleaned up in its own `finally`, while the document remains protected by the outer `finally`. The returned `pages` count now reports pages actually processed before a text-size cutoff rather than the PDF's total page count. This makes response metadata accurate for truncated extraction.
 
 Commit: `628af651f73864001826edf53844e9a3787d7147`. A fresh workflow run for this commit has not yet appeared in the available run listing, so this change is recorded as implemented but not CI-verified. OCR still depends on a server-side `GEMINI_API_KEY`; scanned PDF pages are warned about but are not automatically OCR-processed by this route.
+
+
+## Educational preset acceptance coverage — 2026-12-12
+
+- Compared the eight target-native teaching presets with their intended source behavior: concept, definition, process, comparison, cause/effect, worked example, recap, and question/reveal.
+- Added regression coverage proving every preset preserves scene identity, existing title/narration/media/bullets/overlay layers, and never shortens the scene below its suggested duration.
+- Added checks that suggested bullets are inserted only into an empty bullet list, the original scene remains immutable, and unknown preset IDs are rejected.
+- Test commit: `4a5011ebf83c3bcdc7a69ac0f9413396ce94cbfa`.
+- CI verification for this commit and the register update is pending; do not mark these tests passed until the latest workflow runs complete.
