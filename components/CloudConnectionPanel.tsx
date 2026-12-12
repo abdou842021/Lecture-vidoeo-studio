@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { getStudioSupabase } from "@/lib/supabase-browser";
 
 type Check = { label: string; ok: boolean; detail: string };
@@ -32,7 +32,7 @@ export default function CloudConnectionPanel() {
     return () => { active = false; data.subscription.unsubscribe(); };
   }, [supabase]);
 
-  async function signIn(event: React.FormEvent<HTMLFormElement>) {
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     setBusy(true); setMessage("");
