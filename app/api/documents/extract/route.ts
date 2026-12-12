@@ -21,7 +21,7 @@ async function extractImageOcr(buffer: Buffer, mimeType: string) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "Image OCR requires GEMINI_API_KEY on the server. Add GEMINI_API_KEY in project secrets or upload a searchable PDF, DOCX, PPTX, or TXT file."
+      "Visual document OCR requires GEMINI_API_KEY on the server. Add GEMINI_API_KEY in project secrets or upload a text-searchable document."
     );
   }
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
@@ -35,7 +35,7 @@ async function extractImageOcr(buffer: Buffer, mimeType: string) {
           role: "user",
           parts: [
             {
-              text: "Transcribe all visible text, headings, lists, and tables from this lecture image accurately in reading order (preserve Arabic or English). Do not summarize or invent any text."
+              text: "Transcribe all visible text, headings, lists, and tables from this lecture document or page image accurately in reading order (preserve Arabic or English). For PDFs, preserve page order and mark page boundaries. Do not summarize or invent any text."
             },
             {
               inlineData: {
@@ -52,7 +52,7 @@ async function extractImageOcr(buffer: Buffer, mimeType: string) {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(payload?.error?.message || `Image OCR failed (HTTP ${response.status}).`);
+    throw new Error(payload?.error?.message || `Visual document OCR failed (HTTP ${response.status}).`);
   }
   const text = payload?.candidates?.[0]?.content?.parts
     ?.map((part: { text?: string }) => (typeof part.text === "string" ? part.text : ""))
@@ -96,8 +96,56 @@ async function extractPdf(buffer: Buffer) {
       }
     }
   } finally { await pdf.destroy(); }
-  if (pages.every(page => !page.trim())) warnings.push("No selectable text was found. This may be a scanned/image-only PDF; upload page images with GEMINI_API_KEY configured for OCR.");
-  else if (pages.some(page => !page.trim())) warnings.push("Some pages contain no selectable text and may consist of scanned images.");
+  if (pages.every(page => !page.trim())) {
+    warnings.push("No selectable text was found; this PDF appears to be scanned or image-only.");
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const ocr = await extractImageOcr(buffer, "application/pdf");
+        warnings.push(...ocr.warnings, "The scanned PDF was transcribed by Gemini Vision. Review the extracted text against the original pages before relying on it.");
+        return { text: ocr.text, pages: pdf.numPages, warnings };
+      } catch (error) {
+        warnings.push(`Automatic scanned-PDF OCR did not complete: ${error instanceof Error ? error.message : "unknown OCR error"}`);
+      }
+    } else {
+      warnings.push("Automatic scanned-PDF OCR is unavailable until GEMINI_API_KEY is configured on the server.");
+    }
+  } else if (pages.some(page => !page.trim())) {
+    const missingPages = pages.map((page, index) => page.trim() ? -1 : index + 1).filter((page) => page > 0);
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        // OCR the original PDF once, then merge only pages that had no selectable text.
+        // Existing extracted text is never replaced by a less reliable OCR result.
+        const ocr = await extractImageOcr(buffer, "application/pdf");
+        const pageMatches = [...ocr.text.matchAll(/(?:^|\n)\[Page\s+(\d+)\]\s*\n([\s\S]*?)(?=\n\[Page\s+\d+\]|$)/gi)];
+        const ocrPages = new Map<number, string>();
+        for (const match of pageMatches) {
+          const pageNumber = Number(match[1]);
+          const pageText = match[2].trim();
+          if (Number.isInteger(pageNumber) && pageNumber > 0 && pageText && !/^\[No selectable text\]$/i.test(pageText)) {
+            ocrPages.set(pageNumber, pageText);
+          }
+        }
+        let recovered = 0;
+        for (const pageNumber of missingPages) {
+          const recognized = ocrPages.get(pageNumber);
+          if (recognized) {
+            pages[pageNumber - 1] = recognized;
+            recovered++;
+          }
+        }
+        if (recovered) {
+          warnings.push(...ocr.warnings, `Gemini Vision recovered text from ${recovered} scanned page(s) while preserving selectable text on the other pages.`);
+        }
+        if (recovered < missingPages.length) {
+          warnings.push(`OCR could not confidently map all scanned pages. Recovered ${recovered} of ${missingPages.length}; the remaining pages are marked as having no selectable text.`);
+        }
+      } catch (error) {
+        warnings.push(`OCR for scanned pages did not complete: ${error instanceof Error ? error.message : "unknown OCR error"}`);
+      }
+    } else {
+      warnings.push("Some pages contain no selectable text and may be scanned images. Configure GEMINI_API_KEY to attempt page-aware OCR for those pages.");
+    }
+  }
   return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pdf.numPages, warnings };
 }
 
@@ -159,7 +207,7 @@ export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, or image file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, Markdown, CSV, or image file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
@@ -183,8 +231,10 @@ export async function POST(request: NextRequest) {
       if (buffer.subarray(0, 2).toString() !== "PK") return NextResponse.json({ error: "The file does not appear to be a valid PowerPoint package." }, { status: 400 });
       const extracted = extractPptx(buffer);
       text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
-    } else if (extension === "txt") {
+    } else if (extension === "txt" || extension === "md" || extension === "csv") {
       text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+      if (extension === "md") warnings.push("Markdown formatting markers are preserved as text; embedded images and linked files are not downloaded.");
+      if (extension === "csv") warnings.push("CSV rows are preserved as text; spreadsheet formulas and cell formatting are not evaluated.");
     } else if (extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp") {
       const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       const ocr = await extractImageOcr(buffer, mimeType);
@@ -194,7 +244,7 @@ export async function POST(request: NextRequest) {
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, TXT, or PNG/JPG/WebP images." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF, DOCX, PPTX, TXT, MD, CSV, or PNG/JPG/WebP images." }, { status: 415 });
     }
 
     text = cleanText(text);

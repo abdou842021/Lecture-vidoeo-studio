@@ -11,6 +11,8 @@
     "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
   },
   "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
     "lucide-react": "^0.468.0",
     "next": "^15.5.27",
     "react": "^19.0.0",

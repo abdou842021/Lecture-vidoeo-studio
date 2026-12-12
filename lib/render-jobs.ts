@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
+import { getLessonTheme } from "@/lib/lecturecraft-presets";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 export type RenderJob = {
@@ -105,6 +106,30 @@ export function validateProjectPayload(project: Record<string, any>) {
       throw new Error("A scene contains an unsupported diagram type.");
     }
     delete scene.audioSrc;
+
+    if (scene.layers !== undefined) {
+      if (!Array.isArray(scene.layers) || scene.layers.length > 30) {
+        throw new Error("A scene may contain at most 30 visual layers.");
+      }
+      const layerIds = new Set<string>();
+      for (const layer of scene.layers) {
+        const id = String(layer?.id ?? "");
+        if (!id || layerIds.has(id)) throw new Error("Visual layer IDs must be unique and non-empty.");
+        layerIds.add(id);
+        if (typeof layer.text !== "string" || layer.text.length > 1000 ||
+            ![layer.x, layer.y, layer.width, layer.height, layer.fontSize, layer.opacity, layer.rotation, layer.zIndex].every(Number.isFinite) ||
+            layer.x < 0 || layer.x > 100 || layer.y < 0 || layer.y > 100 ||
+            layer.width < 1 || layer.width > 100 || layer.height < 1 || layer.height > 100 ||
+            layer.fontSize < 8 || layer.fontSize > 120 || layer.opacity < 0 || layer.opacity > 1 ||
+            Math.abs(layer.rotation) > 180 || layer.zIndex < 0 || layer.zIndex > 1000) {
+          throw new Error("A visual layer contains invalid dimensions, position, or style values.");
+        }
+        if (!["text", "callout", "shape", "image", "sticker"].includes(String(layer.kind)) ||
+            !["start", "center", "end"].includes(String(layer.align))) {
+          throw new Error("A visual layer contains an unsupported type or alignment.");
+        }
+      }
+    }
 
     const seconds = durationSeconds(scene?.duration);
     if (seconds === null || typeof scene.title !== "string" || typeof scene.description !== "string" || typeof scene.visualText !== "string") {
@@ -215,6 +240,12 @@ export async function startRender(
     }
 
     for (const scene of scenes) {
+      if (typeof scene.themeId === "string") {
+        const theme = getLessonTheme(scene.themeId);
+        scene.theme = { background: theme.background, surface: theme.surface, foreground: theme.foreground, muted: theme.muted, accent: theme.accent, rule: theme.rule, diagramPalette: [...theme.diagramPalette] };
+      } else {
+        delete scene.theme;
+      }
       const file = files.get(Number(scene.id));
       const attachedAudio = audioFiles.get(Number(scene.id));
 

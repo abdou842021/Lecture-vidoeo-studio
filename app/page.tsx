@@ -3,12 +3,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
+import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import { CloudConnectionPanel } from "@/components/CloudConnectionPanel";
+import CloudSourceFilesPanel from "@/components/CloudSourceFilesPanel";
+import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
+import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
+import { saveCloudProjectSnapshot } from "@/lib/cloud/snapshot";
+import { deleteCloudProjectMusic, persistSessionMediaToCloud } from "@/lib/cloud/assets";
+import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
+import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
+import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
+import { copySceneMedia, deleteProjectMedia, deleteProjectMusic, deleteSceneMedia, listProjectMedia, saveLocalMedia, saveProjectMusic } from "@/lib/local-media-store";
 import {
-  AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
+  AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard, CloudDownload,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
-  Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
+  Play, SkipBack, SkipForward, Rewind, FastForward, CircleStop, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
   X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical
 } from "lucide-react";
@@ -25,6 +36,13 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type GrammarVisual = { stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice"; translations: string[]; answer?: { english: string; arabic: string; revealAtMs: number } };
+type VisualLayer = {
+  id: string; kind: "text" | "callout"; text: string; x: number; y: number;
+  width: number; height: number; fontSize: number; color: string; backgroundColor: string;
+  opacity: number; rotation: number; zIndex: number; align: "start" | "center" | "end";
+  visible?: boolean; locked?: boolean;
+};
 
 type Scene = {
   id: number;
@@ -44,6 +62,9 @@ type Scene = {
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
+  imageStoragePath?: string;
+  videoStoragePath?: string;
+  narrationAudioStoragePath?: string;
   assetSourceUrl?: string;
   assetProvider?: string;
   assetLicense?: string;
@@ -58,6 +79,9 @@ type Scene = {
   narrationPitch?: string;
   audioDurationSec?: number;
   captions?: CaptionCue[];
+  grammarVisual?: GrammarVisual;
+  layers?: VisualLayer[];
+  themeId?: "clear-light" | "calm-blue" | "high-contrast" | "dark-lecture";
   background: string;
   transition: TransitionKind;
 };
@@ -114,13 +138,15 @@ const initialScenes: Scene[] = [
 ];
 
 const PRESENT_CONTINUOUS_SCENES: Scene[] = [
-  { id: 101, title: "Introduction", duration: "00:10", kind: "title", layout: "hero-title", description: "Welcome to our English grammar lesson on the Present Continuous tense. Today we will learn when to use it, how to form sentences, negatives, and questions.", visualText: "Present Continuous Tense", background: "navy", transition: "fade", accentColor: "#82aaff" },
-  { id: 102, title: "When Do We Use It?", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "cards", description: "Use the Present Continuous for actions happening right now at the moment of speaking, temporary situations around now, and planned near-future arrangements.", visualText: "Actions happening right now", bullets: ["Actions right now", "Temporary situations", "Near-future plans"], background: "blue", transition: "slide", accentColor: "#55c7ad" },
-  { id: 103, title: "Sentence Structure", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "flowchart", description: "Form the affirmative with the subject, followed by am, is, or are, plus the base verb ending in i-n-g. Use am with I, is with he, she, or it, and are with you, we, or they.", visualText: "Subject + am / is / are + Verb-ing", bullets: ["Subject (I / He / They)", "am / is / are", "Base Verb + ing"], background: "navy", transition: "zoom", accentColor: "#82aaff" },
-  { id: 104, title: "Everyday Examples", duration: "00:11", kind: "text", layout: "recap-checklist", description: "For example: I am studying English right now. She is reading a book in the library. They are playing football in the park.", visualText: "I am studying · She is reading · They are playing", bullets: ["I am studying English now", "She is reading a book", "They are playing football"], background: "light", transition: "fade", accentColor: "#38bdf8" },
-  { id: 105, title: "Negative Form", duration: "00:10", kind: "diagram", layout: "diagram-visual", diagramType: "comparison", description: "To make a negative sentence, simply add not after am, is, or are. For example: I am not sleeping. He is not watching television.", visualText: "Subject + am / is / are + NOT + Verb-ing", bullets: ["Affirmative: She is working", "Negative: She is not working"], background: "dark", transition: "wipe", accentColor: "#f2bd68" },
-  { id: 106, title: "Question Form", duration: "00:11", kind: "diagram", layout: "diagram-visual", diagramType: "timeline", description: "To ask a question, move am, is, or are before the subject. Are you listening carefully? Is she working on the project today?", visualText: "Am / Is / Are + Subject + Verb-ing?", bullets: ["Start with Am / Is / Are", "Add the Subject", "Finish with Verb-ing?"], background: "blue", transition: "slide", accentColor: "#55c7ad" },
-  { id: 107, title: "Conclusion & Review", duration: "00:10", kind: "caption", layout: "quote-spotlight", description: "Remember the formula: am, is, or are plus verb-ing. Try writing three sentences describing what is happening around you right now.", visualText: "Practice: What are you doing right now?", background: "navy", transition: "fade", accentColor: "#f2bd68" }
+  { id: 101, title: "Introduction", duration: "00:10", kind: "title", layout: "hero-title", description: "Welcome to our English grammar lesson on the Present Continuous tense. Today we will learn when to use it, how to form sentences, negatives, and questions.", visualText: "Present Continuous Tense", grammarVisual: { stage: "title", translations: ["نتحدث عن حدث يجري الآن أو خلال هذه الفترة."] }, background: "navy", transition: "fade", accentColor: "#82aaff" },
+  { id: 102, title: "When Do We Use It?", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "cards", description: "Use the Present Continuous for actions happening right now at the moment of speaking, temporary situations around now, and planned near-future arrangements.", visualText: "Actions happening right now", bullets: ["Actions right now", "Temporary situations", "Near-future plans"], grammarVisual: { stage: "usage", translations: ["حدث يقع في لحظة الكلام.", "حالة مؤقتة في الفترة الحالية.", "ترتيبات مستقبلية قريبة."] }, background: "blue", transition: "slide", accentColor: "#55c7ad" },
+  { id: 103, title: "Sentence Structure", duration: "00:12", kind: "diagram", layout: "diagram-visual", diagramType: "flowchart", description: "Form the affirmative with the subject, followed by am, is, or are, plus the base verb ending in i-n-g. Use am with I, is with he, she, or it, and are with you, we, or they.", visualText: "Subject + am / is / are + Verb-ing", bullets: ["Subject (I / He / They)", "am / is / are", "Base Verb + ing"], grammarVisual: { stage: "formula", translations: ["الفاعل", "فعل be المناسب", "الفعل مضافاً إليه ing"] }, background: "navy", transition: "zoom", accentColor: "#82aaff" },
+  { id: 104, title: "Everyday Examples", duration: "00:11", kind: "text", layout: "recap-checklist", description: "For example: I am studying English right now. She is reading a book in the library. They are playing football in the park.", visualText: "I am studying · She is reading · They are playing", bullets: ["I am studying English now", "She is reading a book", "They are playing football"], grammarVisual: { stage: "affirmative", translations: ["أنا أدرس الإنجليزية الآن.", "هي تقرأ كتاباً.", "هم يلعبون كرة القدم."] }, background: "light", transition: "fade", accentColor: "#38bdf8" },
+  { id: 105, title: "Negative Form", duration: "00:10", kind: "diagram", layout: "diagram-visual", diagramType: "comparison", description: "To make a negative sentence, simply add not after am, is, or are. For example: I am not sleeping. He is not watching television.", visualText: "Subject + am / is / are + NOT + Verb-ing", bullets: ["Affirmative: She is working", "Negative: She is not working"], grammarVisual: { stage: "negative", translations: ["الإثبات: هي تعمل.", "النفي: هي لا تعمل."] }, background: "dark", transition: "wipe", accentColor: "#f2bd68" },
+  { id: 106, title: "Question Form", duration: "00:11", kind: "diagram", layout: "diagram-visual", diagramType: "timeline", description: "To ask a question, move am, is, or are before the subject. Are you listening carefully? Is she working on the project today?", visualText: "Am / Is / Are + Subject + Verb-ing?", bullets: ["Start with Am / Is / Are", "Add the Subject", "Finish with Verb-ing?"], grammarVisual: { stage: "question", translations: ["ابدأ بـ am أو is أو are.", "أضف الفاعل.", "اختم بالفعل المنتهي بـ ing."] }, background: "blue", transition: "slide", accentColor: "#55c7ad" },
+  { id: 107, title: "Time Expressions", duration: "00:08", kind: "text", layout: "recap-checklist", description: "Common time expressions are now, right now, and at the moment. They help us recognize the present continuous.", visualText: "Words that signal the present continuous", bullets: ["now", "right now", "at the moment"], grammarVisual: { stage: "keywords", translations: ["الآن", "الآن تماماً", "في هذه اللحظة"] }, background: "navy", transition: "fade", accentColor: "#f2bd68" },
+  { id: 108, title: "Spelling with -ing", duration: "00:10", kind: "text", layout: "recap-checklist", description: "When adding ing, make becomes making, run becomes running with a doubled n, and write becomes writing without the final e.", visualText: "How verbs change before -ing", bullets: ["make → making", "run → running", "write → writing"], grammarVisual: { stage: "spelling", translations: ["نحذف e النهائية ثم نضيف ing.", "نضاعف الحرف الأخير n ثم نضيف ing.", "نحذف e النهائية ثم نضيف ing."] }, background: "light", transition: "slide", accentColor: "#38bdf8" },
+  { id: 109, title: "Your Turn", duration: "00:10", kind: "text", layout: "quote-spotlight", description: "Complete the sentence: They blank play football now. Pause and think before the answer appears.", visualText: "Complete the sentence", bullets: ["They ___ (play) football now."], grammarVisual: { stage: "practice", translations: ["هم يلعبون كرة القدم الآن."], answer: { english: "They are playing football now.", arabic: "هم يلعبون كرة القدم الآن.", revealAtMs: 4000 } }, background: "blue", transition: "fade", accentColor: "#55c7ad" }
 ];
 
 const toolItems = [
@@ -188,10 +214,18 @@ export default function Home() {
   const [showDirectorModal, setShowDirectorModal] = useState(false);
   const [showBridgeModal, setShowBridgeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+  const [cloudProjectIdInput, setCloudProjectIdInput] = useState("");
+  const [cloudProjectId, setCloudProjectId] = useState("");
+  const [showCloudSourcesModal, setShowCloudSourcesModal] = useState(false);
+  const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
+  const [cloudSaveBusy, setCloudSaveBusy] = useState(false);
+  const [cloudMusicSynced, setCloudMusicSynced] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
+  const [timelineTrimPreview, setTimelineTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
+  const [sceneContextMenu, setSceneContextMenu] = useState<{ sceneId: number; x: number; y: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
@@ -211,6 +245,9 @@ export default function Home() {
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
   const [directorBusy, setDirectorBusy] = useState(false);
+  const [cloudAnalysisBusy, setCloudAnalysisBusy] = useState(false);
+  const [cloudAnalysis, setCloudAnalysis] = useState<LectureAnalysisResult | null>(null);
+  const [cloudAnalysisProvider, setCloudAnalysisProvider] = useState<"grok" | "gemini">("grok");
   const [assistantInstruction, setAssistantInstruction] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [assistantProposal, setAssistantProposal] = useState<{ explanation: string; scope: string; proposedScenes: Scene[]; provider: string } | null>(null);
@@ -228,6 +265,8 @@ export default function Home() {
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const timelineTrimRef = useRef<{ sceneId: number; pointerId: number; startX: number; initialMs: number; nextMs: number } | null>(null);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
@@ -291,6 +330,109 @@ export default function Home() {
     window.addEventListener("keydown", handleSettingsKeyDown);
     return () => window.removeEventListener("keydown", handleSettingsKeyDown);
   }, [showSettingsModal]);
+
+  useEffect(() => {
+    const handleEditorShortcuts = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      const commitShortcut = (next: Scene[]) => {
+        if (editTimerRef.current) clearTimeout(editTimerRef.current);
+        editTimerRef.current = null;
+        editGroupRef.current = false;
+        setHistory(items => [...items.slice(-29), scenes]);
+        setFuture([]);
+        setScenes(next);
+      };
+      const redoShortcut = () => {
+        if (!future.length) return;
+        event.preventDefault();
+        setHistory(items => [...items, scenes]);
+        setScenes(future[0]);
+        setFuture(items => items.slice(1));
+      };
+
+      // Media-player keyboard controls adapted from Studio Craft's playback commands.
+      if (!modifier && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === "k" || event.code === "Space") {
+          event.preventDefault();
+          if (!ttsBusy) void playSyncedFullLesson();
+          return;
+        }
+        if (key === "j" || key === "l") {
+          event.preventDefault();
+          seekCurrentScene(key === "j" ? -10 : 10);
+          return;
+        }
+        if (key === "[") {
+          event.preventDefault();
+          movePlaybackScene(-1);
+          return;
+        }
+        if (key === "]") {
+          event.preventDefault();
+          movePlaybackScene(1);
+          return;
+        }
+        if (key === "x") {
+          event.preventDefault();
+          stopLessonPreview();
+          return;
+        }
+      }
+
+      if (modifier && event.key.toLowerCase() === "z") {
+        if (event.shiftKey) { redoShortcut(); return; }
+        if (!history.length) return;
+        event.preventDefault();
+        if (editTimerRef.current) clearTimeout(editTimerRef.current);
+        editTimerRef.current = null;
+        editGroupRef.current = false;
+        setFuture(items => [scenes, ...items]);
+        setScenes(history[history.length - 1]);
+        setHistory(items => items.slice(0, -1));
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") { redoShortcut(); return; }
+      if (modifier && event.key.toLowerCase() === "d" && selected) {
+        event.preventDefault();
+        const id = Math.max(0, ...scenes.map(scene => scene.id)) + 1;
+        const copy = { ...selected, id, title: `${selected.title} copy` };
+        const next = [...scenes]; next.splice(activeIndex + 1, 0, copy);
+        commitShortcut(next); setActiveScene(id); return;
+      }
+      if (event.altKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        const to = activeIndex + (event.key === "ArrowUp" ? -1 : 1);
+        if (to < 0 || to >= scenes.length) return;
+        event.preventDefault();
+        const next = [...scenes]; [next[activeIndex], next[to]] = [next[to], next[activeIndex]];
+        commitShortcut(next); return;
+      }
+      if (event.altKey && event.shiftKey && selected && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        const current = durationSeconds(selected.duration);
+        const minSeconds = selected.audioDurationSec ? Math.ceil(selected.audioDurationSec + 0.35) : 1;
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const nextSeconds = Math.min(1800, Math.max(minSeconds, current + delta));
+        if (nextSeconds !== current) commitShortcut(scenes.map(scene => scene.id === selected.id ? { ...scene, duration: formatDuration(nextSeconds) } : scene));
+        return;
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && selected) {
+        if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
+        event.preventDefault();
+        if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+        void deleteSceneMedia(currentProjectId, activeScene).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
+        setLocalMediaFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
+        setLocalAudioFiles(current => { const next = { ...current }; delete next[activeScene]; return next; });
+        const next = scenes.filter(scene => scene.id !== activeScene);
+        commitShortcut(next); setActiveScene(next[Math.max(0, activeIndex - 1)].id);
+      }
+    };
+    window.addEventListener("keydown", handleEditorShortcuts);
+    return () => window.removeEventListener("keydown", handleEditorShortcuts);
+  }, [scenes, history, future, selected, activeIndex, activeScene, playing, ttsBusy, selectedAudioSrc]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
@@ -388,6 +530,48 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || currentProjectId.startsWith("bridge-")) return;
+    let cancelled = false;
+    const createdUrls: string[] = [];
+    void listProjectMedia(currentProjectId).then(records => {
+      if (cancelled) return;
+      const mediaFiles: Record<number, File> = {};
+      const audioFiles: Record<number, File> = {};
+      const sceneUpdates = new Map<number, Partial<Scene>>();
+      for (const record of records) {
+        const file = new File([record.blob], record.fileName, { type: record.mimeType });
+        if (record.kind === "music") {
+          setBgMusicFile(file);
+          continue;
+        }
+        const url = URL.createObjectURL(file);
+        createdUrls.push(url);
+        if (record.kind === "audio") {
+          audioFiles[record.sceneId] = file;
+          sceneUpdates.set(record.sceneId, { ...(sceneUpdates.get(record.sceneId) ?? {}), ttsAudioUrl: url, ttsAudioId: undefined, ttsVoice: file.name });
+        } else {
+          mediaFiles[record.sceneId] = file;
+          sceneUpdates.set(record.sceneId, { ...(sceneUpdates.get(record.sceneId) ?? {}), assetUrl: url, assetName: file.name, kind: record.kind });
+        }
+      }
+      setLocalMediaFiles(mediaFiles);
+      setLocalAudioFiles(audioFiles);
+      if (sceneUpdates.size) {
+        setScenes(current => current.map(scene => {
+          const update = sceneUpdates.get(scene.id);
+          return update ? { ...scene, ...update } : scene;
+        }));
+      }
+    }).catch(() => {
+      if (!cancelled) setNotice("Saved project media could not be restored from this browser. Reattach the missing files if needed.");
+    });
+    return () => {
+      cancelled = true;
+      createdUrls.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [hydrated, currentProjectId]);
+
+  useEffect(() => {
     if (!hydrated) return;
     setSaveStatus("saving");
     try {
@@ -482,8 +666,163 @@ export default function Home() {
     };
   }, [playing, activeScene, scenes, selectedAudioSrc]);
 
+  async function restoreCloudProject(projectId?: string) {
+    setCloudRestoreBusy(true);
+    try {
+      const cloud = projectId?.trim()
+        ? await loadCloudStudioProject(projectId.trim())
+        : await loadLatestCloudStudioProject();
+      if (!cloud) {
+        setNotice("No cloud project was found for this account.");
+        return;
+      }
+
+      const restoredScenes: Scene[] = (cloud.scenes as Array<Record<string, unknown>>).map((raw, index) => {
+        const title = typeof raw.title === "string" ? raw.title : `Scene ${index + 1}`;
+        const imageUrl = typeof raw.imageUrl === "string" ? raw.imageUrl : undefined;
+        const videoUrl = typeof raw.videoUrl === "string" ? raw.videoUrl : undefined;
+        const narrationUrl = typeof raw.narrationAudioUrl === "string" ? raw.narrationAudioUrl : undefined;
+        const sourceKind = raw.kind;
+        const kind: SceneKind = ["title", "text", "diagram", "image", "video", "audio", "caption"].includes(String(sourceKind))
+          ? sourceKind as SceneKind
+          : videoUrl ? "video" : imageUrl ? "image" : narrationUrl ? "audio" : "text";
+        const allowedLayouts: SceneLayout[] = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
+        const layout = allowedLayouts.includes(raw.layout as SceneLayout) ? raw.layout as SceneLayout
+          : kind === "title" ? "hero-title" : kind === "diagram" ? "diagram-visual"
+          : kind === "image" || kind === "video" ? "split-media"
+          : kind === "caption" ? "quote-spotlight" : "recap-checklist";
+        const allowedTransitions: TransitionKind[] = ["fade", "slide", "zoom", "wipe", "none"];
+        const transition = allowedTransitions.includes(raw.transition as TransitionKind) ? raw.transition as TransitionKind : "fade";
+        const theme = ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(raw.themeId))
+          ? raw.themeId as Scene["themeId"] : undefined;
+        const durationMs = Number(raw.durationMs);
+        const duration = typeof raw.duration === "string" ? raw.duration
+          : formatDuration(Number.isFinite(durationMs) ? durationMs / 1000 : 15);
+        const bullets = Array.isArray(raw.bullets) ? raw.bullets.filter((item): item is string => typeof item === "string") : [];
+        const captions = Array.isArray(raw.captions) ? raw.captions as CaptionCue[] : undefined;
+        return {
+          ...(raw as unknown as Partial<Scene>),
+          id: index + 1,
+          title,
+          duration,
+          kind,
+          layout,
+          description: typeof raw.description === "string" ? raw.description : typeof raw.script === "string" ? raw.script : "",
+          visualText: typeof raw.visualText === "string" ? raw.visualText : typeof raw.caption === "string" ? raw.caption : title,
+          bullets,
+          assetUrl: videoUrl ?? imageUrl ?? (typeof raw.assetUrl === "string" ? raw.assetUrl : undefined),
+          assetName: typeof raw.assetName === "string" ? raw.assetName : imageUrl || videoUrl ? title + " media" : undefined,
+          imageStoragePath: typeof raw.imageStoragePath === "string" ? raw.imageStoragePath : undefined,
+          videoStoragePath: typeof raw.videoStoragePath === "string" ? raw.videoStoragePath : undefined,
+          narrationAudioStoragePath: typeof raw.narrationAudioStoragePath === "string" ? raw.narrationAudioStoragePath : undefined,
+          ttsAudioUrl: narrationUrl ?? (typeof raw.ttsAudioUrl === "string" ? raw.ttsAudioUrl : undefined),
+          ttsVoice: typeof raw.ttsVoice === "string" ? raw.ttsVoice : typeof raw.voice === "string" ? raw.voice : undefined,
+          themeId: theme,
+          captions,
+          background: typeof raw.background === "string" ? raw.background : theme === "calm-blue" ? "blue" : theme === "clear-light" ? "light" : "navy",
+          transition,
+          accentColor: typeof raw.accentColor === "string" ? raw.accentColor : "#82aaff",
+        };
+      });
+
+      if (!restoredScenes.length) throw new Error("The selected cloud project contains no scenes.");
+      setCurrentProjectId(`cloud-${cloud.id}`);
+      setCloudProjectId(cloud.id);
+      setProjectName(cloud.name || "Cloud educational video");
+      setAspectRatio(cloud.aspectRatio === "9:16" || cloud.aspectRatio === "1:1" ? cloud.aspectRatio : "16:9");
+      setMusicVolume(typeof cloud.musicVolume === "number" ? Math.min(0.8, Math.max(0, cloud.musicVolume)) : 0.18);
+      let restoredMusicFile: File | undefined;
+      let musicRestoreWarning = false;
+      if (cloud.backgroundMusicUrl) {
+        try {
+          const response = await fetch(cloud.backgroundMusicUrl);
+          if (!response.ok) throw new Error("Cloud music download failed.");
+          const blob = await response.blob();
+          const extension = blob.type.split("/")[1]?.split(";")[0] || "mp3";
+          restoredMusicFile = new File([blob], "background-music." + extension, {
+            type: blob.type || "audio/mpeg",
+          });
+        } catch {
+          musicRestoreWarning = true;
+        }
+      }
+      setBgMusicFile(restoredMusicFile);
+      setCloudMusicSynced(Boolean(restoredMusicFile && cloud.backgroundMusicStoragePath));
+      setScenes(restoredScenes);
+      setActiveScene(restoredScenes[0].id);
+      setLocalMediaFiles({});
+      setLocalAudioFiles({});
+      setHistory([]);
+      setFuture([]);
+      setPlaying(false);
+      setShowProjectsModal(false);
+      setNotice(`Restored "${cloud.name}" from cloud: ${restoredScenes.length} scenes, ${cloud.sourceFiles.length} source files and ${cloud.assets.length} media assets. Cloud originals remain unchanged.${musicRestoreWarning ? " Background music could not be downloaded; add it again from the music control." : ""}`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not restore the cloud project.");
+    } finally {
+      setCloudRestoreBusy(false);
+    }
+  }
+
+  async function saveProjectToCloud() {
+    setCloudSaveBusy(true);
+    let temporaryMusicUrl: string | undefined;
+    try {
+      const cloudScenes = scenes.map(scene => ({
+        ...scene,
+        id: String(scene.id),
+        script: scene.description,
+        durationMs: durationSeconds(scene.duration) * 1000,
+        imageUrl: scene.kind === "image" ? scene.assetUrl : undefined,
+        imageStoragePath: scene.imageStoragePath,
+        videoUrl: scene.kind === "video" ? scene.assetUrl : undefined,
+        videoStoragePath: scene.videoStoragePath,
+        narrationAudioUrl: scene.ttsAudioUrl,
+        narrationAudioStoragePath: scene.narrationAudioStoragePath,
+      }));
+      const saved = await saveCloudProjectSnapshot({
+        id: cloudProjectId || undefined,
+        name: projectName,
+        aspectRatio,
+        scenes: cloudScenes,
+        settings: { showCaptions, musicVolume },
+      });
+      setCloudProjectId(saved.projectId);
+      setCurrentProjectId(`cloud-${saved.projectId}`);
+      if (bgMusicFile && !cloudMusicSynced) temporaryMusicUrl = URL.createObjectURL(bgMusicFile);
+      const synced = await persistSessionMediaToCloud({
+        scenes: cloudScenes,
+        assets: [],
+        ...(temporaryMusicUrl ? { backgroundMusicUrl: temporaryMusicUrl } : {}),
+        musicVolume,
+      }, saved.projectId, saved.sceneIdMap);
+      const syncedById = new Map(synced.scenes.map(scene => [scene.id, scene] as const));
+      setScenes(current => current.map(scene => {
+        const media = syncedById.get(String(scene.id));
+        if (!media) return scene;
+        const next = { ...scene };
+        if (media.imageUrl) next.assetUrl = media.imageUrl;
+        if (media.videoUrl) next.assetUrl = media.videoUrl;
+        if (media.narrationAudioUrl) next.ttsAudioUrl = media.narrationAudioUrl;
+        next.imageStoragePath = media.imageStoragePath;
+        next.videoStoragePath = media.videoStoragePath;
+        next.narrationAudioStoragePath = media.narrationAudioStoragePath;
+        if (media.videoUrl) next.kind = "video";
+        return next;
+      }));
+      if (temporaryMusicUrl) setCloudMusicSynced(true);
+      setNotice(`Saved "${projectName}" to the private cloud. ${scenes.length} scenes synchronized; temporary media was uploaded where applicable.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save the project to cloud.");
+    } finally {
+      if (temporaryMusicUrl) URL.revokeObjectURL(temporaryMusicUrl);
+      setCloudSaveBusy(false);
+    }
+  }
+
   function createNewProject(preset?: { name: string; scenes: Scene[] }) {
     const id = `proj-${Date.now()}`;
+    setCloudProjectId("");
     const newScenes = preset?.scenes ?? [{
       id: Date.now(),
       title: "Introduction",
@@ -512,6 +851,7 @@ export default function Home() {
   }
 
   function openSavedProject(rec: SavedProjectRecord) {
+    setCloudProjectId("");
     setCurrentProjectId(rec.id);
     setProjectName(rec.name);
     setAspectRatio(rec.aspectRatio || "16:9");
@@ -521,6 +861,7 @@ export default function Home() {
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
+    setBgMusicFile(undefined);
     setHistory([]);
     setFuture([]);
     setShowProjectsModal(false);
@@ -530,6 +871,7 @@ export default function Home() {
   function deleteSavedProject(rec: SavedProjectRecord) {
     if (!window.confirm(`Delete project "${rec.name}"? This cannot be undone.`)) return;
     const remaining = projects.filter(p => p.id !== rec.id);
+    void deleteProjectMedia(rec.id).catch(() => setNotice("The project was deleted, but its locally stored media could not be cleared."));
     setProjects(remaining);
     try {
       localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: remaining[0]?.id || "default", items: remaining }));
@@ -574,6 +916,39 @@ export default function Home() {
     setPlaying(true);
   }
 
+  function seekCurrentScene(seconds: number) {
+    const player = previewAudioRef.current;
+    const limit = durationSeconds(selected?.duration || "00:15");
+    if (player && selectedAudioSrc) {
+      const mediaLimit = Number.isFinite(player.duration) ? player.duration : limit;
+      const nextTime = Math.max(0, Math.min(mediaLimit, (player.currentTime || 0) + seconds));
+      player.currentTime = nextTime;
+      setLiveAudioMs(nextTime * 1000);
+      setSceneElapsedSec(nextTime);
+      return;
+    }
+    setSceneElapsedSec((current) => Math.max(0, Math.min(limit, current + seconds)));
+  }
+
+  function movePlaybackScene(direction: -1 | 1) {
+    const nextIndex = Math.max(0, Math.min(scenes.length - 1, activeIndex + direction));
+    if (nextIndex === activeIndex) return;
+    setSceneElapsedSec(0);
+    setLiveAudioMs(0);
+    setActiveScene(scenes[nextIndex].id);
+  }
+
+  function stopLessonPreview() {
+    setPlaying(false);
+    setSceneElapsedSec(0);
+    setLiveAudioMs(0);
+    setActiveScene(scenes[0].id);
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.currentTime = 0;
+    }
+  }
+
   function commit(next: Scene[]) {
     if (editTimerRef.current) clearTimeout(editTimerRef.current);
     editTimerRef.current = null;
@@ -600,6 +975,36 @@ export default function Home() {
     setActiveScene(id);
     setActiveTool("Select");
     setNotice(`${scene.title} added (00:15).`);
+  }
+
+  function applyLessonPreset(preset: typeof SCENE_PRESETS[number], createNew = true) {
+    const theme = getLessonTheme(preset.themeId);
+    const layout = preset.layout as SceneLayout;
+    const kind = preset.kind as SceneKind;
+    const background = preset.themeId === "dark-lecture" ? "navy" : preset.themeId === "calm-blue" ? "blue" : "light";
+    if (createNew || !selected) {
+      const id = Math.max(0, ...scenes.map(scene => scene.id)) + 1;
+      const next: Scene = {
+        id, title: preset.title, duration: preset.duration, kind, layout,
+        diagramType: preset.diagramType as DiagramStyle | undefined,
+        description: "", visualText: preset.visualText, bullets: [...preset.bullets],
+        background, accentColor: theme.accent, themeId: preset.themeId, transition: preset.transition as TransitionKind
+      };
+      commit([...scenes, next]);
+      setActiveScene(id);
+      setShowTemplatesModal(false);
+      setNotice(`${preset.name} scene added.`);
+    } else {
+      updateSelected({
+        title: preset.title, duration: preset.duration, kind, layout,
+        diagramType: preset.diagramType as DiagramStyle | undefined,
+        visualText: preset.visualText, bullets: [...preset.bullets],
+        background, accentColor: theme.accent, themeId: preset.themeId,
+        transition: preset.transition as TransitionKind
+      });
+      setShowTemplatesModal(false);
+      setNotice(`${preset.name} applied to the selected scene.`);
+    }
   }
 
   function applyTemplateToSelected(tpl: typeof CANVA_TEMPLATES[number], createNew = false) {
@@ -681,6 +1086,51 @@ export default function Home() {
     setNotice("Merged two adjacent scenes.");
   }
 
+  function handleSceneContextAction(action: SceneClipAction, sceneId: number) {
+    const index = scenes.findIndex(scene => scene.id === sceneId);
+    if (index < 0) { setSceneContextMenu(null); return; }
+    const scene = scenes[index];
+    const next = [...scenes];
+    if (action === "duplicate") {
+      const id = Math.max(0, ...scenes.map(item => item.id)) + 1;
+      next.splice(index + 1, 0, { ...scene, id, title: scene.title + " copy" });
+      commit(next); setActiveScene(id); setNotice("Scene duplicated.");
+    } else if (action === "split") {
+      const totalSec = durationSeconds(scene.duration);
+      if (totalSec < 4) { setNotice("Scene is too short to split (minimum 4 seconds)."); setSceneContextMenu(null); return; }
+      const sentences = scene.description.split(/(?<=[.!?؟؛\n])\s+/).map(s => s.trim()).filter(Boolean);
+      const mid = Math.max(1, Math.ceil(sentences.length / 2));
+      const partA = sentences.length > 1 ? sentences.slice(0, mid).join(" ") : scene.description;
+      const partB = sentences.length > 1 ? sentences.slice(mid).join(" ") : scene.description;
+      const secA = Math.max(2, Math.floor(totalSec / 2)), secB = Math.max(2, totalSec - secA);
+      const id = Math.max(Date.now(), ...scenes.map(item => item.id)) + 1;
+      const first: Scene = { ...scene, title: scene.title + " (1)", duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      const second: Scene = { ...scene, id, title: scene.title + " (2)", duration: formatDuration(secB), description: partB, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      next.splice(index, 1, first, second); commit(next); setActiveScene(id); setNotice("Scene split into two parts.");
+    } else if (action === "merge-next") {
+      if (index >= scenes.length - 1) { setSceneContextMenu(null); return; }
+      const following = scenes[index + 1];
+      const merged: Scene = { ...scene, title: (scene.title + " + " + following.title).slice(0, 100),
+        duration: formatDuration(durationSeconds(scene.duration) + durationSeconds(following.duration)),
+        description: [scene.description, following.description].filter(Boolean).join(" "),
+        ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+      next.splice(index, 2, merged); commit(next); setActiveScene(merged.id); setNotice("Adjacent scenes merged.");
+    } else if (action === "move-earlier" || action === "move-later") {
+      const target = index + (action === "move-earlier" ? -1 : 1);
+      if (target < 0 || target >= scenes.length) { setSceneContextMenu(null); return; }
+      [next[index], next[target]] = [next[target], next[index]];
+      commit(next); setActiveScene(sceneId); setNotice("Scene order updated.");
+    } else if (action === "delete") {
+      if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); setSceneContextMenu(null); return; }
+      if (scene.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(scene.assetUrl);
+      void deleteSceneMedia(currentProjectId, sceneId).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
+      setLocalMediaFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
+      setLocalAudioFiles(current => { const copy = { ...current }; delete copy[sceneId]; return copy; });
+      next.splice(index, 1); commit(next); setActiveScene(next[Math.max(0, index - 1)].id); setNotice("Scene deleted.");
+    }
+    setSceneContextMenu(null);
+  }
+
   function updateSelected(patch: Partial<Scene>) {
     if (!editGroupRef.current) {
       setHistory((items) => [...items.slice(-29), scenes]);
@@ -715,19 +1165,48 @@ export default function Home() {
     setFuture((items) => items.slice(1));
   }
 
-  function duplicateScene() {
+  async function duplicateScene() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
-    const copy = { ...selected, id, title: `${selected.title} copy` };
+    let copiedMedia: Awaited<ReturnType<typeof copySceneMedia>> = [];
+    try {
+      copiedMedia = await copySceneMedia(currentProjectId, selected.id, id);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Could not duplicate attached media: ${error.message}` : "Could not duplicate attached media. Try again.");
+      return;
+    }
+
+    const files = copiedMedia.map(record => ({
+      kind: record.kind,
+      file: new File([record.blob], record.fileName, { type: record.mimeType })
+    }));
+    const visualFile = files.find(item => item.kind === "image" || item.kind === "video")?.file;
+    const audioFile = files.find(item => item.kind === "audio")?.file;
+    const mediaPatch: Partial<Scene> = {};
+    if (visualFile) {
+      setLocalMediaFiles(current => ({ ...current, [id]: visualFile }));
+      mediaPatch.assetUrl = URL.createObjectURL(visualFile);
+      mediaPatch.assetName = visualFile.name;
+    }
+    if (audioFile) {
+      setLocalAudioFiles(current => ({ ...current, [id]: audioFile }));
+      mediaPatch.ttsAudioUrl = URL.createObjectURL(audioFile);
+      mediaPatch.ttsAudioId = undefined;
+      mediaPatch.ttsVoice = audioFile.name;
+    }
+
+    const copy = { ...selected, ...mediaPatch, id, title: `${selected.title} copy` };
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
     setActiveScene(id);
+    setNotice(copiedMedia.length ? "Scene duplicated with its saved media." : "Scene duplicated.");
   }
 
   function deleteScene() {
     if (scenes.length <= 1) { setNotice("A project must contain at least one scene."); return; }
     if (selected?.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
+    void deleteSceneMedia(currentProjectId, activeScene).catch(() => setNotice("Scene deleted, but its saved media could not be cleared from this browser."));
     setLocalMediaFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     setLocalAudioFiles(current => { const copy = { ...current }; delete copy[activeScene]; return copy; });
     const next = scenes.filter((scene) => scene.id !== activeScene);
@@ -756,20 +1235,61 @@ export default function Home() {
     setNotice("Scene order updated.");
   }
 
-  function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
+  async function handleBackgroundMusic(file?: File) {
+    if (!file) return;
+    const projectId = currentProjectId;
+    try {
+      await saveProjectMusic(projectId, file);
+      if (currentProjectId === projectId) {
+        setBgMusicFile(file);
+        setCloudMusicSynced(false);
+        setNotice(`Background music "${file.name}" attached and saved for this project.`);
+      }
+    } catch (error) {
+      if (currentProjectId === projectId) {
+        setNotice(error instanceof Error ? error.message : "Could not save background music in this browser.");
+      }
+    }
+  }
+
+  async function clearBackgroundMusic() {
+    const projectId = currentProjectId;
+    try {
+      if (cloudProjectId) await deleteCloudProjectMusic(cloudProjectId);
+      await deleteProjectMusic(projectId);
+      if (currentProjectId === projectId) {
+        setBgMusicFile(undefined);
+        setCloudMusicSynced(false);
+        setNotice("Background music removed from this project.");
+      }
+    } catch (error) {
+      if (currentProjectId === projectId) {
+        setNotice(error instanceof Error ? error.message : "Could not remove saved background music.");
+      }
+    }
+  }
+
+  async function handleAsset(file?: File, kind: "image" | "video" | "audio" = "image") {
     if (!file || !selected) return;
+    const projectId = currentProjectId;
+    const sceneId = selected.id;
+    try {
+      await saveLocalMedia(projectId, sceneId, kind, file);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save this file in this browser. Check available storage and try again.");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
     if (kind === "audio") {
-      const previewUrl = URL.createObjectURL(file);
-      setLocalAudioFiles(current => ({ ...current, [selected.id]: file }));
+      setLocalAudioFiles(current => ({ ...current, [sceneId]: file }));
       updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name });
-      setNotice(`Narration audio "${file.name}" attached to "${selected.title}".`);
+      setNotice(`Narration audio "${file.name}" attached and saved for this project.`);
       return;
     }
     if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl);
-    const previewUrl = URL.createObjectURL(file);
-    setLocalMediaFiles(current => ({ ...current, [selected.id]: file }));
+    setLocalMediaFiles(current => ({ ...current, [sceneId]: file }));
     updateSelected({ assetName: file.name, assetUrl: previewUrl, generatedImageId: undefined, kind, layout: selected.layout ?? "split-media" });
-    setNotice(`${file.name} attached to "${selected.title}".`);
+    setNotice(`${file.name} attached and saved for this project.`);
   }
 
   async function previewSelectedVoice() {
@@ -913,6 +1433,66 @@ export default function Home() {
     }
   }
 
+  async function runCloudLectureAnalysis() {
+    if (directorPrompt.trim().length < 80) {
+      setNotice("Paste at least 80 characters of lecture text for structured analysis.");
+      return;
+    }
+    setCloudAnalysisBusy(true);
+    setCloudAnalysis(null);
+    try {
+      const result = await analyzeCloudLectureText({
+        text: directorPrompt,
+        language: directorLanguage === "ar" ? "ar" : "en",
+        maxScenes: directorScenesCount,
+        teachingLevel: "general learners",
+        provider: cloudAnalysisProvider,
+      });
+      setCloudAnalysis(result);
+      setNotice(`Lecture analysis completed with ${result.provider || cloudAnalysisProvider}. Review the storyboard before applying it.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Cloud lecture analysis failed.");
+    } finally {
+      setCloudAnalysisBusy(false);
+    }
+  }
+
+  function applyCloudAnalysisStoryboard() {
+    if (!cloudAnalysis) return;
+    const baseId = Math.max(0, ...scenes.map(scene => scene.id));
+    const proposed: Scene[] = cloudAnalysis.scenes.map((item, index) => {
+      const visualType = item.layout;
+      const kind: SceneKind = visualType === "image" ? "image"
+        : visualType === "diagram" ? "diagram"
+        : visualType === "title" ? "title"
+        : visualType === "quote" ? "caption" : "text";
+      const layout: SceneLayout = visualType === "title" ? "hero-title"
+        : visualType === "diagram" ? "diagram-visual"
+        : visualType === "image" ? "split-media"
+        : visualType === "quote" ? "quote-spotlight" : "recap-checklist";
+      return {
+        id: baseId + index + 1,
+        title: item.title,
+        duration: formatDuration(item.durationMs / 1000),
+        kind,
+        layout,
+        description: item.script,
+        visualText: item.caption || item.title,
+        bullets: item.bullets,
+        mediaQuery: item.visualBrief,
+        background: "navy",
+        transition: "fade",
+        accentColor: "#82aaff",
+      };
+    });
+    if (!proposed.length) return;
+    commit(proposed);
+    setActiveScene(proposed[0].id);
+    setCloudAnalysis(null);
+    setShowDirectorModal(false);
+    setNotice(`Applied ${proposed.length} analyzed teaching scenes. Review the visual briefs before adding media.`);
+  }
+
   async function runAiDirector() {
     if (directorPrompt.trim().length < 6) {
       setNotice("Write a clear video command or topic (at least 6 characters).");
@@ -929,6 +1509,7 @@ export default function Home() {
           voice: selectedVoice,
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
+          aspectRatio,
           useAiImages: directorUseAiImages,
           autoVoice: directorAutoVoice
         })
@@ -1038,6 +1619,29 @@ export default function Home() {
     setNotice("Standalone Interactive HTML lesson package downloaded.");
   }
 
+  function downloadLectureArtifact(fileName: string, content: string, mimeType: string) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.rel = "noopener";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function downloadProjectManifest() {
+    const manifest = buildLectureProjectManifest({ name: projectName, aspectRatio, quality: exportQuality, showCaptions, scenes });
+    downloadLectureArtifact(`${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-manifest.json`, JSON.stringify(manifest, null, 2), "application/json");
+    setNotice("Portable project manifest downloaded. Temporary and local media URLs are not included.");
+  }
+
+  function downloadMediaCredits() {
+    const credits = buildLectureMediaCredits(scenes, projectName);
+    downloadLectureArtifact(`${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-media-credits.txt`, credits, "text/plain;charset=utf-8");
+    setNotice("Media credits downloaded.");
+  }
+
   function downloadProject() {
     const portableScenes = sanitizeScenesForStorage(scenes);
     const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
@@ -1090,6 +1694,13 @@ export default function Home() {
     const invalidScene = scenes.find(scene => !/^\d{1,4}:\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59);
     if (invalidScene) {
       setNotice(`Correct the duration of “${invalidScene.title}” before exporting.`);
+      return;
+    }
+    const qualityIssues = inspectLecturePlan(scenes);
+    const blockingIssues = qualityIssues.filter(issue => issue.severity === "error");
+    if (blockingIssues.length) {
+      setNotice(`Export blocked: ${blockingIssues[0].message}`);
+      setShowExportModal(true);
       return;
     }
 
@@ -1243,7 +1854,8 @@ export default function Home() {
   }
 
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
-  const accent = selected?.accentColor || "#82aaff";
+  const selectedTheme = selected?.themeId ? getLessonTheme(selected.themeId) : undefined;
+  const accent = selectedTheme?.accent ?? selected?.accentColor ?? "#82aaff";
   const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
@@ -1260,6 +1872,7 @@ export default function Home() {
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
+          <button className="beautifier-launch" disabled={cloudSaveBusy} onClick={() => void saveProjectToCloud()}><CloudDownload size={15}/>{cloudSaveBusy ? " Syncing…" : " Save to cloud"}</button>
           <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
           <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
           <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
@@ -1317,7 +1930,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+            <div ref={canvasRef} key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(selectedTheme ? { background: selectedTheme.background, color: selectedTheme.foreground, borderColor: selectedTheme.rule } : {}) }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
@@ -1353,7 +1966,7 @@ export default function Home() {
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: selectedTheme?.diagramPalette[i % selectedTheme.diagramPalette.length] ?? accent }}><b style={{ color: selectedTheme?.diagramPalette[i % selectedTheme.diagramPalette.length] ?? accent }}>{i + 1}</b><span>{b}</span></div>
                       ))}
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
@@ -1374,17 +1987,59 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
+              {selected?.layers?.filter(layer => layer.visible !== false).sort((a, b) => a.zIndex - b.zIndex).map(layer => (
+                <div key={layer.id}
+                  onPointerDown={event => {
+                    if (layer.locked) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={event => {
+                    if (layer.locked || !event.currentTarget.hasPointerCapture(event.pointerId) || !canvasRef.current) return;
+                    const point = layerPositionFromPointer(event.clientX, event.clientY, canvasRef.current.getBoundingClientRect());
+                    updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, ...point } : item) });
+                  }}
+                  onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+                  onPointerCancel={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+                  tabIndex={layer.locked ? -1 : 0}
+                  onKeyDown={event => {
+                    if (layer.locked || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                    event.preventDefault();
+                    const point = nudgeVisualLayer(layer, event.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown", event.shiftKey ? 5 : 1);
+                    updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, ...point } : item) });
+                  }}
+                  title={layer.locked ? "Layer locked" : "Drag to reposition or focus and use arrow keys"}
+                  style={{
+                    position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
+                    width: `${layer.width}%`, minHeight: `${layer.height}%`,
+                    transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+                    display: "flex", alignItems: "center", justifyContent: layer.align === "start" ? "flex-start" : layer.align === "end" ? "flex-end" : "center",
+                    boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 12 : 4,
+                    color: layer.color, backgroundColor: layer.backgroundColor, opacity: layer.opacity,
+                    fontSize: `clamp(10px, ${layer.fontSize / 12}cqw, 42px)`, fontWeight: layer.kind === "callout" ? 800 : 600,
+                    textAlign: layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center",
+                    whiteSpace: "pre-wrap", overflowWrap: "anywhere", zIndex: 20 + layer.zIndex,
+                    cursor: layer.locked ? "default" : "grab", touchAction: "none", pointerEvents: "auto", userSelect: "none"
+                  }}>{layer.text}</div>
+              ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
           <div className="playback-bar">
             <div className="playback-left">
+              <button className="icon-button small" onClick={() => movePlaybackScene(-1)} disabled={activeIndex === 0} aria-label="Previous scene" title="Previous scene"><SkipBack size={14} /></button>
+              <button className="icon-button small" onClick={() => seekCurrentScene(-10)} aria-label="Back 10 seconds" title="Back 10 seconds"><Rewind size={14} /></button>
               <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy} aria-label={playing ? "Pause preview" : "Play synced preview"}>
                 {ttsBusy ? <LoaderCircle size={13} className="reader-spin" /> : playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
               </button>
+              <button className="icon-button small" onClick={() => seekCurrentScene(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds"><FastForward size={14} /></button>
+              <button className="icon-button small" onClick={() => movePlaybackScene(1)} disabled={activeIndex >= scenes.length - 1} aria-label="Next scene" title="Next scene"><SkipForward size={14} /></button>
+              <button className="icon-button small" onClick={stopLessonPreview} aria-label="Stop preview and return to first scene" title="Stop preview"><CircleStop size={14} /></button>
               <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
             <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
+            <span className="timecode" title={nextScene?.title || "End of queue"}>{activeIndex + 1}/{scenes.length} <i>·</i> {nextScene ? `NEXT: ${nextScene.title}` : "END OF QUEUE"}</span>
             <button className="icon-button small" aria-label="Play or generate scene voice" title="Play or generate scene voice" onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Volume2 size={16} /></button>
           </div>
         </section>
@@ -1477,10 +2132,51 @@ export default function Home() {
             </div>
 
             <div className="inspector-section">
+              <div className="section-label">VISUAL LAYERS</div>
+              <div className="scene-action-grid">
+                <button onClick={() => updateSelected({ layers: [...(selected.layers ?? []), { id: `layer-${Date.now()}`, kind: "text", text: "Add your text", x: 50, y: 82, width: 58, height: 10, fontSize: 28, color: "#ffffff", backgroundColor: "transparent", opacity: 1, rotation: 0, zIndex: selected.layers?.length ?? 0, align: "center", visible: true, locked: false }] })}><Plus size={14} />Add text</button>
+                <button onClick={() => updateSelected({ layers: [...(selected.layers ?? []), { id: `callout-${Date.now()}`, kind: "callout", text: "Key idea", x: 50, y: 72, width: 42, height: 12, fontSize: 25, color: "#ffffff", backgroundColor: "#3159c9", opacity: 1, rotation: 0, zIndex: selected.layers?.length ?? 0, align: "center", visible: true, locked: false }] })}><Plus size={14} />Add callout</button>
+              </div>
+              {(selected.layers ?? []).slice().sort((a,b) => a.zIndex-b.zIndex).map((layer, index, ordered) => (
+                <div key={layer.id} className="assistant-proposal" style={{ marginTop: 10 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>{layer.kind === "callout" ? "Callout" : "Text layer"} {index + 1}</strong>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button className="media-library-close" disabled={index === 0} onClick={() => { const next = [...ordered]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; updateSelected({ layers: next.map((item, i) => ({ ...item, zIndex: i })) }); }} aria-label="Move layer backward"><ArrowDown size={13}/></button>
+                      <button className="media-library-close" disabled={index === ordered.length - 1} onClick={() => { const next = [...ordered]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; updateSelected({ layers: next.map((item, i) => ({ ...item, zIndex: i })) }); }} aria-label="Move layer forward"><ArrowUp size={13}/></button>
+                      <button className="media-library-close" onClick={() => updateSelected({ layers: (selected.layers ?? []).filter(item => item.id !== layer.id) })} aria-label="Delete layer"><Trash2 size={13}/></button>
+                    </div>
+                  </div>
+                  <label className="field-label">Text</label>
+                  <textarea className="notes-field" rows={2} value={layer.text} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, text: e.target.value } : item) })}/>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Horizontal position ({Math.round(layer.x)}%)
+                      <input type="range" min="0" max="100" value={layer.x} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, x: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Vertical position ({Math.round(layer.y)}%)
+                      <input type="range" min="0" max="100" value={layer.y} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, y: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Font size
+                      <input type="range" min="12" max="64" value={layer.fontSize} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, fontSize: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Opacity
+                      <input type="range" min="0" max="100" value={Math.round(layer.opacity * 100)} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, opacity: Number(e.target.value) / 100 } : item) })}/>
+                    </label>
+                  </div>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Text color<input type="color" value={/^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#ffffff"} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, color: e.target.value } : item) })}/></label>
+                    <label>Background<input type="color" value={/^#[0-9a-f]{6}$/i.test(layer.backgroundColor) ? layer.backgroundColor : "#3159c9"} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, backgroundColor: e.target.value } : item) })}/></label>
+                  </div>
+                </div>
+              ))}
+              <p className="muted-small">Layers are saved with the scene and included in Remotion MP4 export.</p>
+            </div>
+
+            <div className="inspector-section">
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={() => void clearBackgroundMusic()} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
                 <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
@@ -1516,23 +2212,77 @@ export default function Home() {
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track">{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
+                        <div className="track-row video-track">
+              {scenes.map((scene, index) => {
+                const displayDuration = timelineTrimPreview?.sceneId === scene.id ? timelineTrimPreview.duration : scene.duration;
+                return (
+                  <button key={scene.id} onClick={() => setActiveScene(scene.id)} onContextMenu={event => { event.preventDefault(); setActiveScene(scene.id); setSceneContextMenu({ sceneId: scene.id, x: event.clientX, y: event.clientY }); }} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(displayDuration), position: "relative" }}>
+                    <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{displayDuration}</small>
+                    <span
+                      aria-hidden="true"
+                      title="Drag the right edge to adjust scene duration"
+                      className="clip-trim-handle"
+                      style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 12, cursor: "ew-resize", touchAction: "none", zIndex: 5, background: "linear-gradient(90deg, transparent, rgba(30,55,95,.28))" }}
+                      onPointerDown={event => {
+                        event.preventDefault(); event.stopPropagation();
+                        const initialMs = durationSeconds(scene.duration) * 1000;
+                        timelineTrimRef.current = { sceneId: scene.id, pointerId: event.pointerId, startX: event.clientX, initialMs, nextMs: initialMs };
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                      }}
+                      onPointerMove={event => {
+                        const drag = timelineTrimRef.current;
+                        if (!drag || drag.sceneId !== scene.id || drag.pointerId !== event.pointerId) return;
+                        const minimumMs = scene.audioDurationSec && scene.audioDurationSec > 0 ? Math.ceil(scene.audioDurationSec * 1000 + 350) : 1000;
+                        const nextMs = resizeTimelineClipDurationMs(drag.initialMs, event.clientX - drag.startX, zoom, 1000, minimumMs, 1800000);
+                        drag.nextMs = nextMs;
+                        setTimelineTrimPreview({ sceneId: scene.id, duration: formatDuration(Math.round(nextMs / 1000)) });
+                      }}
+                      onPointerUp={event => {
+                        const drag = timelineTrimRef.current;
+                        if (!drag || drag.sceneId !== scene.id || drag.pointerId !== event.pointerId) return;
+                        timelineTrimRef.current = null;
+                        setTimelineTrimPreview(null);
+                        const nextDuration = formatDuration(Math.round(drag.nextMs / 1000));
+                        if (nextDuration !== scene.duration) commit(scenes.map(item => item.id === scene.id ? { ...item, duration: nextDuration } : item));
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                      }}
+                      onPointerCancel={event => {
+                        const drag = timelineTrimRef.current;
+                        if (drag?.sceneId === scene.id && drag.pointerId === event.pointerId) { timelineTrimRef.current = null; setTimelineTrimPreview(null); }
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                      }}
+                      onClick={event => event.stopPropagation()}
+                    />
+                  </button>
+                );
+              })}
+              <button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button>
+            </div>
             <div className="track-row text-track">{scenes.map((scene) => <button key={scene.id} className="text-clip" onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
             <div className="track-row audio-track">{scenes.map((scene) => <button key={scene.id} className="audio-clip" onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
       </section>
+      {sceneContextMenu && (() => {
+        const index = scenes.findIndex(scene => scene.id === sceneContextMenu.sceneId);
+        const scene = scenes[index];
+        return scene ? <SceneClipContextMenu sceneId={scene.id} x={sceneContextMenu.x} y={sceneContextMenu.y}
+          canMoveEarlier={index > 0} canMoveLater={index < scenes.length - 1}
+          canMergeNext={index >= 0 && index < scenes.length - 1} canDelete={scenes.length > 1}
+          canSplit={durationSeconds(scene.duration) >= 4}
+          onClose={() => setSceneContextMenu(null)} onAction={handleSceneContextAction} /> : null;
+      })()}
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
+      <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; void handleBackgroundMusic(file); event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
       {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={[selected?.mediaQuery, selected?.title].filter(Boolean).join(" ").slice(0, 100)} />}
+      {showCloudSourcesModal && cloudProjectId && <CloudSourceFilesPanel projectId={cloudProjectId} onClose={() => setShowCloudSourcesModal(false)} />}
 
       {showTemplatesModal && (
         <div className="media-library-overlay" role="dialog" aria-modal="true">
@@ -1556,6 +2306,29 @@ export default function Home() {
                 </div>
               ))}
             </div>
+            <div style={{ marginTop: 22 }}>
+              <div className="media-library-header" style={{ padding: "8px 0" }}>
+                <div><span>LECTURECRAFT EDUCATIONAL PRESETS</span><h3>Lesson structure presets</h3><p>Ready-made teaching patterns for definitions, processes, comparisons and recaps.</p></div>
+              </div>
+              <div className="templates-grid">
+                {SCENE_PRESETS.map(preset => {
+                  const theme = getLessonTheme(preset.themeId);
+                  return (
+                    <div key={preset.id} className="template-card">
+                      <div className="template-swatch" style={{ borderColor: theme.accent, background: theme.background, color: theme.foreground }}>
+                        <span style={{ color: theme.accent }}>{preset.themeId.replace("-", " ").toUpperCase()}</span>
+                        <strong>{preset.name}</strong>
+                        <small style={{ color: theme.muted }}>{preset.description}</small>
+                      </div>
+                      <div className="template-actions">
+                        <button type="button" className="beautify-button" onClick={() => applyLessonPreset(preset, false)}>Apply to scene</button>
+                        <button type="button" className="media-library-close" onClick={() => applyLessonPreset(preset, true)}>+ Add new</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </section>
         </div>
       )}
@@ -1575,6 +2348,10 @@ export default function Home() {
                 <label>Export quality<select className="studio-select" value={exportQuality} onChange={(e) => setExportQuality(e.target.value as "1080p" | "720p")}><option value="1080p">1080p · Full HD</option><option value="720p">720p · Faster</option></select></label>
                 <label className="settings-check"><input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)}/> Include captions in video</label>
               </div>
+            </div>
+            <div className="settings-group">
+              <h3>Private cloud connection</h3>
+              <CloudConnectionPanel />
             </div>
             <div className="settings-group">
               <h3>Default narration</h3>
@@ -1631,12 +2408,40 @@ export default function Home() {
                 </select>
               </label>
             </div>
+            {(() => {
+              const issues = inspectLecturePlan(scenes);
+              const errors = issues.filter(issue => issue.severity === "error");
+              const warnings = issues.filter(issue => issue.severity === "warning");
+              return (
+                <div className="assistant-proposal" style={{ marginTop: 14, marginBottom: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>Pre-export quality review</strong>
+                    <span className="muted-small">{errors.length ? `${errors.length} blocking` : warnings.length ? `${warnings.length} suggestions` : "Ready"}</span>
+                  </div>
+                  {!issues.length ? <p className="muted-small">No automatic storyboard issues were detected.</p> :
+                    <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 8 }}>
+                      {issues.slice(0, 12).map((issue, index) => (
+                        <button key={`${issue.sceneId ?? "project"}-${index}`} onClick={() => {
+                          if (issue.sceneId !== undefined) setActiveScene(issue.sceneId);
+                          setShowExportModal(false);
+                        }} style={{ display: "flex", width: "100%", textAlign: "left", gap: 8, padding: "7px 0", background: "transparent", color: "inherit", border: 0, borderBottom: "1px solid rgba(128,150,180,.18)" }}>
+                          <span style={{ color: issue.severity === "error" ? "#dc6464" : "#c18b35" }}>{issue.severity === "error" ? "Blocking" : "Review"}</span>
+                          <span>{issue.sceneTitle ? `${issue.sceneTitle}: ` : ""}{issue.message}</span>
+                        </button>
+                      ))}
+                    </div>}
+                  <p className="muted-small">Automatic checks only; they do not replace watching the rendered video.</p>
+                </div>
+              );
+            })()}
             <div className="export-hub-actions">
               <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
                 <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
+                <button onClick={downloadProjectManifest}><Download size={14} /> Project manifest (.json)</button>
+                <button onClick={downloadMediaCredits}><FileImage size={14} /> Media credits (.txt)</button>
                 <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
               </div>
             </div>
@@ -1654,6 +2459,12 @@ export default function Home() {
             <div className="director-actions" style={{ justifyContent: "flex-start", gap: 8, marginBottom: 14 }}>
               <button className="beautify-button" onClick={() => createNewProject()}><Plus size={14} /> New blank project</button>
               <button className="beautify-button" style={{ background: "#1c7c6b" }} onClick={() => createNewProject({ name: "Present Continuous — English Lesson", scenes: PRESENT_CONTINUOUS_SCENES })}><Sparkles size={14} /> Load Present Continuous lesson</button>
+            </div>
+            <div className="director-actions" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
+              <button className="beautify-button" disabled={cloudRestoreBusy} onClick={() => void restoreCloudProject()}><CloudDownload size={14} /> {cloudRestoreBusy ? "Restoring cloud project…" : "Restore latest cloud project"}</button>
+              <input className="text-field" aria-label="Cloud project ID" placeholder="Or paste a cloud project ID" value={cloudProjectIdInput} onChange={event => setCloudProjectIdInput(event.target.value)} style={{ flex: "1 1 220px", minWidth: 180 }} />
+              <button className="media-library-close" disabled={cloudRestoreBusy || !cloudProjectIdInput.trim()} onClick={() => void restoreCloudProject(cloudProjectIdInput)}>Open cloud ID</button>
+              {cloudProjectId && <button className="media-library-close" onClick={() => setShowCloudSourcesModal(true)}><FolderOpen size={14} /> Source files</button>}
             </div>
             <div className="project-list-box">
               {projects.map((p) => (
@@ -1734,6 +2545,34 @@ export default function Home() {
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
               <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images (if configured)</label>
             </div>
+            <div className="director-grid" style={{ marginTop: 12 }}>
+              <label>Structured analysis provider
+                <select className="studio-select" value={cloudAnalysisProvider} onChange={event => setCloudAnalysisProvider(event.target.value as "grok" | "gemini")}>
+                  <option value="grok">Grok · instructional analysis</option>
+                  <option value="gemini">Gemini · lecture analysis</option>
+                </select>
+              </label>
+              <div style={{ display: "flex", alignItems: "end" }}>
+                <button className="media-library-close" style={{ width: "100%" }} onClick={() => void runCloudLectureAnalysis()} disabled={cloudAnalysisBusy}>
+                  {cloudAnalysisBusy ? <LoaderCircle size={15} className="reader-spin" /> : <BookOpenText size={15} />}
+                  {cloudAnalysisBusy ? "Analyzing lecture…" : "Analyze source & build storyboard"}
+                </button>
+              </div>
+            </div>
+            {cloudAnalysis && (
+              <div className="assistant-proposal" style={{ marginTop: 12 }}>
+                <strong>Lecture analysis · {cloudAnalysis.model}</strong>
+                <p><b>Central idea:</b> {cloudAnalysis.analysis.centralIdea}</p>
+                <p><b>Learning objectives:</b> {cloudAnalysis.analysis.learningObjectives.slice(0, 5).join(" · ") || "None returned"}</p>
+                <p><b>Key concepts:</b> {cloudAnalysis.analysis.keyConcepts.slice(0, 6).map(item => item.term).join(" · ") || "None returned"}</p>
+                {cloudAnalysis.analysis.sourceGaps.length > 0 && <p><b>Source gaps to review:</b> {cloudAnalysis.analysis.sourceGaps.slice(0, 4).join(" · ")}</p>}
+                <small>{cloudAnalysis.scenes.length} scenes · {cloudAnalysis.diagrams.length} diagrams · AI output requires review</small>
+                <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                  <button className="beautify-button" onClick={applyCloudAnalysisStoryboard}><Check size={14} /> Apply storyboard</button>
+                  <button className="media-library-close" onClick={() => setCloudAnalysis(null)}>Discard</button>
+                </div>
+              </div>
+            )}
             <div className="director-actions">
               <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>
             </div>

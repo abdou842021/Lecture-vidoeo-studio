@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { activeRenderExists, mayStartRender, publicJob, startRender, validateProjectPayload } from "@/lib/render-jobs";
+import { inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,13 @@ export async function POST(request: NextRequest) {
     }
     const project = JSON.parse(rawProject) as Record<string, any>;
     validateProjectPayload(project);
+    const qualityErrors = inspectLecturePlan(project.scenes).filter((issue) => issue.severity === "error");
+    if (qualityErrors.length) {
+      return NextResponse.json({
+        error: "The storyboard did not pass the pre-export quality checks.",
+        issues: qualityErrors.slice(0, 10).map((issue) => issue.message)
+      }, { status: 422 });
+    }
 
     const files = new Map<number, File>();
     const audioFiles = new Map<number, File>();

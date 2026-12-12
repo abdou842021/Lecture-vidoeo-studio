@@ -12,6 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
+import { GrammarLessonVisual } from "./GrammarLessonVisual";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -82,9 +83,11 @@ const DiagramBlock: React.FC<{
   portrait: boolean;
   frame: number;
   activeStep: number;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
+  palette: string[];
+}> = ({ scene, accent, rtl, portrait, frame, activeStep, palette }) => {
   const mode = scene.diagramType ?? "flowchart";
   const items = scene.bullets.slice(0, 4);
+  const nodeColor = (index: number) => palette[index % palette.length] || accent;
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
   const itemAnim = (i: number) => {
@@ -104,14 +107,14 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? nodeColor(i) : nodeColor(i) + "88"}`,
               borderRadius: 18,
               background: i === activeStep ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.07)",
               padding: 20,
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
+            <div style={{ color: nodeColor(i), fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
             <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 600, lineHeight: 1.35 }}>{item}</div>
           </div>
         ))}
@@ -127,13 +130,13 @@ const DiagramBlock: React.FC<{
             key={`${i}-${item.slice(0, 24)}`}
             style={{
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
-              border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
+              border: i === activeStep ? `1px solid ${nodeColor(i)}` : "1px solid transparent",
               borderRadius: 14,
               padding: "14px 18px",
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
+            <span style={{ color: nodeColor(i), fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
             <span style={{ fontSize: portrait ? 24 : 26, fontWeight: 600 }}>{item}</span>
           </div>
         ))}
@@ -148,7 +151,7 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
+              border: `2px solid ${i === activeStep ? nodeColor(i) : nodeColor(i) + "88"}`,
               borderRadius: 16,
               background: i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
               padding: 18,
@@ -157,7 +160,7 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
+            <div style={{ color: nodeColor(i), fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
             {item}
           </div>
         ))}
@@ -174,7 +177,7 @@ const DiagramBlock: React.FC<{
               flex: 1,
               width: portrait ? "100%" : undefined,
               minHeight: portrait ? 86 : 118,
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${i === activeStep ? nodeColor(i) : nodeColor(i) + "88"}`,
               borderRadius: 20,
               background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
               display: "grid",
@@ -186,13 +189,40 @@ const DiagramBlock: React.FC<{
               ...itemAnim(i)
             }}
           >
-            <span style={{ color: accent, fontSize: 17, display: "block" }}>{i + 1}</span>
+            <span style={{ color: nodeColor(i), fontSize: 17, display: "block" }}>{i + 1}</span>
             {item}
           </div>
           {i < arr.length - 1 ? <div style={{ color: accent, fontSize: 34 }}>{portrait ? "↓" : rtl ? "←" : "→"}</div> : null}
         </React.Fragment>
       ))}
     </div>
+  );
+};
+
+const VisualLayers: React.FC<{ layers?: VideoScene["layers"]; width: number }> = ({ layers, width }) => {
+  if (!layers?.length) return null;
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", zIndex: 5, overflow: "hidden" }}>
+      {[...layers].filter((layer) => layer.visible !== false).sort((a, b) => a.zIndex - b.zIndex).map((layer) => {
+        const safe = (value: number, fallback: number, min: number, max: number) =>
+          Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+        const align = layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center";
+        return (
+          <div key={layer.id} style={{
+            position: "absolute", left: safe(layer.x, 50, 0, 100) + "%", top: safe(layer.y, 50, 0, 100) + "%",
+            width: safe(layer.width, 40, 1, 100) + "%", minHeight: safe(layer.height, 10, 1, 100) + "%",
+            transform: "translate(-50%, -50%) rotate(" + safe(layer.rotation, 0, -180, 180) + "deg)",
+            display: "flex", alignItems: "center", justifyContent: align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center",
+            boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 14 : 4,
+            color: layer.color || "#ffffff", backgroundColor: layer.backgroundColor || "transparent",
+            opacity: safe(layer.opacity, 1, 0, 1), fontSize: safe(layer.fontSize, 26, 8, 120) * width / 1280,
+            lineHeight: 1.2, fontWeight: layer.kind === "callout" ? 800 : 600, textAlign: align,
+            whiteSpace: "pre-wrap", overflowWrap: "anywhere", textShadow: "0 1px 4px rgba(0,0,0,.25)",
+            zIndex: safe(layer.zIndex, 0, 0, 1000)
+          }}>{layer.text}</div>
+        );
+      })}
+    </AbsoluteFill>
   );
 };
 
@@ -216,7 +246,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
-  const accent = scene.accent ?? "#82aaff";
+  const accent = scene.theme?.accent ?? scene.accent ?? "#82aaff";
 
   const hasMedia = Boolean(scene.mediaSrc);
   const resolvedLayout: SceneLayout =
@@ -224,7 +254,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
     (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
 
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
-  const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const fallbackTheme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const theme = scene.theme ? { bg: scene.theme.background, ink: scene.theme.foreground, subInk: scene.theme.muted } : fallbackTheme;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const caption = activeCaptionText(scene, frameMs);
@@ -427,7 +458,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
-            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} palette={scene.theme?.diagramPalette?.length ? scene.theme.diagramPalette : [accent]} />
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
               {scene.bullets.slice(0, 4).map((item, i) => {
@@ -456,6 +487,10 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           ) : null}
         </>
       )}
+
+      {scene.grammarVisual ? <GrammarLessonVisual scene={scene} durationInFrames={scene.durationInFrames} /> : null}
+
+      <VisualLayers layers={scene.layers} width={width} />
 
       {caption ? (
         <div

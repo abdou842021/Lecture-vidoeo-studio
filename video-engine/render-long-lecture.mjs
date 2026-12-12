@@ -38,6 +38,21 @@ function toVideoScene(scene, index, showCaptions = true) {
   const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
     ? scene.accentColor
     : accents[background] ?? accents.navy;
+  const grammarSource = scene.grammarVisual && typeof scene.grammarVisual === "object" ? scene.grammarVisual : null;
+  const grammarStages = ["title", "usage", "formula", "affirmative", "negative", "question", "spelling", "keywords", "practice"];
+  const grammarVisual = grammarSource && grammarStages.includes(String(grammarSource.stage)) && Array.isArray(grammarSource.translations)
+    ? {
+        stage: String(grammarSource.stage),
+        translations: grammarSource.translations.slice(0, 8).map((value) => String(value).slice(0, 300)),
+        ...(grammarSource.answer && typeof grammarSource.answer === "object" ? {
+          answer: {
+            english: String(grammarSource.answer.english ?? "").slice(0, 300),
+            arabic: String(grammarSource.answer.arabic ?? "").slice(0, 300),
+            revealAtMs: Math.max(0, Math.min(600000, Number(grammarSource.answer.revealAtMs) || 0))
+          }
+        } : {})
+      }
+    : undefined;
   const captions = Array.isArray(scene.captions)
     ? scene.captions
         .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
@@ -54,6 +69,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     subtitle: String(scene.visualText ?? ""),
     bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
     narration: description,
+    grammarVisual,
     durationInFrames,
     visualKind: kind,
     layout,
@@ -70,6 +86,17 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaType: scene.kind === "video" ? "video" : scene.kind !== "audio" && scene.assetUrl ? "image" : undefined,
     captions,
     showCaptions,
+    layers: Array.isArray(scene.layers) ? scene.layers.slice(0, 30).map((layer, layerIndex) => ({
+      id: String(layer.id ?? "layer-" + layerIndex),
+      kind: ["text", "callout", "shape", "image", "sticker"].includes(String(layer.kind)) ? String(layer.kind) : "text",
+      text: String(layer.text ?? "").slice(0, 1000),
+      x: Number(layer.x), y: Number(layer.y), width: Number(layer.width), height: Number(layer.height),
+      fontSize: Number(layer.fontSize), color: String(layer.color ?? "#ffffff"),
+      backgroundColor: String(layer.backgroundColor ?? "transparent"), opacity: Number(layer.opacity),
+      rotation: Number(layer.rotation), zIndex: Number(layer.zIndex),
+      align: ["start", "center", "end"].includes(String(layer.align)) ? String(layer.align) : "center",
+      visible: layer.visible !== false, locked: layer.locked === true
+    })).filter((layer) => [layer.x, layer.y, layer.width, layer.height, layer.fontSize, layer.opacity, layer.rotation, layer.zIndex].every(Number.isFinite)) : undefined,
     transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
 }

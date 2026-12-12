@@ -9,13 +9,27 @@ export type SceneLayout =
   | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
 
+export type VisualLayer = {
+  id: string; kind: "text" | "callout" | "shape" | "image" | "sticker"; text: string;
+  x: number; y: number; width: number; height: number; fontSize: number; color: string;
+  backgroundColor: string; opacity: number; rotation: number; zIndex: number;
+  align: "start" | "center" | "end"; visible?: boolean; locked?: boolean;
+};
+
 export type CaptionCue = {
   startMs: number;
   endMs: number;
   text: string;
 };
 
+export type GrammarVisual = {
+  stage: "title" | "usage" | "formula" | "affirmative" | "negative" | "question" | "spelling" | "keywords" | "practice";
+  translations: string[];
+  answer?: { english: string; arabic: string; revealAtMs: number };
+};
+
 export type VideoScene = {
+  grammarVisual?: GrammarVisual;
   id: string;
   title: string;
   subtitle?: string;
@@ -37,6 +51,8 @@ export type VideoScene = {
   mediaType?: "image" | "video";
   captions?: CaptionCue[];
   showCaptions?: boolean;
+  layers?: VisualLayer[];
+  theme?: { background: string; surface: string; foreground: string; muted: string; accent: string; rule: string; diagramPalette: string[] };
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
 };
 
