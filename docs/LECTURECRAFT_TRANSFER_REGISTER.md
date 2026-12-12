@@ -829,3 +829,10 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Important provider limitation: hosted Edge TTS returned HTTP 403 during this run; the CI used its local `espeak-ng` fallback. Arabic and English audio generation and the final render were verified, but live Edge TTS availability was not.
 - The source-to-destination quality-review payload gap is fixed and covered by regression tests: diagram graph, timed cues, grammar stage/translations/answer reveal, and scene accent now reach the quality checker.
 - This confirms CI build/render behavior on this commit; it does not replace manual desktop/mobile acceptance or live cloud auth/storage verification.
+
+
+## AI Director learner-audience control — 2026-12-12
+
+- Source parity review found that LectureCraft's Lecture Director allowed the user to specify the teaching audience/learner level, while the destination AI Director inferred learner level from source text but did not accept an explicit audience preference.
+- Added a bounded (80-character) learner-audience field to the destination AI Director, passed it through the auto-produce API, and included it in the director's planning prompt. The director is instructed to adapt vocabulary, explanation depth, pacing, and examples to the requested audience while continuing to ground facts in the supplied lecture.
+- Added a regression test covering editor-to-route-to-director wiring and the length bound. CI on head `6aba8061657f0d024eecf9745dd5cd512cb5299d` has been triggered; results are pending.
