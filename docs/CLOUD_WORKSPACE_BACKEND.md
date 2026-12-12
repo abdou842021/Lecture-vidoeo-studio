@@ -53,3 +53,13 @@ Use the provider's publishable/anon key only in the supported client auth flow. 
 - Authenticated project CRUD: not implemented yet.
 - Cross-device media restoration: not implemented yet.
 - Security tests against a live backend: pending.
+
+## Current destination integration update — 2026-12-12
+
+The target now includes:
+- A browser Supabase client configured from `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy anon-key variable).
+- An owner-only email OTP sign-in/sign-out panel in Studio Settings. It uses `shouldCreateUser: false`; public signup is not exposed.
+- A diagnostics action that checks an authenticated query against `public.projects` and owner-folder access to the private `lecture-video-private` bucket. It performs no uploads and does not invoke AI providers.
+- Regression coverage for the sign-in restrictions, configuration variables, database/storage checks, and settings integration.
+
+The Supabase SQL migration remains unapplied to any live project. Authenticated project CRUD, cloud media upload/restore, source-file upload, local-to-cloud migration, and live cross-user security tests remain outstanding. The panel explicitly reports that synchronization is not enabled; sign-in and diagnostics must not be mistaken for cloud save/restore.
