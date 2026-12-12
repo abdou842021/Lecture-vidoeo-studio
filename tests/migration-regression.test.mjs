@@ -480,6 +480,18 @@ test("quality review preserves semantic diagrams, visual cues, grammar answers, 
 });
 
 
+test("AI Director carries a bounded learner-audience preference into lesson planning", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/api/video/auto-produce/route.ts", import.meta.url), "utf8");
+  const director = await readFile(new URL("../lib/video-director.ts", import.meta.url), "utf8");
+  assert.match(page, /directorAudience/);
+  assert.match(page, /teachingAudience: directorAudience/);
+  assert.match(route, /teachingAudience: typeof body\?\.teachingAudience === "string" \? body\.teachingAudience\.slice\(0, 80\)/);
+  assert.match(director, /teachingAudience\?: string/);
+  assert.match(director, /Target learner audience: \$\{audienceHint\}/);
+  assert.match(director, /Adapt vocabulary, explanation depth, pacing, and examples/);
+});
+
 test("portable project manifests retain visual styling and scene transition settings", async () => {
   const helper = await readFile(new URL("../lib/project-export-artifacts.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
