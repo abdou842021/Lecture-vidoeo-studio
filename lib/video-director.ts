@@ -50,6 +50,7 @@ export type AutoProduceOptions = {
   rate?: string;
   sceneCount?: number;
   autoMedia?: boolean;
+  aspectRatio?: "16:9" | "9:16" | "1:1";
   useAiImages?: boolean;
   autoVoice?: boolean;
 };
@@ -259,6 +260,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           const matched = await findBestStockMedia({
             query: scene.mediaQuery,
             preferredKind: scene.preferredMedia,
+            aspectRatio: options.aspectRatio ?? "16:9",
             usedUrls
           });
           if (matched) {
