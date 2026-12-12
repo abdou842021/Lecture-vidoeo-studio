@@ -5,6 +5,7 @@ import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader
 import InterfaceLanguageToggle from "@/components/InterfaceLanguageToggle";
 import { useI18n } from "@/lib/i18n";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
+import CloudConnectionPanel from "@/components/CloudConnectionPanel";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
@@ -2583,6 +2584,7 @@ export default function Home() {
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14}/>Generate / regenerate all voices</button>
               </div>
             </div>
+            <CloudConnectionPanel />
             <div className="settings-group">
               <h3>Quick access</h3>
               <div className="settings-actions">
