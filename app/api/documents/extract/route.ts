@@ -112,9 +112,28 @@ async function extractPdf(buffer: Buffer) {
     }
     warnings.push("No selectable text was found. This appears to be a scanned/image-only PDF. Configure GEMINI_API_KEY on the server to enable automatic PDF OCR, or upload page images.");
   } else if (pages.some(page => !page.trim())) {
-    warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted from this mixed PDF.");
+    if (process.env.GEMINI_API_KEY) {
+      const ocr = await extractImageOcr(buffer, "application/pdf");
+      const recognizedPages = new Map<number, string>();
+      for (const match of ocr.text.matchAll(/\\[Page\\s+(\\d+)\\]\\s*([\\s\\S]*?)(?=\\[Page\\s+\\d+\\]|$)/gi)) {
+        const number = Number(match[1]);
+        const recognized = match[2].trim();
+        if (number >= 1 && number <= pagesRead && recognized) recognizedPages.set(number, recognized);
+      }
+      let unresolved = 0;
+      for (let index = 0; index < pages.length; index++) {
+        if (pages[index].trim()) continue;
+        const recognized = recognizedPages.get(index + 1);
+        if (recognized) pages[index] = recognized;
+        else unresolved++;
+      }
+      warnings.push("This mixed PDF contained scanned pages. Gemini OCR was used only to fill pages without selectable text; original selectable text was preserved. Review OCR accuracy and page order.", ...ocr.warnings);
+      if (unresolved) warnings.push(`${unresolved} scanned page(s) could not be matched confidently to OCR page markers and remain marked as unreadable.`);
+    } else {
+      warnings.push("Some pages contain no selectable text and may consist of scanned images; only selectable text was extracted. Configure GEMINI_API_KEY to OCR the scanned pages.");
+    }
   }
-  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pagesRead, warnings };
+  return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\\n${page}` : `[Page ${i + 1}]\\n[No selectable text]`).join("\\n\\n"), pages: pagesRead, warnings };
 }
 
 function decodeXml(value: string) {
