@@ -523,3 +523,21 @@ test("portable project manifests retain visual styling and scene transition sett
     assert.ok(manifestBlock.includes(field), "editor manifest must preserve " + field);
   }
 });
+
+
+test("project background music persists through local/cloud restore and is mixed into final MP4", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const cloud = await readFile(new URL("../lib/cloud-projects.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/api/video/render/route.ts", import.meta.url), "utf8");
+  const jobs = await readFile(new URL("../lib/render-jobs.ts", import.meta.url), "utf8");
+  const renderer = await readFile(new URL("../video-engine/render-long-lecture.mjs", import.meta.url), "utf8");
+  assert.ok(page.includes('form.append("project-music", bgMusicFile, bgMusicFile.name)'));
+  assert.ok(page.includes('saveProjectMedia(currentProjectId, "music", file)'));
+  assert.ok(cloud.includes('item.record.kind === "music"'));
+  assert.ok(cloud.includes('backgroundMusicUrl: music.signedUrl'));
+  assert.ok(route.includes('key === "project-music"'));
+  assert.ok(jobs.includes("project.backgroundMusicPath = musicPath"));
+  assert.ok(renderer.includes("Mixing background music track"));
+  assert.ok(renderer.includes("amix=inputs=2:duration=first:dropout_transition=2"));
+  assert.ok(renderer.includes("const expectsAudio = hasSceneAudio || Boolean(project.backgroundMusicPath)"));
+});
