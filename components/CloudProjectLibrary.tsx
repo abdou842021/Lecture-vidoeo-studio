@@ -85,11 +85,11 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
       try {
         const saved = await saveCloudProject(local.snapshot, local.localProjectId, local.cloudProjectId);
         updates.push({ localProjectId: local.localProjectId, cloudProjectId: saved.cloudProjectId });
-        onBulkSaved([...updates]);
       } catch (reason) {
         failures.push(local.snapshot.name + ": " + (reason instanceof Error ? reason.message : "save failed"));
       }
     }
+    onBulkSaved([...updates]);
     try { setProjects(await listCloudProjects()); } catch { /* Preserve migration result below. */ }
     setBusy(null);
     if (failures.length) {
