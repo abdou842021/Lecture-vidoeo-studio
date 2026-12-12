@@ -758,3 +758,13 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added a regression test that checks the preset application block updates all three style values.
 - This is a target-native integration fix; no source files were changed or deleted, and no database provisioning or PR merge was performed.
 - Verification status: the code and regression assertion are committed; CI/build and rendered preview-versus-MP4 verification still need to run against the newest branch head.
+
+## Scanned PDF OCR parity — 2026-12-12
+
+- The source inventory and destination extraction audit showed that scanned/image-only PDFs were previously detected but not OCR-processed, although image uploads already used Gemini Vision.
+- The destination PDF extractor now sends an image-only PDF directly to Gemini as `application/pdf` when `GEMINI_API_KEY` is configured, requesting faithful transcription of all pages with page markers and preservation of Arabic/English text, equations, lists, and tables.
+- Searchable PDFs continue using local PDF text extraction. Mixed PDFs retain their selectable text and explicitly warn that scanned pages were not OCR-processed, avoiding silently replacing or duplicating the searchable content.
+- If the Gemini key is absent, the API returns a clear configuration warning instead of pretending OCR occurred. OCR output carries a review warning because recognition may be imperfect.
+- Added regression assertions for the PDF MIME path, page-marker instruction, mixed-PDF warning, and missing-key guidance.
+- Corrected page separators to remain actual newline escapes in the extracted result.
+- Verification: implementation and regression assertions are committed; build, test suite, real scanned-PDF OCR, and provider behavior still require CI/live verification. OCR depends on a valid Gemini key and model access.
