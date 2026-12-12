@@ -19,7 +19,7 @@ import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard, CloudDownload,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
-  Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
+  Play, SkipBack, SkipForward, Rewind, FastForward, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
   X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical
 } from "lucide-react";
@@ -884,6 +884,28 @@ export default function Home() {
     }
     if (activeIndex >= scenes.length - 1) setActiveScene(scenes[0].id);
     setPlaying(true);
+  }
+
+  function seekCurrentScene(seconds: number) {
+    const player = previewAudioRef.current;
+    const limit = durationSeconds(selected?.duration || "00:15");
+    if (player && selectedAudioSrc) {
+      const mediaLimit = Number.isFinite(player.duration) ? player.duration : limit;
+      const nextTime = Math.max(0, Math.min(mediaLimit, (player.currentTime || 0) + seconds));
+      player.currentTime = nextTime;
+      setLiveAudioMs(nextTime * 1000);
+      setSceneElapsedSec(nextTime);
+      return;
+    }
+    setSceneElapsedSec((current) => Math.max(0, Math.min(limit, current + seconds)));
+  }
+
+  function movePlaybackScene(direction: -1 | 1) {
+    const nextIndex = Math.max(0, Math.min(scenes.length - 1, activeIndex + direction));
+    if (nextIndex === activeIndex) return;
+    setSceneElapsedSec(0);
+    setLiveAudioMs(0);
+    setActiveScene(scenes[nextIndex].id);
   }
 
   function commit(next: Scene[]) {
@@ -1965,12 +1987,17 @@ export default function Home() {
           </div>
           <div className="playback-bar">
             <div className="playback-left">
+              <button className="icon-button small" onClick={() => movePlaybackScene(-1)} disabled={activeIndex === 0} aria-label="Previous scene" title="Previous scene"><SkipBack size={14} /></button>
+              <button className="icon-button small" onClick={() => seekCurrentScene(-10)} aria-label="Back 10 seconds" title="Back 10 seconds"><Rewind size={14} /></button>
               <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy} aria-label={playing ? "Pause preview" : "Play synced preview"}>
                 {ttsBusy ? <LoaderCircle size={13} className="reader-spin" /> : playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
               </button>
+              <button className="icon-button small" onClick={() => seekCurrentScene(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds"><FastForward size={14} /></button>
+              <button className="icon-button small" onClick={() => movePlaybackScene(1)} disabled={activeIndex >= scenes.length - 1} aria-label="Next scene" title="Next scene"><SkipForward size={14} /></button>
               <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
             <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
+            <span className="timecode" title={nextScene?.title || "End of queue"}>{activeIndex + 1}/{scenes.length} <i>·</i> {nextScene ? `NEXT: ${nextScene.title}` : "END OF QUEUE"}</span>
             <button className="icon-button small" aria-label="Play or generate scene voice" title="Play or generate scene voice" onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Volume2 size={16} /></button>
           </div>
         </section>
