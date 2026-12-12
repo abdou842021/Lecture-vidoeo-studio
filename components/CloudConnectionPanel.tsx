@@ -115,6 +115,6 @@ export default function CloudConnectionPanel() {
       </div>)}
     </>}
     {message && <p className="field-hint" role="status">{message}</p>}
-    <p className="field-hint">Cloud database and private storage checks are available here. Project synchronization is not enabled until the cloud save/restore adapter is connected.</p>
+    <p className="field-hint">Cloud project save, restore, deletion, source-document management, and bulk migration are available in the Project Library below. Live synchronization requires the separate Lecture Video Studio Supabase project, its SQL migration, and owner account to be provisioned and verified.</p>
   </section>;
 }
