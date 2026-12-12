@@ -75,7 +75,12 @@ function withoutTemporaryUrls(scene: CloudScene): CloudScene {
   const copy = { ...scene };
   for (const key of ["assetUrl", "ttsAudioUrl"]) {
     const value = copy[key];
-    if (typeof value === "string" && value.startsWith("blob:")) delete copy[key];
+    if (typeof value !== "string") continue;
+    // Signed Storage URLs are short-lived credentials. Persist the asset row/path,
+    // never its bearer token inside the editable scene JSON.
+    if (value.startsWith("blob:") || /\\/storage\\/v1\\/object\\/sign\\//i.test(value) || /[?&]token=/i.test(value)) {
+      delete copy[key];
+    }
   }
   return copy;
 }
