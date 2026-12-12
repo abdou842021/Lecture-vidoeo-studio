@@ -70,7 +70,7 @@ The target now includes:
 - A diagnostics action that checks an authenticated query against `public.projects` and owner-folder access to the private `lecture-video-private` bucket. It performs no uploads and does not invoke AI providers.
 - Regression coverage for the sign-in restrictions, configuration variables, database/storage checks, and settings integration.
 
-The Supabase SQL migration remains unapplied to any live project. Authenticated project CRUD, cloud media upload/restore, source-file upload, local-to-cloud migration, and live cross-user security tests remain outstanding. The panel explicitly reports that synchronization is not enabled; sign-in and diagnostics must not be mistaken for cloud save/restore.
+The Supabase SQL migration remains unapplied to any live project. The project library code now includes authenticated project CRUD, cloud media upload/restore, source-file upload, and local-to-cloud migration. These workflows remain unverified against a live destination backend; live cross-user security tests, real OTP sign-in, and cross-device restore are still outstanding. The panel explicitly reports that synchronization is not enabled; sign-in and diagnostics must not be mistaken for cloud save/restore.
 
 The Settings diagnostics panel also reads the target's `/api/studio/diagnostics` endpoint and displays the server-side Groq, Gemini, Grok, persistent-render-storage, and Node runtime configuration checks. These are configuration-presence checks only; a READY result does not claim that a live provider request or a render write has succeeded.
 
