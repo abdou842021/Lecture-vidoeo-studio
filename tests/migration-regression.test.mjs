@@ -472,3 +472,19 @@ test("quality review preserves semantic diagrams, visual cues, grammar answers, 
   assert.ok(route.includes("atMs: Number(cue.atMs)"));
   assert.equal((page.match(/accent: scene\.accentColor/g) ?? []).length, 2, "manual review and export preflight must send the active accent color");
 });
+
+
+test("portable project manifests retain visual styling and scene transition settings", async () => {
+  const helper = await readFile(new URL("../lib/project-export-artifacts.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  for (const field of ["background: VideoScene[\"background\"]", "accent: string | null", "overlayOpacity: number | null", "fontScale: VideoScene[\"fontScale\"]", "transition: VideoScene[\"transition\"]"]) {
+    assert.ok(helper.includes(field), "portable manifest type must include " + field);
+  }
+  for (const field of ["background: scene.background ?? null", "accent: scene.accent ?? null", "overlayOpacity: Number.isFinite(scene.overlayOpacity)", "fontScale: scene.fontScale ?? null", "transition: scene.transition ?? null"]) {
+    assert.ok(helper.includes(field), "portable manifest builder must preserve " + field);
+  }
+  const manifestBlock = page.slice(page.indexOf("function downloadProjectManifest"), page.indexOf("function downloadMediaCredits"));
+  for (const field of ["background: scene.background", "accent: scene.accentColor ?? null", "overlayOpacity: scene.overlayOpacity ?? null", "fontScale: scene.fontScale ?? null", "textAlign: scene.textAlign ?? null", "mediaFit: scene.mediaFit ?? null", "transition: scene.transition", "authorUrl: scene.assetAuthorUrl || null", "licenseUrl: scene.assetLicenseUrl || null"]) {
+    assert.ok(manifestBlock.includes(field), "editor manifest must preserve " + field);
+  }
+});
