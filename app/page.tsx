@@ -75,6 +75,7 @@ type Scene = {
   generatedImageId?: string;
   ttsAudioId?: string;
   ttsAudioUrl?: string;
+  ttsAudioFileName?: string;
   ttsVoice?: string;
   narrationVoice?: string;
   narrationRate?: string;
@@ -571,7 +572,7 @@ export default function Home() {
         setScenes((current) => current.map((scene) => ({
           ...scene,
           ...(mediaUrls.has(scene.id) && mediaFiles[scene.id]?.name === scene.assetName && (!scene.assetUrl || scene.assetUrl.startsWith("blob:")) ? { assetUrl: mediaUrls.get(scene.id), assetName: mediaFiles[scene.id]?.name } : {}),
-          ...(audioUrls.has(scene.id) && audioFiles[scene.id]?.name === scene.ttsVoice && (!scene.ttsAudioUrl || scene.ttsAudioUrl.startsWith("blob:")) ? { ttsAudioUrl: audioUrls.get(scene.id), ttsVoice: audioFiles[scene.id]?.name } : {})
+          ...(audioUrls.has(scene.id) && audioFiles[scene.id]?.name === scene.ttsAudioFileName ? { ttsAudioUrl: audioUrls.get(scene.id), ttsAudioFileName: audioFiles[scene.id]?.name } : {})
         })));
       }
     }).catch((error) => {
@@ -969,8 +970,8 @@ export default function Home() {
       return;
     }
 
-    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined };
-    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined };
+    const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined };
+    const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, assetUrl: secondAssetUrl, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined };
     const next = [...scenes];
     next.splice(activeIndex, 1, firstScene, secondScene);
     commit(next);
@@ -1105,7 +1106,7 @@ export default function Home() {
     const storedMediaFile = localMediaFiles[selected.id];
     const storedAudioFile = localAudioFiles[selected.id];
     const mediaFile = selected.assetUrl?.startsWith("blob:") && selected.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
-    const audioFile = selected.ttsAudioUrl?.startsWith("blob:") && selected.ttsVoice === storedAudioFile?.name ? storedAudioFile : undefined;
+    const audioFile = selected.ttsAudioUrl?.startsWith("blob:") && selected.ttsAudioFileName === storedAudioFile?.name ? storedAudioFile : undefined;
     if (selected.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The selected scene's local media is unavailable; reattach it before duplicating."); return; }
     if (selected.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The selected scene's local narration is unavailable; reattach it before duplicating."); return; }
     const copy = {
@@ -1155,7 +1156,7 @@ export default function Home() {
       const storedMediaFile = localMediaFiles[sceneId];
       const storedAudioFile = localAudioFiles[sceneId];
       const mediaFile = target.assetUrl?.startsWith("blob:") && target.assetName === storedMediaFile?.name ? storedMediaFile : undefined;
-      const audioFile = target.ttsAudioUrl?.startsWith("blob:") && target.ttsVoice === storedAudioFile?.name ? storedAudioFile : undefined;
+      const audioFile = target.ttsAudioUrl?.startsWith("blob:") && target.ttsAudioFileName === storedAudioFile?.name ? storedAudioFile : undefined;
       if (target.assetUrl?.startsWith("blob:") && !mediaFile) { setNotice("The scene's local media is unavailable; reattach it before duplicating."); return; }
       if (target.ttsAudioUrl?.startsWith("blob:") && !audioFile) { setNotice("The scene's local narration is unavailable; reattach it before duplicating."); return; }
       const copy = {
@@ -1266,7 +1267,7 @@ export default function Home() {
         visualText: [target.visualText, following.visualText].filter(Boolean).join("\n"),
         bullets: [...(target.bullets ?? []), ...(following.bullets ?? [])],
         layers: [...(target.layers ?? []).map((layer) => ({ ...layer })), ...importedLayers],
-        ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined,
+        ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined,
         audioDurationSec: undefined, captions: undefined,
       };
       const next = [...scenes];
@@ -1320,7 +1321,7 @@ export default function Home() {
       const previewUrl = URL.createObjectURL(file);
       setLocalAudioFiles(current => ({ ...current, [selected.id]: file }));
       void saveProjectMedia(currentProjectId, "scene-audio", file, selected.id).catch((error) => setNotice(error instanceof Error ? error.message : "Audio could not be saved locally."));
-      updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name });
+      updateSelected({ ttsAudioUrl: previewUrl, ttsAudioId: undefined, ttsVoice: file.name, ttsAudioFileName: file.name });
       setNotice(`Narration audio "${file.name}" attached to "${selected.title}".`);
       return;
     }
@@ -1362,6 +1363,18 @@ export default function Home() {
     }
   }
 
+  async function cacheGeneratedNarration(sceneId: number, audioUrl: string, audioId: string): Promise<File> {
+    const response = await fetch(audioUrl);
+    if (!response.ok) throw new Error("Generated narration could not be copied into the local media library.");
+    const blob = await response.blob();
+    const mimeType = blob.type || "audio/mpeg";
+    const extension = mimeType.toLowerCase().includes("wav") ? "wav" : "mp3";
+    const file = new File([blob], `narration-${audioId}.${extension}`, { type: mimeType, lastModified: Date.now() });
+    await saveProjectMedia(currentProjectId, "scene-audio", file, sceneId);
+    setLocalAudioFiles((current) => ({ ...current, [sceneId]: file }));
+    return file;
+  }
+
   async function generateSceneVoice(sceneToVoice?: Scene) {
     const target = sceneToVoice ?? selected;
     if (!target?.description?.trim()) {
@@ -1377,6 +1390,9 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Voice generation failed.");
+      let cachedAudio: File | undefined;
+      try { cachedAudio = await cacheGeneratedNarration(target.id, data.audioUrl, data.ttsAudioId); }
+      catch (cacheError) { setNotice(cacheError instanceof Error ? cacheError.message : "Narration was generated but could not be saved locally."); }
       const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
       const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(target.duration) * 1000, audioDurationMs) / 1000));
       setHistory((items) => [...items.slice(-29), scenes]);
@@ -1385,7 +1401,8 @@ export default function Home() {
         const desired = current.map(s => s.id === target.id ? {
           ...s,
           ttsAudioId: data.ttsAudioId,
-          ttsAudioUrl: data.audioUrl,
+          ttsAudioUrl: cachedAudio ? URL.createObjectURL(cachedAudio) : data.audioUrl,
+          ttsAudioFileName: cachedAudio?.name,
           ttsVoice: data.voice,
           narrationVoice: target.narrationVoice ?? selectedVoice,
           narrationRate: target.narrationRate ?? selectedRate,
@@ -1422,6 +1439,9 @@ export default function Home() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
+        let cachedAudio: File | undefined;
+        try { cachedAudio = await cacheGeneratedNarration(scene.id, data.audioUrl, data.ttsAudioId); }
+        catch (cacheError) { setNotice(cacheError instanceof Error ? cacheError.message : `Narration for "${scene.title}" could not be saved locally.`); }
         const audioDurationMs = Number(data.durationSeconds || 4) * 1000;
         const syncedDuration = formatDuration(Math.ceil(resolveNarratedSceneDurationMs(durationSeconds(scene.duration) * 1000, audioDurationMs) / 1000));
         if (!historyRecorded) {
@@ -1433,7 +1453,8 @@ export default function Home() {
           const desired = current.map(s => s.id === scene.id ? {
             ...s,
             ttsAudioId: data.ttsAudioId,
-            ttsAudioUrl: data.audioUrl,
+            ttsAudioUrl: cachedAudio ? URL.createObjectURL(cachedAudio) : data.audioUrl,
+            ttsAudioFileName: cachedAudio?.name,
             ttsVoice: data.voice,
             narrationVoice: scene.narrationVoice ?? selectedVoice,
             narrationRate: scene.narrationRate ?? selectedRate,
@@ -1878,7 +1899,7 @@ export default function Home() {
             return {
               ...scene,
               ...(mediaItem && mediaItem.file.name === scene.assetName ? { assetUrl: URL.createObjectURL(mediaItem.file), assetName: mediaItem.file.name } : {}),
-              ...(audioItem && audioItem.file.name === scene.ttsVoice ? { ttsAudioUrl: URL.createObjectURL(audioItem.file), ttsVoice: audioItem.file.name } : {})
+              ...(audioItem && audioItem.file.name === scene.ttsAudioFileName ? { ttsAudioUrl: URL.createObjectURL(audioItem.file), ttsAudioFileName: audioItem.file.name } : {})
             };
           });
           restoredMusic = decodedMedia.find((item) => item.kind === "music")?.file;
@@ -2035,7 +2056,7 @@ export default function Home() {
       }
       for (const [sceneId, file] of Object.entries(localAudioFiles)) {
         const scene = scenes.find((item) => item.id === Number(sceneId));
-        if (scene?.ttsAudioUrl?.startsWith("blob:") && scene.ttsVoice === file.name) {
+        if (scene?.ttsAudioUrl?.startsWith("blob:") && scene.ttsAudioFileName === file.name) {
           form.append(`asset-audio-${sceneId}`, file, file.name);
         }
       }
@@ -2568,19 +2589,19 @@ export default function Home() {
               <div className="section-label">CONTENT, MEDIA & VOICE</div>
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
-              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
+              <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
               <label className="field-label">Natural neural voice</label>
-              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Speech speed
-                  <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+                  <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option>
                   </select>
                 </label>
                 <label>Voice pitch
-                  <select className="studio-select" value={selected.narrationPitch ?? selectedPitch} onChange={(e) => updateSelected({ narrationPitch: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+                  <select className="studio-select" value={selected.narrationPitch ?? selectedPitch} onChange={(e) => updateSelected({ narrationPitch: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, captions: undefined, audioDurationSec: undefined })}>
                     <option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option>
                   </select>
                 </label>
@@ -2592,7 +2613,7 @@ export default function Home() {
                 <button onClick={() => void playSingleSceneVoice()} disabled={ttsBusy || !selected.ttsAudioUrl && !selected.description.trim()}><Play size={14} />Listen</button>
                 <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch }))); setNotice("Voice settings applied to all scenes. Existing recordings are preserved; use Regenerate all to apply the new settings to every scene."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
-                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
+                <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, ttsAudioFileName: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
