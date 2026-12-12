@@ -2999,8 +2999,8 @@ export default function Home() {
                 <input className="text-field" type="number" min={4} max={20} value={directorScenesCount} onChange={(e) => setDirectorScenesCount(Math.max(4, Math.min(20, Number(e.target.value) || 7)))} />
               </label>
             </div>
-            <label className="field-label">Teaching audience / learner level
-              <input className="text-field" value={directorAudience} onChange={(e) => setDirectorAudience(e.target.value.slice(0, 80))} maxLength={80} placeholder="e.g. beginner English learners, university students" />
+            <label className="field-label">{t("teachingAudience")}
+              <input className="text-field" value={directorAudience} onChange={(e) => setDirectorAudience(e.target.value.slice(0, 80))} maxLength={80} placeholder={t("teachingAudienceHint")} />
             </label>
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
