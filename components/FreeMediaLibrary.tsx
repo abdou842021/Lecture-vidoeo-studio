@@ -31,11 +31,17 @@ type SearchResponse = {
 export default function FreeMediaLibrary({
   onClose,
   onSelect,
+  onFillMissing,
+  batchBusy,
+  batchProgress,
   initialQuery = "",
   aspectRatio = "16:9"
 }: {
   onClose: () => void;
   onSelect: (asset: FreeMediaAsset) => void;
+  onFillMissing: (kind: "image" | "video") => Promise<void>;
+  batchBusy: boolean;
+  batchProgress: string;
   initialQuery?: string;
   aspectRatio?: "16:9" | "9:16" | "1:1";
 }) {
@@ -122,6 +128,12 @@ export default function FreeMediaLibrary({
             <button type="button" className={kind === "video" ? "active" : ""} onClick={() => setKind("video")}><Film size={13} /> Videos</button>
           </div>
           <div className="media-filter-row"><label htmlFor="media-provider-filter">Source</label><select id="media-provider-filter" value={provider} onChange={(event) => setProvider(event.target.value)}><option value="all">All sources</option><option value="Pixabay">Pixabay</option><option value="Pexels">Pexels</option><option value="Wikimedia Commons">Wikimedia Commons</option><option value="Openverse">Openverse</option><option value="Unsplash">Unsplash</option></select><span>{visibleResults.length} results</span></div>
+          <div className="media-batch-tools">
+            <span>Fill missing scenes:</span>
+            <button type="button" disabled={batchBusy} onClick={() => void onFillMissing("image")}>Find images</button>
+            <button type="button" disabled={batchBusy} onClick={() => void onFillMissing("video")}>Find video</button>
+            {batchBusy && <span role="status">Searching {batchProgress}…</span>}
+          </div>
         </div>
 
         <div className="media-provider-status">
