@@ -10,7 +10,7 @@ import CloudSourceFilesPanel from "@/components/CloudSourceFilesPanel";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
 import { saveCloudProjectSnapshot } from "@/lib/cloud/snapshot";
-import { persistSessionMediaToCloud } from "@/lib/cloud/assets";
+import { deleteCloudProjectMusic, persistSessionMediaToCloud } from "@/lib/cloud/assets";
 import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
@@ -1192,7 +1192,11 @@ export default function Home() {
   async function clearBackgroundMusic() {
     const projectId = currentProjectId;
     try {
-      await deleteProjectMusic(projectId);
+      if (cloudProjectId) {
+        await deleteCloudProjectMusic(cloudProjectId);
+      } else {
+        await deleteProjectMusic(projectId);
+      }
       if (currentProjectId === projectId) {
         setBgMusicFile(undefined);
         setCloudMusicSynced(false);
