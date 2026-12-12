@@ -685,3 +685,13 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - The language preference persists in localStorage and updates the document language and direction (LTR/RTL).
 - This is the localization foundation and primary-navigation coverage, not a claim that every inspector label, modal, help string, or child component has been translated. Full Arabic UI string coverage and RTL visual QA remain outstanding.
 - Regression coverage added for provider mounting and bilingual dictionary/navigation wiring; CI for the newest commit is pending.
+
+
+## Owner cloud connection and diagnostics — 2026-12-12
+
+- Adapted the source CloudConnectionPanel concept to the target's Next.js client architecture.
+- Added the Supabase browser client using target-owned public configuration variables only; no service-role key or source-project credential is copied.
+- Added owner-only email OTP sign-in/sign-out with account creation disabled, plus diagnostics for the owner-scoped projects table and private media bucket.
+- Added the panel to Studio Settings, documented the required environment variables, and added a regression test for the auth restrictions and diagnostics wiring.
+- This is an authentication/connection foundation, not cloud project synchronization. The SQL migration is still not applied to a live Supabase project; project CRUD, media/source uploads, signed URL restoration, local-to-cloud migration, and live security tests remain outstanding.
+- CI for the current commit is running; do not treat it as verified until the build and real video/audio E2E workflows complete successfully.
