@@ -650,3 +650,11 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - When stock media is selected, the bridge now retains creator, creator page, provider, source page, license name, and license URL on the scene. User-supplied attribution URLs are accepted only when they are valid HTTPS URLs and within the length bound.
 - Added regression coverage for the aspect-ratio handoff, both media search attempts, and the bridge attribution fields.
 - CI for the latest head is pending. The prior CI run exposed a test-regex defect in the first attempt; that test was corrected and a fresh run was triggered. Do not treat the earlier failed run as a product-code failure, and do not mark the latest commit verified until its own checks finish.
+
+
+## Cloud workspace backend preparation — 2026-12-12
+
+- Added a destination-owned Supabase migration at `supabase/migrations/202612120001_lecture_video_cloud_workspace.sql`. It defines projects, scenes, assets, and source-files tables, stable scene identities, owner-scoped row-level security, and a private Storage bucket with user-folder isolation.
+- Added `docs/CLOUD_WORKSPACE_BACKEND.md` documenting the destination data contract, private object path convention, required application integration, and provisioning boundary.
+- Added regression assertions for the presence of RLS on each table and private Storage ownership policies.
+- This is backend preparation, not a live cloud implementation: the migration has not been applied; authentication UI, project CRUD, upload/download, signed URL restoration, deletion cleanup, local-to-cloud migration, and live cross-user security tests remain outstanding. A new Lecture Video-owned Supabase project and credentials are required. No external backend was created and no LectureCraft credentials were reused.
