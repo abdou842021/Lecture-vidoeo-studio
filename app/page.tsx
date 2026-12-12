@@ -2709,6 +2709,32 @@ export default function Home() {
             </div>
             <CloudProjectLibrary
               localProjectId={currentProjectId}
+              localProjects={[
+                ...projects.filter(local => local.id !== currentProjectId).map(local => ({
+                  localProjectId: local.id,
+                  cloudProjectId: local.cloudProjectId,
+                  snapshot: {
+                    name: local.name,
+                    language: hasArabicText(local.name + " " + local.scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" as const : "en" as const,
+                    aspectRatio: local.aspectRatio,
+                    showCaptions: local.showCaptions,
+                    musicVolume: local.musicVolume,
+                    scenes: local.scenes as unknown as CloudScene[]
+                  }
+                })),
+                {
+                  localProjectId: currentProjectId,
+                  cloudProjectId,
+                  snapshot: {
+                    name: projectName,
+                    language: hasArabicText(projectName + " " + scenes.map(scene => scene.title + " " + scene.description).join(" ")) ? "ar" as const : "en" as const,
+                    aspectRatio,
+                    showCaptions,
+                    musicVolume,
+                    scenes: scenes as unknown as CloudScene[]
+                  }
+                }
+              ]}
               cloudProjectId={cloudProjectId}
               snapshot={{
                 name: projectName,
@@ -2719,6 +2745,19 @@ export default function Home() {
                 scenes: scenes as unknown as CloudScene[]
               }}
               onSaved={(nextId) => setCloudProjectId(nextId || undefined)}
+              onBulkSaved={(updates) => {
+                const map = new Map(updates.map(item => [item.localProjectId, item.cloudProjectId]));
+                const activeCloudId = map.get(currentProjectId);
+                if (activeCloudId) setCloudProjectId(activeCloudId);
+                setProjects(previous => {
+                  let next = previous.map(item => map.has(item.id) ? { ...item, cloudProjectId: map.get(item.id) } : item);
+                  if (!next.some(item => item.id === currentProjectId)) {
+                    next = [{ id: currentProjectId, cloudProjectId: activeCloudId, name: projectName, aspectRatio, showCaptions, musicVolume, scenes: sanitizeScenesForStorage(scenes), updatedAt: new Date().toISOString() }, ...next];
+                  }
+                  try { localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: currentProjectId, items: next.slice(0, 20) })); } catch { /* autosave will retry */ }
+                  return next;
+                });
+              }}
               onRestore={handleCloudProjectRestore}
             />
             <div className="project-list-box">
