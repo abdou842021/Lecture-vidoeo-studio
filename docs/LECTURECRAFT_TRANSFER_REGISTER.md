@@ -658,3 +658,13 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added `docs/CLOUD_WORKSPACE_BACKEND.md` documenting the destination data contract, private object path convention, required application integration, and provisioning boundary.
 - Added regression assertions for the presence of RLS on each table and private Storage ownership policies.
 - This is backend preparation, not a live cloud implementation: the migration has not been applied; authentication UI, project CRUD, upload/download, signed URL restoration, deletion cleanup, local-to-cloud migration, and live cross-user security tests remain outstanding. A new Lecture Video-owned Supabase project and credentials are required. No external backend was created and no LectureCraft credentials were reused.
+
+
+## Portable project backup now includes local binary media — 2026-12-12
+
+- Replaced the JSON-only project export with schema version 2. It embeds the project's local IndexedDB media (scene images/video, generated narration audio, and background music) as Base64 records alongside the scene manifest.
+- Import accepts both legacy schema version 1 backups and new schema version 2 packages. It validates media kinds, scene ownership references, item count, and a 100 MB total media ceiling; then restores media into a new project ID in IndexedDB and reconnects matching scene assets.
+- Import cleanup removes partially restored media if restoration fails, and the previous project remains unchanged.
+- Export checks the media size before Base64 encoding to avoid needlessly allocating large strings.
+- Regression coverage was added for the portable export/import path. Build and real-media E2E workflows for head `82729773a8914b0c75dd8cba3fdaac444fa5175d` are currently running; the code is not marked verified until they finish.
+- Limitation: the portable package is JSON/Base64 and can be large; it is capped at 100 MB of binary media. This does not replace authenticated cloud sync or a resumable upload system.
