@@ -25,6 +25,12 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type VisualLayer = {
+  id: string; kind: "text" | "callout"; text: string; x: number; y: number;
+  width: number; height: number; fontSize: number; color: string; backgroundColor: string;
+  opacity: number; rotation: number; zIndex: number; align: "start" | "center" | "end";
+  visible?: boolean; locked?: boolean;
+};
 
 type Scene = {
   id: number;
@@ -58,6 +64,7 @@ type Scene = {
   narrationPitch?: string;
   audioDurationSec?: number;
   captions?: CaptionCue[];
+  layers?: VisualLayer[];
   background: string;
   transition: TransitionKind;
 };
@@ -1374,6 +1381,19 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
+              {selected?.layers?.filter(layer => layer.visible !== false).sort((a, b) => a.zIndex - b.zIndex).map(layer => (
+                <div key={layer.id} style={{
+                  position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
+                  width: `${layer.width}%`, minHeight: `${layer.height}%`,
+                  transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+                  display: "flex", alignItems: "center", justifyContent: layer.align === "start" ? "flex-start" : layer.align === "end" ? "flex-end" : "center",
+                  boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 12 : 4,
+                  color: layer.color, backgroundColor: layer.backgroundColor, opacity: layer.opacity,
+                  fontSize: `clamp(10px, ${layer.fontSize / 12}cqw, 42px)`, fontWeight: layer.kind === "callout" ? 800 : 600,
+                  textAlign: layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center",
+                  whiteSpace: "pre-wrap", overflowWrap: "anywhere", zIndex: 20 + layer.zIndex, pointerEvents: "none"
+                }}>{layer.text}</div>
+              ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
@@ -1474,6 +1494,47 @@ export default function Home() {
               )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
+            </div>
+
+            <div className="inspector-section">
+              <div className="section-label">VISUAL LAYERS</div>
+              <div className="scene-action-grid">
+                <button onClick={() => updateSelected({ layers: [...(selected.layers ?? []), { id: `layer-${Date.now()}`, kind: "text", text: "Add your text", x: 50, y: 82, width: 58, height: 10, fontSize: 28, color: "#ffffff", backgroundColor: "transparent", opacity: 1, rotation: 0, zIndex: selected.layers?.length ?? 0, align: "center", visible: true, locked: false }] })}><Plus size={14} />Add text</button>
+                <button onClick={() => updateSelected({ layers: [...(selected.layers ?? []), { id: `callout-${Date.now()}`, kind: "callout", text: "Key idea", x: 50, y: 72, width: 42, height: 12, fontSize: 25, color: "#ffffff", backgroundColor: "#3159c9", opacity: 1, rotation: 0, zIndex: selected.layers?.length ?? 0, align: "center", visible: true, locked: false }] })}><Plus size={14} />Add callout</button>
+              </div>
+              {(selected.layers ?? []).slice().sort((a,b) => a.zIndex-b.zIndex).map((layer, index, ordered) => (
+                <div key={layer.id} className="assistant-proposal" style={{ marginTop: 10 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong>{layer.kind === "callout" ? "Callout" : "Text layer"} {index + 1}</strong>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button className="media-library-close" disabled={index === 0} onClick={() => { const next = [...ordered]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; updateSelected({ layers: next.map((item, i) => ({ ...item, zIndex: i })) }); }} aria-label="Move layer backward"><ArrowDown size={13}/></button>
+                      <button className="media-library-close" disabled={index === ordered.length - 1} onClick={() => { const next = [...ordered]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; updateSelected({ layers: next.map((item, i) => ({ ...item, zIndex: i })) }); }} aria-label="Move layer forward"><ArrowUp size={13}/></button>
+                      <button className="media-library-close" onClick={() => updateSelected({ layers: (selected.layers ?? []).filter(item => item.id !== layer.id) })} aria-label="Delete layer"><Trash2 size={13}/></button>
+                    </div>
+                  </div>
+                  <label className="field-label">Text</label>
+                  <textarea className="notes-field" rows={2} value={layer.text} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, text: e.target.value } : item) })}/>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Horizontal position ({Math.round(layer.x)}%)
+                      <input type="range" min="0" max="100" value={layer.x} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, x: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Vertical position ({Math.round(layer.y)}%)
+                      <input type="range" min="0" max="100" value={layer.y} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, y: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Font size
+                      <input type="range" min="12" max="64" value={layer.fontSize} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, fontSize: Number(e.target.value) } : item) })}/>
+                    </label>
+                    <label>Opacity
+                      <input type="range" min="0" max="100" value={Math.round(layer.opacity * 100)} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, opacity: Number(e.target.value) / 100 } : item) })}/>
+                    </label>
+                  </div>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Text color<input type="color" value={/^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#ffffff"} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, color: e.target.value } : item) })}/></label>
+                    <label>Background<input type="color" value={/^#[0-9a-f]{6}$/i.test(layer.backgroundColor) ? layer.backgroundColor : "#3159c9"} onChange={e => updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, backgroundColor: e.target.value } : item) })}/></label>
+                  </div>
+                </div>
+              ))}
+              <p className="muted-small">Layers are saved with the scene and included in Remotion MP4 export.</p>
             </div>
 
             <div className="inspector-section">
