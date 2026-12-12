@@ -1,0 +1,13 @@
+project_id = "lecture-video-studio"
+
+[functions.lecture-analyze]
+verify_jwt = true
+
+[functions.lecture-director]
+verify_jwt = true
+
+[functions.lecture-voice]
+verify_jwt = true
+
+[functions.lecture-media]
+verify_jwt = true
