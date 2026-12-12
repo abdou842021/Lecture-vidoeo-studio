@@ -155,6 +155,12 @@ test("portable project manifests preserve semantic diagrams, cues and grammar te
   assert.deepEqual(manifest.scenes[0].grammarVisual, scene.grammarVisual);
 });
 
+test("automatic media matching forwards portrait and square ratios to both search attempts", async () => {
+  const matcher = await readFile(new URL("../lib/media-matcher.ts", import.meta.url), "utf8");
+  assert.equal((matcher.match(/searchFreeMedia\\(query, options\\.aspectRatio \\?\\? "16:9"\\)/g) ?? []).length, 1);
+  assert.equal((matcher.match(/searchFreeMedia\\(fallbackQuery, options\\.aspectRatio \\?\\? "16:9"\\)/g) ?? []).length, 1);
+});
+
 test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
   const selected = selectMediaRendition([
     { url: "wide.jpg", width: 1920, height: 1080 },
