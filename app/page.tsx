@@ -7,6 +7,7 @@ import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneCl
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
+import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
 import { copySceneMedia, deleteProjectMedia, deleteProjectMusic, deleteSceneMedia, listProjectMedia, saveLocalMedia, saveProjectMusic } from "@/lib/local-media-store";
@@ -233,6 +234,9 @@ export default function Home() {
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
   const [directorBusy, setDirectorBusy] = useState(false);
+  const [cloudAnalysisBusy, setCloudAnalysisBusy] = useState(false);
+  const [cloudAnalysis, setCloudAnalysis] = useState<LectureAnalysisResult | null>(null);
+  const [cloudAnalysisProvider, setCloudAnalysisProvider] = useState<"grok" | "gemini">("grok");
   const [assistantInstruction, setAssistantInstruction] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [assistantProposal, setAssistantProposal] = useState<{ explanation: string; scope: string; proposedScenes: Scene[]; provider: string } | null>(null);
@@ -1267,6 +1271,66 @@ export default function Home() {
     } finally {
       setAiImageBusy(false);
     }
+  }
+
+  async function runCloudLectureAnalysis() {
+    if (directorPrompt.trim().length < 80) {
+      setNotice("Paste at least 80 characters of lecture text for structured analysis.");
+      return;
+    }
+    setCloudAnalysisBusy(true);
+    setCloudAnalysis(null);
+    try {
+      const result = await analyzeCloudLectureText({
+        text: directorPrompt,
+        language: directorLanguage === "ar" ? "ar" : "en",
+        maxScenes: directorScenesCount,
+        teachingLevel: "general learners",
+        provider: cloudAnalysisProvider,
+      });
+      setCloudAnalysis(result);
+      setNotice(`Lecture analysis completed with ${result.provider || cloudAnalysisProvider}. Review the storyboard before applying it.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Cloud lecture analysis failed.");
+    } finally {
+      setCloudAnalysisBusy(false);
+    }
+  }
+
+  function applyCloudAnalysisStoryboard() {
+    if (!cloudAnalysis) return;
+    const baseId = Math.max(0, ...scenes.map(scene => scene.id));
+    const proposed: Scene[] = cloudAnalysis.scenes.map((item, index) => {
+      const visualType = item.layout;
+      const kind: SceneKind = visualType === "image" ? "image"
+        : visualType === "diagram" ? "diagram"
+        : visualType === "title" ? "title"
+        : visualType === "quote" ? "caption" : "text";
+      const layout: SceneLayout = visualType === "title" ? "hero-title"
+        : visualType === "diagram" ? "diagram-visual"
+        : visualType === "image" ? "split-media"
+        : visualType === "quote" ? "quote-spotlight" : "recap-checklist";
+      return {
+        id: baseId + index + 1,
+        title: item.title,
+        duration: formatDuration(item.durationMs / 1000),
+        kind,
+        layout,
+        description: item.script,
+        visualText: item.caption || item.title,
+        bullets: item.bullets,
+        mediaQuery: item.visualBrief,
+        background: "navy",
+        transition: "fade",
+        accentColor: "#82aaff",
+      };
+    });
+    if (!proposed.length) return;
+    commit(proposed);
+    setActiveScene(proposed[0].id);
+    setCloudAnalysis(null);
+    setShowDirectorModal(false);
+    setNotice(`Applied ${proposed.length} analyzed teaching scenes. Review the visual briefs before adding media.`);
   }
 
   async function runAiDirector() {
@@ -2308,6 +2372,34 @@ export default function Home() {
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
               <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images (if configured)</label>
             </div>
+            <div className="director-grid" style={{ marginTop: 12 }}>
+              <label>Structured analysis provider
+                <select className="studio-select" value={cloudAnalysisProvider} onChange={event => setCloudAnalysisProvider(event.target.value as "grok" | "gemini")}>
+                  <option value="grok">Grok · instructional analysis</option>
+                  <option value="gemini">Gemini · lecture analysis</option>
+                </select>
+              </label>
+              <div style={{ display: "flex", alignItems: "end" }}>
+                <button className="media-library-close" style={{ width: "100%" }} onClick={() => void runCloudLectureAnalysis()} disabled={cloudAnalysisBusy}>
+                  {cloudAnalysisBusy ? <LoaderCircle size={15} className="reader-spin" /> : <BookOpenText size={15} />}
+                  {cloudAnalysisBusy ? "Analyzing lecture…" : "Analyze source & build storyboard"}
+                </button>
+              </div>
+            </div>
+            {cloudAnalysis && (
+              <div className="assistant-proposal" style={{ marginTop: 12 }}>
+                <strong>Lecture analysis · {cloudAnalysis.model}</strong>
+                <p><b>Central idea:</b> {cloudAnalysis.analysis.centralIdea}</p>
+                <p><b>Learning objectives:</b> {cloudAnalysis.analysis.learningObjectives.slice(0, 5).join(" · ") || "None returned"}</p>
+                <p><b>Key concepts:</b> {cloudAnalysis.analysis.keyConcepts.slice(0, 6).map(item => item.term).join(" · ") || "None returned"}</p>
+                {cloudAnalysis.analysis.sourceGaps.length > 0 && <p><b>Source gaps to review:</b> {cloudAnalysis.analysis.sourceGaps.slice(0, 4).join(" · ")}</p>}
+                <small>{cloudAnalysis.scenes.length} scenes · {cloudAnalysis.diagrams.length} diagrams · AI output requires review</small>
+                <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                  <button className="beautify-button" onClick={applyCloudAnalysisStoryboard}><Check size={14} /> Apply storyboard</button>
+                  <button className="media-library-close" onClick={() => setCloudAnalysis(null)}>Discard</button>
+                </div>
+              </div>
+            )}
             <div className="director-actions">
               <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>
             </div>
