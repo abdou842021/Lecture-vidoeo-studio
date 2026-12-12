@@ -1,7 +1,7 @@
 # LectureCraft → Lecture Video Studio migration
 
 Target branch: `migration/lecturecraft-functional-parity`
-Source: `abdouhamadouch/lecture-studio`
+Source: `abdou842021/-` (repository display title: LectureCraft / Studio Craft)
 Target: `abdou842021/Lecture-vidoeo-studio`
 
 ## Migration rule
