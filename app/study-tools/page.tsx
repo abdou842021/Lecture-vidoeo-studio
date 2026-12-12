@@ -37,6 +37,10 @@ export default function StudyToolsPage() {
     }
   }, [notes, notesReady]);
   const [showNotes, setShowNotes] = useState(false);
+  const [assistantQuestion, setAssistantQuestion] = useState("");
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantError, setAssistantError] = useState("");
+  const [assistantMessages, setAssistantMessages] = useState<Array<{role:"user"|"assistant";content:string;sources?:Array<{heading:string;quote:string}>}>>([]);
   const wordCount = useMemo(() => text.trim().split(/\s+/).filter(Boolean).length, [text]);
 
   async function importFiles(files: FileList | null) {
@@ -70,6 +74,28 @@ export default function StudyToolsPage() {
     finally { setBusy(false); }
   }
 
+  async function askLecture() {
+    const question = assistantQuestion.trim();
+    if (!question || text.trim().length < 100 || assistantBusy) return;
+    const history = assistantMessages.slice(-6).map(m => ({ role: m.role, content: m.content }));
+    setAssistantMessages(old => [...old, { role: "user", content: question }]);
+    setAssistantQuestion("");
+    setAssistantBusy(true); setAssistantError("");
+    try {
+      const response = await fetch("/api/documents/study-assistant", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, question, history })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Lecture assistant failed.");
+      setAssistantMessages(old => [...old, {
+        role: "assistant", content: data.answer,
+        sources: Array.isArray(data.sources) ? data.sources.map((s: {heading?:string;quote?:string}) => ({ heading: String(s.heading || "Lecture source"), quote: String(s.quote || "") })) : []
+      }]);
+    } catch (e) { setAssistantError(e instanceof Error ? e.message : "Lecture assistant failed."); }
+    finally { setAssistantBusy(false); }
+  }
+
   function exportPack() {
     if (!pack) return;
     const md = [
@@ -96,6 +122,22 @@ export default function StudyToolsPage() {
       <div className="input-footer"><span>{wordCount.toLocaleString()} words · {text.length.toLocaleString()} characters</span><div><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="bilingual">English + concise Arabic support</option><option value="en">English</option><option value="ar">Arabic</option></select><button onClick={()=>void generate()} disabled={busy || text.trim().length<300}>{busy?"Preparing…":"Generate study pack"}</button></div></div>
       {error&&<p className="study-error">{error}</p>}
     </section>
+    <section className="study-assistant panel">
+      <div className="section-title"><div><h2>Ask your lecture</h2><p>Ask questions about the imported text. Answers include quotations checked against the lecture.</p></div></div>
+      <div className="assistant-thread" aria-live="polite">
+        {assistantMessages.map((message, i) => <article className={message.role === "user" ? "assistant-message user-message" : "assistant-message"} key={i}>
+          <strong>{message.role === "user" ? "You" : "Lecture tutor"}</strong>
+          <p>{message.content}</p>
+          {message.sources?.map((source, j) => <blockquote key={j}><b>{source.heading}</b><br />“{source.quote}”</blockquote>)}
+        </article>)}
+        {assistantBusy && <p className="muted">Checking the lecture and preparing an answer…</p>}
+      </div>
+      <form className="assistant-compose" onSubmit={e => { e.preventDefault(); void askLecture(); }}>
+        <input value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder="Ask about a definition, example, or difficult idea…" disabled={assistantBusy || text.trim().length < 100} />
+        <button type="submit" disabled={assistantBusy || assistantQuestion.trim().length < 3 || text.trim().length < 100}>{assistantBusy ? "Thinking…" : "Ask"}</button>
+      </form>
+      {assistantError && <p className="study-error">{assistantError}</p>}
+    </section>
     {pack&&<><section className="study-result panel">
       <div className="result-heading"><div><span className="study-kicker">SOURCE-GROUNDED STUDY PACK · {pack.provider||"AI"}</span><h2>{pack.title}</h2></div><button className="export-button" onClick={exportPack}>Export study pack (.md)</button></div>
       <article className="summary-card"><h3>Summary</h3><p>{pack.summary}</p></article>
@@ -118,6 +160,16 @@ export default function StudyToolsPage() {
       .upload-button,.input-footer button,.export-button,.quiet-button,.card-nav button{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:9px;border:1px solid #c9d8df;background:#eef5f7;color:#214e61;font-weight:700;cursor:pointer}
       .upload-button input{display:none}.input-footer>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.input-footer select{padding:10px;border:1px solid #cbd9df;border-radius:9px;background:#fff}
       .input-footer button{background:#20566b;color:#fff;border-color:#20566b}.input-footer button:disabled{opacity:.5;cursor:not-allowed}
+      .study-assistant .assistant-thread{display:grid;gap:12px;max-height:520px;overflow:auto;margin:12px 0}
+      .assistant-message{max-width:92%;padding:13px 15px;border:1px solid #dce7ea;border-radius:12px;background:#f7fafb;color:#294550}
+      .assistant-message.user-message{justify-self:end;background:#edf5f8}
+      .assistant-message p{white-space:pre-wrap;line-height:1.75;margin:7px 0}
+      .assistant-message blockquote{margin:9px 0 0;padding:9px 12px;border-left:3px solid #8aaebb;background:#fff;color:#536b74;font-size:13px;line-height:1.6}
+      .assistant-compose{display:flex;gap:9px}
+      .assistant-compose input{flex:1;min-width:0;padding:12px;border:1px solid #d7e1e5;border-radius:9px;background:#fbfdfd;color:#203a44}
+      .assistant-compose button{padding:10px 18px;border:0;border-radius:9px;background:#20566b;color:#fff;font-weight:700}
+      .assistant-compose button:disabled{opacity:.5}
+      @media(max-width:520px){.assistant-compose{flex-direction:column}.assistant-message{max-width:100%}}
       .study-error{color:#a42f36}.study-result h2{font-size:26px;margin:6px 0}.summary-card{background:#f0f6f8;padding:18px;border-radius:12px;margin:16px 0}.summary-card p,.study-result li,.study-result details p{line-height:1.8;color:#344e59}
       .study-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.study-grid article,.study-section{padding:16px 0;border-top:1px solid #e5ecee}.study-result h3{font-size:17px;margin:5px 0 12px;color:#244d5e}.study-result details{padding:9px 0;border-bottom:1px solid #edf1f2}.study-result details summary{font-weight:700;cursor:pointer}
       .vocab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.vocab-card{padding:13px;border:1px solid #e1e9eb;border-radius:11px;background:#fcfefe;display:grid;gap:6px}.vocab-card b{color:#1d4f62}.vocab-card strong{color:#85662e}.vocab-card small{color:#65757c;line-height:1.6}
