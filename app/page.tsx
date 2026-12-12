@@ -208,7 +208,8 @@ function sceneBullets(scene?: Scene): string[] {
   return scene.description.split(/[.!?؟؛。\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
 }
 
-export default function Home() {\n  const { t } = useI18n();
+export default function Home() {
+  const { t } = useI18n();
   const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState("default");
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
@@ -2098,7 +2099,8 @@ export default function Home() {\n  const { t } = useI18n();
           <span className={`save-dot ${saveStatus === "error" ? "err" : ""}`} />
           {saveStatus === "loading" ? "Loading…" : saveStatus === "saving" ? "Saving…" : saveStatus === "error" ? "Save failed" : "Saved locally"}
         </div>
-        <div className="top-actions">\n          <InterfaceLanguageToggle />
+        <div className="top-actions">
+          <InterfaceLanguageToggle />
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
