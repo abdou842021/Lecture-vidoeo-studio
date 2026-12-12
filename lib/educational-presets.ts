@@ -3,6 +3,7 @@ import type { LessonThemeId } from "@/lib/lesson-themes.ts";
 
 export type EducationalPresetId =
   | "concept"
+  | "key-ideas"
   | "definition"
   | "process"
   | "comparison"
@@ -38,10 +39,7 @@ export const EDUCATIONAL_PRESETS: EducationalPreset[] = [
   { id: "question-reveal", label: "Question and reveal", purpose: "Create a brief retrieval-practice pause before showing the answer.", layout: "quote-spotlight", visualKind: "quote", background: "dark", accent: "#a78bfa", suggestedBullets: ["Question", "Pause and think", "Explanation"], suggestedDurationSeconds: 20, themeId: "dark-lecture" }
 ];
 
-export function applyEducationalPreset(
-  scene: VideoScene,
-  presetId: EducationalPresetId,
-): VideoScene {
+export function applyEducationalPreset(scene: VideoScene, presetId: EducationalPresetId): VideoScene {
   const preset = EDUCATIONAL_PRESETS.find((item) => item.id === presetId);
   if (!preset) throw new Error("Unknown educational scene preset.");
   return {
