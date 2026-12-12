@@ -126,6 +126,8 @@ export async function saveCloudProject(
     cloudProjectId = data.id;
   }
 
+  if (!cloudProjectId) throw new Error("Cloud project creation did not return an identifier.");
+
   const { data: previousScenes, error: previousScenesError } = await client.from("scenes")
     .select("id,layout").eq("project_id", cloudProjectId);
   if (previousScenesError) throw previousScenesError;
