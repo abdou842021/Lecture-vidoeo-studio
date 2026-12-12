@@ -71,6 +71,7 @@ type Scene = {
   assetLicense?: string;
   assetLicenseUrl?: string;
   assetAuthor?: string;
+  assetAuthorUrl?: string;
   generatedImageId?: string;
   ttsAudioId?: string;
   ttsAudioUrl?: string;
@@ -1021,7 +1022,8 @@ export default function Home() {
         assetProvider: visualSource.assetProvider,
         assetLicense: visualSource.assetLicense,
         assetLicenseUrl: visualSource.assetLicenseUrl,
-        assetAuthor: visualSource.assetAuthor
+        assetAuthor: visualSource.assetAuthor,
+        assetAuthorUrl: visualSource.assetAuthorUrl
       } : { assetUrl: mergedAssetUrl }),
       title: `${selected.title} + ${nextSceneItem.title}`.slice(0, 100),
       duration: formatDuration(combinedSec),
@@ -1254,7 +1256,8 @@ export default function Home() {
           assetProvider: visualSource.assetProvider,
           assetLicense: visualSource.assetLicense,
           assetLicenseUrl: visualSource.assetLicenseUrl,
-          assetAuthor: visualSource.assetAuthor
+          assetAuthor: visualSource.assetAuthor,
+          assetAuthorUrl: visualSource.assetAuthorUrl
         } : { assetUrl: mergedAssetUrl }),
         title: `${target.title} + ${following.title}`.slice(0, 100),
         duration: formatDuration(durationSeconds(target.duration) + durationSeconds(following.duration)),
@@ -1647,6 +1650,13 @@ export default function Home() {
         durationMs,
         title: scene.title.replace(/\u0000/g, "").trim(),
         narration: scene.description.trim(),
+        background: scene.background,
+        accent: scene.accentColor ?? null,
+        overlayOpacity: scene.overlayOpacity ?? null,
+        fontScale: scene.fontScale ?? null,
+        textAlign: scene.textAlign ?? null,
+        mediaFit: scene.mediaFit ?? null,
+        transition: scene.transition,
         caption: scene.visualText.trim(),
         bullets: sceneBullets(scene),
         layout: scene.layout ?? null,
@@ -1657,13 +1667,16 @@ export default function Home() {
         grammarStage: scene.grammarVisual?.stage ?? null,
         grammarVisual: scene.grammarVisual ?? null,
         mediaAttached: Boolean(scene.assetUrl),
+        mediaName: scene.assetName || null,
+        mediaKind: scene.kind === "image" || scene.kind === "video" ? scene.kind : null,
         narrationAttached: Boolean(scene.ttsAudioUrl || scene.ttsAudioId),
         attribution: scene.assetUrl ? {
           creator: scene.assetAuthor || null,
           provider: scene.assetProvider || null,
           license: scene.assetLicense || null,
           sourceUrl: scene.assetSourceUrl || null,
-          licenseUrl: scene.assetLicenseUrl || null
+          licenseUrl: scene.assetLicenseUrl || null,
+          authorUrl: scene.assetAuthorUrl || null
         } : null
       };
     });
@@ -2155,7 +2168,8 @@ export default function Home() {
       assetProvider: asset.provider,
       assetLicense: asset.license,
       assetLicenseUrl: asset.licenseUrl,
-      assetAuthor: asset.author
+      assetAuthor: asset.author,
+      assetAuthorUrl: asset.authorUrl
     });
     setShowMediaLibrary(false);
     setNotice(`${asset.provider} media attached to "${selected.title}".`);
