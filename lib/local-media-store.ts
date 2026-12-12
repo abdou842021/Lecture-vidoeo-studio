@@ -2,7 +2,7 @@ const DB_NAME = "lecture-video-studio-media";
 const DB_VERSION = 1;
 const STORE_NAME = "assets";
 
-export type LocalMediaKind = "image" | "video" | "audio";
+export type LocalMediaKind = "image" | "video" | "audio" | "music";
 export type StoredLocalMedia = {
   projectId: string;
   sceneId: number;
@@ -43,7 +43,7 @@ export async function saveLocalMedia(projectId: string, sceneId: number, kind: L
   try {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    if (kind !== "audio") {
+    if (kind === "image" || kind === "video") {
       const cursorRequest = store.index("projectId").openCursor(IDBKeyRange.only(projectId));
       cursorRequest.onsuccess = () => {
         const cursor = cursorRequest.result;
@@ -91,6 +91,23 @@ export async function copySceneMedia(projectId: string, sourceSceneId: number, t
       tx.onabort = () => reject(tx.error ?? new Error("Scene media duplication was interrupted."));
     });
     return copies;
+  } finally { db.close(); }
+}
+
+export async function saveProjectMusic(projectId: string, file: File): Promise<void> {
+  await saveLocalMedia(projectId, 0, "music", file);
+}
+
+export async function deleteProjectMusic(projectId: string): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).delete([projectId, 0, "music"]);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not clear project background music."));
+      tx.onabort = () => reject(tx.error ?? new Error("Background music removal was interrupted."));
+    });
   } finally { db.close(); }
 }
 
