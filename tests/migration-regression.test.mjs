@@ -480,6 +480,16 @@ test("quality review preserves semantic diagrams, visual cues, grammar answers, 
 });
 
 
+test("generated narration is cached locally and reused for backup, cloud sync, and render", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /ttsAudioFileName\?: string/);
+  assert.match(page, /async function cacheGeneratedNarration\([\s\S]*?saveProjectMedia\(currentProjectId, "scene-audio", file, sceneId\)/);
+  assert.match(page, /audioFiles\[scene\.id\]\?\.name === scene\.ttsAudioFileName/);
+  assert.match(page, /scene\.ttsAudioFileName === file\.name[\s\S]*?asset-audio-/);
+  assert.match(page, /audioItem\.file\.name === scene\.ttsAudioFileName/);
+  assert.match(page, /cachedAudio \? URL\.createObjectURL\(cachedAudio\) : data\.audioUrl/);
+});
+
 test("AI Director carries a bounded learner-audience preference into lesson planning", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const route = await readFile(new URL("../app/api/video/auto-produce/route.ts", import.meta.url), "utf8");
