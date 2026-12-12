@@ -634,3 +634,11 @@ This gap is blocked on provisioning a separate Lecture Video-owned backend (or a
 5. Verify project backup portability boundaries: JSON backup intentionally excludes binary local media; document this clearly in the UI or provide a separate media-package workflow before claiming full self-contained backup.
 
 No source files were modified or deleted. PR #8 remains unmerged.
+
+## Aspect-aware automatic media search correction — 2026-12-12
+
+- Re-audit found that `findBestStockMedia` accepted the scene's `aspectRatio` and used it during result ranking, but omitted it when calling `searchFreeMedia`. The provider API therefore searched with its 16:9 default even for portrait or square scenes; the same omission existed in the shorter-query retry.
+- Corrected both the primary and fallback search calls in `lib/media-matcher.ts` to forward `options.aspectRatio ?? "16:9"`.
+- Added a migration regression test asserting both search paths pass the requested ratio.
+- This is a targeted code-level correction. CI/browser verification for the resulting commit is pending; do not claim it has passed until Actions completes.
+- Media attribution is already captured on scene records and exposed in the editor's manifest and credits downloads, including creator/provider/license/source/license URL when available. Full provider-by-provider save/reopen/import lifecycle verification remains pending.
