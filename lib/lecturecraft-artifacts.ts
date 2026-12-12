@@ -1,3 +1,5 @@
+import { getLectureCraftTheme, lectureCraftContrastRatio } from "@/lib/lecturecraft-themes";
+
 export type LecturePlanIssue = {
   severity: "error" | "warning";
   message: string;
@@ -11,7 +13,8 @@ type SceneLike = {
   assetLicense?: string; assetLicenseUrl?: string; assetAuthor?: string;
   layers?: Array<{id:string;text:string;x:number;y:number;width:number;height:number;visible?:boolean}>;
   captions?: Array<{startMs:number;endMs:number;text:string}>;
-  ttsAudioUrl?: string; assetName?: string;
+  ttsAudioUrl?: string; audioDurationSec?: number; assetName?: string;
+  themeId?: string; accentColor?: string;
 };
 
 function durationMs(value: string): number {
@@ -29,26 +32,47 @@ export function inspectLecturePlan(scenes: SceneLike[]): LecturePlanIssue[] {
   if (!scenes.length) add("error", "Add at least one scene before exporting.");
   scenes.forEach((scene, index) => {
     const label = scene.title.trim() || `Scene ${index+1}`;
+    const warn = (message: string) => add("warning", message, scene);
     if (!Number.isInteger(scene.id) || ids.has(scene.id)) add("error", `${label}: scene IDs must be unique.`, scene);
     ids.add(scene.id);
     const ms = durationMs(scene.duration);
     if (!ms || ms < 1000) add("error", `${label}: duration must be at least one second and use MM:SS.`, scene);
-    if (!scene.title.trim()) add("warning", `Scene ${index+1}: add a descriptive title.`, scene);
-    if (scene.title.length > 72) add("warning", "The title may be too long for comfortable reading.", scene);
-    if ((scene.bullets?.length ?? 0) > 5) add("warning", "This scene contains more than five key points.", scene);
-    if (!scene.description.trim() && !scene.visualText?.trim()) add("warning", "Add explanatory text or a visual headline.", scene);
-    if (scene.kind === "image" && !scene.assetUrl) add("warning", "Image scene has no attached image.", scene);
-    if (scene.kind === "video" && !scene.assetUrl) add("warning", "Video scene has no attached video.", scene);
-    if (!scene.description.trim() && !scene.ttsAudioUrl) add("warning", "No narration text or attached voice audio was found.", scene);
-    if ((scene.layers?.length ?? 0) > 4) add("warning", "Many text overlays may make this scene difficult to read.", scene);
+    else if (ms > 30 * 60 * 1000) warn("This scene is unusually long; check its timing before export.");
+    if (!scene.title.trim()) warn(`Scene ${index+1}: add a descriptive title.`);
+    if (scene.title.length > 72) warn("The title may be too long for comfortable reading.");
+    if ((scene.captions ?? []).some(cue => !Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.startMs < 0 || cue.endMs <= cue.startMs || cue.endMs > ms)) {
+      warn("One or more subtitle cues have invalid timing or extend beyond the scene duration.");
+    }
+    if ((scene.captions ?? []).some(cue => cue.text.trim().length > 100)) warn("A subtitle is very long; shorten it or divide it across cues.");
+    if ((scene.bullets?.length ?? 0) > 5) warn("This scene contains more than five key points.");
+    if ((scene.bullets ?? []).some(bullet => bullet.trim().length > 120)) warn("A key point is unusually long; move its explanation into narration.");
+    if (!scene.description.trim() && !scene.visualText?.trim()) warn("Add explanatory text or a visual headline.");
+    if (scene.kind === "image" && !scene.assetUrl) warn("Image scene has no attached image.");
+    if (scene.kind === "video" && !scene.assetUrl) warn("Video scene has no attached video.");
+    if (!scene.description.trim() && !scene.ttsAudioUrl) warn("No narration text or attached voice audio was found.");
+    if (scene.description.trim()) {
+      const estimatedSpeechMs = (scene.description.trim().split(/\\s+/).filter(Boolean).length / 2.4) * 1000;
+      if (estimatedSpeechMs > ms + 1500) warn("The narration may be longer than the scene; increase its duration or shorten the script.");
+      if (!scene.ttsAudioUrl) warn("A narration script is present, but no generated voice is attached; the exported scene may be silent.");
+    }
+    if (scene.audioDurationSec && Number.isFinite(scene.audioDurationSec) && scene.audioDurationSec * 1000 > ms + 1500) {
+      warn("The attached narration audio is longer than the scene.");
+    }
+    const theme = getLectureCraftTheme(scene.themeId);
+    if (lectureCraftContrastRatio(theme.foreground, theme.background) < 4.5) warn("The selected theme has insufficient text/background contrast for normal-size text.");
+    if (lectureCraftContrastRatio(scene.accentColor || theme.accent, theme.background) < 3) warn("The selected accent may be difficult to distinguish from the scene background.");
+    if ((scene.layers?.length ?? 0) > 4) warn("Many text overlays may make this scene difficult to read.");
     for (const layer of scene.layers ?? []) {
-      if (!layer.text.trim()) { add("warning", "A visual layer is empty.", scene); break; }
+      if (!layer.text.trim()) { warn("A visual layer is empty."); break; }
       if (layer.x-layer.width/2<0 || layer.x+layer.width/2>100 || layer.y-layer.height/2<0 || layer.y+layer.height/2>100) {
-        add("warning", "A visual layer extends beyond the frame.", scene); break;
+        warn("A visual layer extends beyond the frame."); break;
       }
     }
     if (index > 0 && scene.assetUrl && scene.assetUrl === scenes[index-1].assetUrl) {
-      add("warning", "This scene repeats the previous scene's media.", scene);
+      warn("This scene repeats the previous scene's media.");
+    }
+    if (index > 1 && scene.kind === scenes[index-1].kind && scene.kind === scenes[index-2].kind) {
+      warn("Three consecutive scenes use the same visual type; consider varying the explanation.");
     }
   });
   return issues;
