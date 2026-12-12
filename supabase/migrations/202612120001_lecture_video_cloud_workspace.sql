@@ -128,6 +128,12 @@ create policy "Owners manage their Lecture Video source files"
     and exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
   );
 
+-- Explicit Data API privileges; row-level security remains the ownership boundary.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table
+  public.projects, public.scenes, public.assets, public.source_files
+  to authenticated;
+
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('lecture-video-private', 'lecture-video-private', false, 52428800)
 on conflict (id) do update
