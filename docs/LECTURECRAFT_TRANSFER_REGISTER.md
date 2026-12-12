@@ -695,3 +695,10 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added the panel to Studio Settings, documented the required environment variables, and added a regression test for the auth restrictions and diagnostics wiring.
 - This is an authentication/connection foundation, not cloud project synchronization. The SQL migration is still not applied to a live Supabase project; project CRUD, media/source uploads, signed URL restoration, local-to-cloud migration, and live security tests remain outstanding.
 - CI for the current commit is running; do not treat it as verified until the build and real video/audio E2E workflows complete successfully.
+
+
+### Cloud diagnostics parity extension
+
+- Extended the target Settings panel to call `/api/studio/diagnostics` and show configured Groq, Gemini, Grok, persistent render storage, and Node runtime status alongside authenticated database and private-storage checks.
+- These are configuration checks, not live provider/render tests. The regression test now asserts the diagnostics route is wired into the panel.
+- Current branch build and real video/audio E2E checks must complete on the latest commit before this newest UI extension is marked verified.
