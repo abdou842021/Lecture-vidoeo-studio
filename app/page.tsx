@@ -17,7 +17,7 @@ import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
 import { applyEditorSceneTransaction, validateImportedEditorScenes } from "@/lib/editor-scene-command-bridge";
 import { clearProjectMedia, listProjectMedia, removeProjectMedia, saveProjectMedia } from "@/lib/local-media-vault";
 import { resizeTimelineClipDurationMs, resolveNarratedSceneDurationMs, timelineClipWidthPx } from "@/lib/video-timeline";
-import { buildSceneSearchQuery } from "@/lib/media-relevance";
+import { buildSceneSearchQuery, rankMediaForQuery } from "@/lib/media-relevance";
 import { EDUCATIONAL_PRESETS, type EducationalPresetId } from "@/lib/educational-presets";
 import { LESSON_THEME_IDS, getLessonTheme, type LessonThemeId } from "@/lib/lesson-themes";
 import {
@@ -235,6 +235,8 @@ export default function Home() {
   const [activeWorkspace, setActiveWorkspace] = useState<StudioWorkspace>("edit");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
+  const [batchMediaBusy, setBatchMediaBusy] = useState(false);
+  const [batchMediaProgress, setBatchMediaProgress] = useState("");
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showDirectorModal, setShowDirectorModal] = useState(false);
   const [showBridgeModal, setShowBridgeModal] = useState(false);
@@ -2071,6 +2073,73 @@ export default function Home() {
     setNotice(`Full video "${payload.projectName}" produced via ${payload.provider || "AI"} with ${next.length} synced scenes!${warn}`);
   }
 
+  async function fillMissingMedia(kind: "image" | "video") {
+    const pending = scenes
+      .filter(scene => !scene.assetUrl && [scene.title, scene.description, scene.visualText].some(value => value.trim().length > 3))
+      .slice(0, 25);
+    if (!pending.length) {
+      setNotice("No scenes are missing media or have enough descriptive text for a safe search.");
+      return;
+    }
+
+    setBatchMediaBusy(true);
+    setBatchMediaProgress("0/" + pending.length);
+    const nextScenes = [...scenes];
+    const usedUrls = new Set(scenes.flatMap(scene => scene.assetUrl ? [scene.assetUrl] : []));
+    let attached = 0;
+    let skipped = 0;
+    try {
+      for (let index = 0; index < pending.length; index += 1) {
+        const scene = pending[index];
+        if (!scene) continue;
+        const query = buildSceneSearchQuery(scene.title, scene.description, scene.visualText);
+        try {
+          const response = await fetch(`/api/media/search?q=${encodeURIComponent(query.slice(0, 100))}&ratio=${encodeURIComponent(aspectRatio)}`);
+          const payload = await response.json() as { results?: FreeMediaAsset[]; error?: string };
+          if (!response.ok) throw new Error(payload.error || "Media search failed.");
+          const candidates = (payload.results ?? []).filter(asset => asset.kind === kind && !usedUrls.has(asset.mediaUrl));
+          const ranked = rankMediaForQuery(query, candidates, aspectRatio);
+          const best = ranked.find(asset => asset.matchScore >= 21 && asset.matchLabel !== "Provider order");
+          if (!best) {
+            skipped += 1;
+          } else {
+            usedUrls.add(best.mediaUrl);
+            const sceneIndex = nextScenes.findIndex(item => item.id === scene.id);
+            if (sceneIndex >= 0) {
+              nextScenes[sceneIndex] = {
+                ...nextScenes[sceneIndex],
+                kind,
+                layout: nextScenes[sceneIndex].layout ?? "split-media",
+                generatedImageId: undefined,
+                assetName: best.title,
+                assetUrl: best.mediaUrl,
+                assetSourceUrl: best.sourceUrl,
+                assetProvider: best.provider,
+                assetLicense: best.license,
+                assetLicenseUrl: best.licenseUrl,
+                assetAuthor: best.author,
+                mediaQuery: query
+              };
+              attached += 1;
+            } else {
+              skipped += 1;
+            }
+          }
+        } catch {
+          skipped += 1;
+        }
+        setBatchMediaProgress(`${index + 1}/${pending.length}`);
+      }
+      if (attached) commit(nextScenes);
+      const remaining = scenes.filter(scene => !scene.assetUrl && !nextScenes.some(updated => updated.id === scene.id && updated.assetUrl)).length;
+      const limitNote = remaining > 0 && pending.length === 25 ? ` The batch limit is 25 scenes; run it again for the remaining ${remaining}.` : "";
+      setNotice(`Batch media search finished: attached suitable ${kind === "image" ? "images" : "video clips"} to ${attached} scene(s); ${skipped} scene(s) had no sufficiently relevant result.${limitNote} Review source licenses before publishing.`);
+    } finally {
+      setBatchMediaBusy(false);
+      setBatchMediaProgress("");
+    }
+  }
+
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
     // Keep the prior local file available to undo; export/restore checks the active asset identity.
@@ -2548,7 +2617,7 @@ export default function Home() {
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
       <input ref={mediaRef} type="file" accept="image/*,video/*" hidden onChange={(event) => { const file = event.target.files?.[0]; handleAsset(file, file?.type.startsWith("video/") ? "video" : "image"); event.currentTarget.value = ""; }} />
       <input ref={audioRef} type="file" accept="audio/*" hidden onChange={(event) => { handleAsset(event.target.files?.[0], "audio"); event.currentTarget.value = ""; }} />
-      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={selected ? buildSceneSearchQuery(selected.title, selected.description || "", [selected.mediaQuery, selected.visualText].filter(Boolean).join(" ")) : ""} aspectRatio={aspectRatio} />}
+      {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} onFillMissing={fillMissingMedia} batchBusy={batchMediaBusy} batchProgress={batchMediaProgress} initialQuery={selected ? buildSceneSearchQuery(selected.title, selected.description || "", [selected.mediaQuery, selected.visualText].filter(Boolean).join(" ")) : ""} aspectRatio={aspectRatio} />}
 
       {showTemplatesModal && (
         <div className="media-library-overlay" role="dialog" aria-modal="true">
