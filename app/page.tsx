@@ -1424,7 +1424,7 @@ export default function Home() {
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     <div className="canvas-diagram-grid">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: selectedTheme?.diagramPalette[i % selectedTheme.diagramPalette.length] ?? accent }}><b style={{ color: selectedTheme?.diagramPalette[i % selectedTheme.diagramPalette.length] ?? accent }}>{i + 1}</b><span>{b}</span></div>
                       ))}
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
