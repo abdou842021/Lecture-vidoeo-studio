@@ -78,7 +78,7 @@ function withoutTemporaryUrls(scene: CloudScene): CloudScene {
     if (typeof value !== "string") continue;
     // Signed Storage URLs are short-lived credentials. Persist the asset row/path,
     // never its bearer token inside the editable scene JSON.
-    if (value.startsWith("blob:") || /\/storage\/v1\/object\/sign\//i.test(value) || /[?&]token=/i.test(value)) {
+    if (value.startsWith("blob:") || value.includes("/storage/v1/object/sign/") || /[?&]token=/i.test(value)) {
       delete copy[key];
     }
   }
