@@ -36,7 +36,7 @@ export async function findBestStockMedia(options: {
   if (query.length < 2) return null;
 
   const preferred = options.preferredKind ?? "image";
-  const payload = await searchFreeMedia(query);
+  const payload = await searchFreeMedia(query, options.aspectRatio ?? "16:9");
   const candidates = payload.results
     .filter((asset) => isSafeRenderableAsset(asset))
     .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
@@ -54,7 +54,7 @@ export async function findBestStockMedia(options: {
   const words = query.split(" ").filter((w) => w.length > 2);
   if (words.length > 2) {
     const fallbackQuery = words.slice(0, 2).join(" ");
-    const retry = await searchFreeMedia(fallbackQuery);
+    const retry = await searchFreeMedia(fallbackQuery, options.aspectRatio ?? "16:9");
     const retryCandidates = retry.results
       .filter((asset) => isSafeRenderableAsset(asset))
       .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
