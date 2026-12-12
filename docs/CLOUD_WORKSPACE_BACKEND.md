@@ -33,26 +33,34 @@ The first path segment is checked against \`auth.uid()\` by Storage RLS. Never a
 - \`assets.storage_path\` is the durable object key. Generate a short-lived signed URL only when restoring or rendering an asset.
 - \`source_files.storage_path\` is the durable original document key. \`extracted_text\` and \`extraction_status\` preserve the completed extraction result and its state.
 
-## Application work still required
+## Implemented destination workflows
 
-The SQL schema alone does not enable cloud saving. The destination still needs:
+- Owner-only email OTP sign-in/sign-out using the target project's publishable key; public account creation is disabled.
+- Owner-scoped cloud project list, create, update, load, and delete operations.
+- Stable mapping from local numeric scene IDs to cloud UUID scene IDs, with destination-native scene JSON stored in `scenes.layout`.
+- Sync of local IndexedDB scene images/video, narration audio, and background music to the private bucket. Replaced and removed scene assets are cleaned up where possible; deleted-scene leftovers in the local undo vault are not uploaded as orphan assets.
+- Short-lived signed URLs are created when restoring cloud media; durable records store storage paths rather than signed URLs.
+- Cloud source-document upload, download, extraction-status updates, extracted text persistence, and deletion. The existing extraction endpoint supports PDF, DOCX, PPTX, TXT, Markdown, and CSV files.
+- Studio Settings includes database/storage diagnostics; the project manager includes cloud save/restore and source-document management.
 
-1. A server/browser auth integration and sign-in/sign-out UI using the new project's public URL and anon key.
-2. Owner-authenticated project create/list/load/update/delete operations.
-3. A save transaction that upserts scenes, maps stable IDs, and removes deleted scene assets safely.
-4. Private media/source uploads, signed-URL restoration, and deletion cleanup.
-5. A migration path from existing browser-local projects and IndexedDB blobs into the signed-in user's cloud library.
-6. Integration tests against a separately provisioned test backend, including cross-user denial and storage isolation.
+## Remaining work and provisioning boundary
 
-Use the provider's publishable/anon key only in the supported client auth flow. Never expose a service-role key in browser code or commit any secret. The app must remain usable locally when cloud credentials are absent.
+1. Apply the target-owned SQL migration to a separately provisioned Lecture Video Studio Supabase project and configure its public URL/publishable key in the hosting environment.
+2. Provision the existing owner account in Supabase Auth and verify the OTP redirect allowlist for the production domain.
+3. Run live integration tests with two distinct test users, including cross-user row denial, storage isolation, failed upload rollback, and deletion cleanup.
+4. Add a guided one-time migration flow that uploads all existing local projects and local vault media in bulk; the current UI saves the active project and its media, one project at a time.
+5. Verify external media URLs that were never downloaded into the local vault; these remain references and may require reattachment if their original URLs expire.
+6. Validate the cloud restore workflow in the deployed browser on desktop and mobile.
+
+Never expose a service-role key in browser code or commit any secret. The app remains usable locally when cloud credentials are absent.
 
 ## Verification status
 
-- SQL and RLS policy source: added to the migration branch.
-- Live schema application: not run.
-- Authenticated project CRUD: not implemented yet.
-- Cross-device media restoration: not implemented yet.
-- Security tests against a live backend: pending.
+- SQL/RLS/storage policy source and explicit authenticated Data API grants: committed, not applied to a live backend.
+- Browser owner sign-in and diagnostics: implemented; requires target Supabase configuration and a provisioned owner account.
+- Project CRUD, scene snapshots, local media sync, signed-URL restore, and source-document lifecycle: implemented in the target branch; live backend behavior is not yet verified.
+- Cross-device restore and cloud security tests: pending live provisioning.
+- Latest build, regression, and real video/audio E2E results must be checked against the latest branch commit before declaring the migration validated.
 
 ## Current destination integration update — 2026-12-12
 
@@ -65,3 +73,11 @@ The target now includes:
 The Supabase SQL migration remains unapplied to any live project. Authenticated project CRUD, cloud media upload/restore, source-file upload, local-to-cloud migration, and live cross-user security tests remain outstanding. The panel explicitly reports that synchronization is not enabled; sign-in and diagnostics must not be mistaken for cloud save/restore.
 
 The Settings diagnostics panel also reads the target's `/api/studio/diagnostics` endpoint and displays the server-side Groq, Gemini, Grok, persistent-render-storage, and Node runtime configuration checks. These are configuration-presence checks only; a READY result does not claim that a live provider request or a render write has succeeded.
+
+## Cloud project library implementation — 2026-12-12
+
+The target now has `lib/cloud-projects.ts` and `components/CloudProjectLibrary.tsx`. The library provides owner-scoped cloud project listing, saving, updating, restoring, and deletion. It maps numeric editor scene IDs to stable cloud UUIDs, stores scene snapshots and metadata, uploads IndexedDB media-vault files to the private bucket, restores media through short-lived signed URLs, and cleans up deleted scene/project assets where possible.
+
+Source documents can be uploaded to the private project bucket, passed through the existing document extraction route, and stored with extraction status and extracted text. The UI lists, downloads, and deletes these source records. The current flow saves the active project and restores selected cloud projects; it is not yet a bulk migration of every local project.
+
+The migration now grants the authenticated role explicit Data API table privileges while RLS remains the row-ownership boundary. No live Supabase database was provisioned or modified by this repository change.
