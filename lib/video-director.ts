@@ -197,7 +197,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     json: true,
     timeoutMs: 110_000,
     system: systemPrompt,
-    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
+    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget learner audience: ${audienceHint}. Adapt vocabulary, explanation depth, pacing, and examples to this audience while preserving factual accuracy.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
   });
 
   const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
