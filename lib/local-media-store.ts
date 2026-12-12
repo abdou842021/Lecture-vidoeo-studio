@@ -88,3 +88,20 @@ export async function deleteProjectMedia(projectId: string): Promise<void> {
     });
   } finally { db.close(); }
 }
+
+
+export async function deleteSceneMedia(projectId: string, sceneId: number): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const objectStore = tx.objectStore(STORE_NAME);
+    for (const kind of ["image", "video", "audio"] as const) {
+      objectStore.delete([projectId, sceneId, kind]);
+    }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not remove deleted scene media."));
+      tx.onabort = () => reject(tx.error ?? new Error("Scene media deletion was interrupted."));
+    });
+  } finally { db.close(); }
+}
