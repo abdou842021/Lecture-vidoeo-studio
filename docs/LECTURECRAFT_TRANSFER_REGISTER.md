@@ -749,3 +749,5 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Follow-up CI review caught a TypeScript narrowing issue in the cloud-restore rollback URL list (CloudScene exposes extension fields as unknown). The restore path now stores each newly created object URL in a local string before assigning it to the extensible scene record and tracking it for rollback. This is a compile-time correction; the rerun must confirm it.
 
 - Follow-up CI review caught a TypeScript narrowing issue in the cloud-restore rollback URL list: CloudScene exposes extension fields as unknown. The restore path now stores each newly created object URL in a local string before assigning it to the extensible scene record and tracking it for rollback. This is a compile-time correction; the rerun must confirm it.
+
+- The next build exposed a second TypeScript narrowing issue: the cloud project ID remained optional after the create/update branches. Added an explicit guard before scene persistence, so subsequent operations and the return value only use a verified project ID. CI is rerunning against the new commit.
