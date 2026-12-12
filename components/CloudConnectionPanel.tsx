@@ -20,6 +20,7 @@ function statusFromFunctionError(error: unknown): number | undefined {
 }
 
 async function probeProviderFunction(
+  client: ReturnType<typeof createClient>,
   slug: string,
   body: Record<string, unknown>,
   label: string,
@@ -27,7 +28,7 @@ async function probeProviderFunction(
   try {
     // These deliberately invalid, short payloads stop at server-side validation.
     // They confirm deployment and provider-secret presence without generating media or audio.
-    const { error } = await supabase.functions.invoke(slug, { body });
+    const { error } = await client.functions.invoke(slug, { body });
     const status = error ? statusFromFunctionError(error) : undefined;
     const state = classifyFunctionProbeStatus(status);
     if (state === "ready") {
@@ -145,9 +146,9 @@ export function CloudConnectionPanel() {
       const [database, storage, analysis, director, voice] = await Promise.all([
         supabase.from("projects").select("id", { head: true, count: "exact" }).limit(1),
         supabase.storage.from("studio-files").list(authData.user.id, { limit: 1 }),
-        probeProviderFunction("lecture-analyze", { text: "x" }, "Gemini lecture analysis"),
-        probeProviderFunction("lecture-director", { text: "x" }, "Grok lecture director"),
-        probeProviderFunction("lecture-voice", { text: "" }, "Gemini narration"),
+        probeProviderFunction(supabase, "lecture-analyze", { text: "x" }, "Gemini lecture analysis"),
+        probeProviderFunction(supabase, "lecture-director", { text: "x" }, "Grok lecture director"),
+        probeProviderFunction(supabase, "lecture-voice", { text: "" }, "Gemini narration"),
       ]);
 
       const next: CheckRow[] = [
