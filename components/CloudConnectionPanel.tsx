@@ -71,15 +71,25 @@ export default function CloudConnectionPanel() {
         supabase.from("projects").select("id", { head: true, count: "exact" }).limit(1),
         supabase.storage.from("lecture-video-private").list(auth.user.id, { limit: 1 })
       ]);
+      const providerResponse = await fetch("/api/studio/diagnostics", { cache: "no-store" });
+      const providerPayload = providerResponse.ok ? await providerResponse.json() : null;
+      const providerChecks: Check[] = Array.isArray(providerPayload?.checks)
+        ? providerPayload.checks.map((item: { label?: unknown; state?: unknown; detail?: unknown }) => ({
+            label: typeof item.label === "string" ? item.label : "Server configuration",
+            ok: item.state === "ready",
+            detail: typeof item.detail === "string" ? item.detail : "No diagnostic detail was returned."
+          }))
+        : [{ label: "Server provider diagnostics", ok: false, detail: "Could not read /api/studio/diagnostics." }];
       setChecks([
         database.error
           ? { label: "Cloud database", ok: false, detail: database.error.message }
           : { label: "Owner-scoped project database", ok: true, detail: "Authenticated query succeeded." },
         storage.error
           ? { label: "Private media storage", ok: false, detail: storage.error.message }
-          : { label: "Private media storage", ok: true, detail: "Owner-folder access succeeded; the bucket is private." }
+          : { label: "Private media storage", ok: true, detail: "Owner-folder access succeeded; the bucket is private." },
+        ...providerChecks
       ]);
-      setMessage("Cloud checks completed. No files were uploaded and no AI quota was consumed.");
+      setMessage("Cloud and server configuration checks completed. No files were uploaded and no AI quota was consumed.");
     } catch (error) {
       setChecks([]);
       setMessage(error instanceof Error ? error.message : "Cloud checks failed.");
