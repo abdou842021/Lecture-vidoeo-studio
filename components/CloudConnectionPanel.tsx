@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { classifyFunctionProbeStatus, type CloudCheckState } from "@/lib/cloud-diagnostics";
+import { classifyFunctionProbeStatus, type CloudCheckState } from "@/lib/cloud/diagnostics";
 
 type CheckRow = {
   label: string;
