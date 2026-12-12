@@ -670,7 +670,7 @@ export default function Home() {
         const bullets = Array.isArray(raw.bullets) ? raw.bullets.filter((item): item is string => typeof item === "string") : [];
         const captions = Array.isArray(raw.captions) ? raw.captions as CaptionCue[] : undefined;
         return {
-          ...(raw as Partial<Scene>),
+          ...(raw as unknown as Partial<Scene>),
           id: index + 1,
           title,
           duration,
@@ -749,7 +749,7 @@ export default function Home() {
         ...(temporaryMusicUrl ? { backgroundMusicUrl: temporaryMusicUrl } : {}),
         musicVolume,
       }, saved.projectId, saved.sceneIdMap);
-      const syncedById = new Map(synced.scenes.map(scene => [scene.id, scene]));
+      const syncedById = new Map(synced.scenes.map(scene => [scene.id, scene] as const));
       setScenes(current => current.map(scene => {
         const media = syncedById.get(String(scene.id));
         if (!media) return scene;
