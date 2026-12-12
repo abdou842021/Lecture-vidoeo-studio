@@ -122,6 +122,7 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
           await saveProjectMedia(nextLocalId, "scene-audio", file, scene.id);
           const localAudioUrl = URL.createObjectURL(file);
           next.ttsAudioUrl = localAudioUrl;
+          next.ttsAudioFileName = file.name;
           createdUrls.push(localAudioUrl);
         }
         nextScenes.push(next);
