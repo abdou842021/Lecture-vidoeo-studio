@@ -3,7 +3,7 @@ name: End-to-End Video & Audio Verification
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'migration/**']
   pull_request:
     branches: [main]
 
