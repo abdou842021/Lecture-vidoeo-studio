@@ -701,11 +701,26 @@ export default function Home() {
       setProjectName(cloud.name || "Cloud educational video");
       setAspectRatio(cloud.aspectRatio === "9:16" || cloud.aspectRatio === "1:1" ? cloud.aspectRatio : "16:9");
       setMusicVolume(typeof cloud.musicVolume === "number" ? Math.min(0.8, Math.max(0, cloud.musicVolume)) : 0.18);
+      let restoredMusicFile: File | undefined;
+      if (cloud.backgroundMusicUrl) {
+        try {
+          const response = await fetch(cloud.backgroundMusicUrl);
+          if (!response.ok) throw new Error("Cloud music download failed.");
+          const blob = await response.blob();
+          const extension = blob.type.split("/")[1]?.split(";")[0] || "mp3";
+          restoredMusicFile = new File([blob], "background-music." + extension, {
+            type: blob.type || "audio/mpeg",
+          });
+        } catch {
+          setNotice("The project was restored, but its background music could not be downloaded. You can add it again from the music control.");
+        }
+      }
+      setBgMusicFile(restoredMusicFile);
+      setCloudMusicSynced(Boolean(restoredMusicFile && cloud.backgroundMusicStoragePath));
       setScenes(restoredScenes);
       setActiveScene(restoredScenes[0].id);
       setLocalMediaFiles({});
       setLocalAudioFiles({});
-      setBgMusicFile(undefined);
       setHistory([]);
       setFuture([]);
       setPlaying(false);
