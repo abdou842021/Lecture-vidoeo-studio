@@ -170,6 +170,18 @@ test("AI bridge retains requested aspect ratio and full stock-media attribution"
   assert.match(route, /safeHttpsUrl\(raw\?\.assetSourceUrl\)/);
 });
 
+test("English and Arabic interface localization is mounted and exposed in studio navigation", async () => {
+  const dictionary = await readFile(new URL("../lib/i18n.tsx", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.ok(dictionary.includes('aiDirector: "AI Director"'));
+  assert.ok(dictionary.includes('aiDirector: "المخرج الذكي"'));
+  assert.ok(dictionary.includes('interfaceLanguage: "Interface language"'));
+  assert.ok(page.includes("InterfaceLanguageToggle"));
+  assert.ok(page.includes('t("projects")'));
+  assert.ok(layout.includes("<AppProviders>{children}</AppProviders>"));
+});
+
 test("portable project backup includes local binary media and restores it on import", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   for (const fragment of [
