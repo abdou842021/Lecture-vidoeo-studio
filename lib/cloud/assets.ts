@@ -96,3 +96,18 @@ export async function deleteCloudAsset(assetId: string) {
   }
 }
 
+export type CloudAssetRecord = {
+  kind: string;
+  created_at: string;
+};
+
+/** Returns the newest asset of a kind without mutating the source collection. */
+export function newestAssetOfKind<T extends CloudAssetRecord>(
+  assets: readonly T[],
+  kind: string,
+): T | undefined {
+  return assets
+    .filter((asset) => asset.kind === kind)
+    .slice()
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))[0];
+}
