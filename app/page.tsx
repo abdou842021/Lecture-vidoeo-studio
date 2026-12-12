@@ -1685,67 +1685,152 @@ export default function Home() {
     setNotice("Standalone Interactive HTML lesson package downloaded.");
   }
 
-  function downloadProject() {
-    const portableScenes = sanitizeScenesForStorage(scenes);
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    setNotice("Project backup downloaded.");
+  async function downloadProject() {
+    try {
+      const mediaItems = await listProjectMedia(currentProjectId);
+      const media = await Promise.all(mediaItems.map(async ({ record, file }) => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+        }
+        return {
+          kind: record.kind,
+          sceneId: record.sceneId,
+          name: record.name,
+          type: record.type,
+          lastModified: record.lastModified,
+          dataBase64: btoa(binary)
+        };
+      }));
+      const estimatedBytes = media.reduce((total, item) => total + Math.ceil(item.dataBase64.length * 0.75), 0);
+      if (estimatedBytes > 100 * 1024 * 1024) {
+        throw new Error("This project contains more than 100 MB of local media. Remove or export some media separately before creating a portable backup.");
+      }
+      const payload = {
+        app: "Lecture Video Studio",
+        schemaVersion: 2,
+        name: projectName,
+        aspectRatio,
+        quality: exportQuality,
+        showCaptions,
+        musicVolume,
+        mode: "assisted",
+        scenes: sanitizeScenesForStorage(scenes),
+        media,
+        exportedAt: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-project"}.lecture.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setNotice(`Portable project backup downloaded with ${media.length} media file(s).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not create a portable project backup.");
+    }
   }
 
   function importProject(file?: File) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const data = JSON.parse(String(reader.result || ""));
-        if (data?.schemaVersion !== 1 || !Array.isArray(data?.scenes) || data.scenes.length < 1 || data.scenes.length > 120) {
-          throw new Error("Invalid project backup. Expected schema version 1 and between 1 and 120 scenes.");
-        }
-        const ids = new Set<number>();
-        const importedScenes = data.scenes.map((raw: unknown) => {
-          if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The backup contains an invalid scene.");
-          const scene = raw as Scene;
-          if (!Number.isSafeInteger(scene.id) || ids.has(scene.id)) throw new Error("The backup contains a missing or duplicate scene ID.");
-          ids.add(scene.id);
-          if (typeof scene.title !== "string" || !scene.title.trim() ||
-              typeof scene.description !== "string" || typeof scene.visualText !== "string" ||
-              !/^\\d{1,4}:\\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59) {
-            throw new Error("The backup contains an invalid scene title, narration, visual text, or duration.");
+      void (async () => {
+        let importedProjectId = "";
+        try {
+          const data = JSON.parse(String(reader.result || ""));
+          if (![1, 2].includes(data?.schemaVersion) || !Array.isArray(data?.scenes) || data.scenes.length < 1 || data.scenes.length > 120) {
+            throw new Error("Invalid project backup. Expected schema version 1 or 2 and between 1 and 120 scenes.");
           }
-          return scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene;
-        });
-        validateImportedEditorScenes(importedScenes);
-        const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
-        const importedName = typeof data.name === "string" && data.name.trim()
-          ? data.name.trim().slice(0, 200)
-          : file.name.replace(/\\.lecture\\.json$/i, "").slice(0, 200);
-        setCurrentProjectId(`import-${crypto.randomUUID()}`);
-        setScenes(validatedScenes);
-        setLocalMediaFiles({});
-        setLocalAudioFiles({});
-        setBgMusicFile(undefined);
-        setProjectName(importedName || "Imported educational video");
-        if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
-        if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
-        if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(0.8, data.musicVolume)));
-        if (data.quality === "1080p" || data.quality === "720p") setExportQuality(data.quality);
-        setActiveScene(validatedScenes[0].id);
-        setHistory([]);
-        setFuture([]);
-        setNotice("Project imported as a separate project. Your previous project and its local media remain intact.");
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not import this project file.");
-      }
+          const ids = new Set<number>();
+          const importedScenes = data.scenes.map((raw: unknown) => {
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The backup contains an invalid scene.");
+            const scene = raw as Scene;
+            if (!Number.isSafeInteger(scene.id) || ids.has(scene.id)) throw new Error("The backup contains a missing or duplicate scene ID.");
+            ids.add(scene.id);
+            if (typeof scene.title !== "string" || !scene.title.trim() ||
+                typeof scene.description !== "string" || typeof scene.visualText !== "string" ||
+                !/^\\d{1,4}:\\d{2}$/.test(scene.duration) || Number(scene.duration.split(":")[1]) > 59) {
+              throw new Error("The backup contains an invalid scene title, narration, visual text, or duration.");
+            }
+            return scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene;
+          });
+          validateImportedEditorScenes(importedScenes);
+          const validatedScenes = applyEditorSceneTransaction(scenes, importedScenes, { preserveAudioOnNarrationChange: true });
+          const mediaEntries = data.schemaVersion === 2 ? data.media : [];
+          if (!Array.isArray(mediaEntries) || mediaEntries.length > 300) throw new Error("The backup contains an invalid media manifest.");
+          const decodedMedia: Array<{ kind: "music" | "scene-media" | "scene-audio"; sceneId?: number; file: File }> = [];
+          let totalBytes = 0;
+          for (const entry of mediaEntries) {
+            if (!entry || !["music", "scene-media", "scene-audio"].includes(entry.kind) ||
+                typeof entry.name !== "string" || typeof entry.type !== "string" ||
+                typeof entry.dataBase64 !== "string" || entry.dataBase64.length > 140 * 1024 * 1024 ||
+                (entry.kind !== "music" && (!Number.isSafeInteger(entry.sceneId) || !ids.has(entry.sceneId)))) {
+              throw new Error("The backup contains an invalid media entry.");
+            }
+            const binary = atob(entry.dataBase64);
+            totalBytes += binary.length;
+            if (totalBytes > 100 * 1024 * 1024) throw new Error("The backup exceeds the 100 MB media import limit.");
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+            const fileName = entry.name.slice(0, 300) || "restored-media";
+            const mediaFile = new File([bytes], fileName, {
+              type: entry.type.slice(0, 200) || "application/octet-stream",
+              lastModified: Number.isFinite(entry.lastModified) ? entry.lastModified : Date.now()
+            });
+            decodedMedia.push({ kind: entry.kind, sceneId: entry.sceneId, file: mediaFile });
+          }
+          importedProjectId = `import-${crypto.randomUUID()}`;
+          const importedName = typeof data.name === "string" && data.name.trim()
+            ? data.name.trim().slice(0, 200)
+            : file.name.replace(/\\.lecture\\.json$/i, "").slice(0, 200);
+          for (const item of decodedMedia) {
+            await saveProjectMedia(importedProjectId, item.kind, item.file, item.sceneId);
+          }
+          const restoredMedia: Record<number, File> = {};
+          const restoredAudio: Record<number, File> = {};
+          let restoredMusic: File | undefined;
+          const scenesWithMedia = validatedScenes.map((scene) => {
+            const mediaItem = decodedMedia.find((item) => item.kind === "scene-media" && item.sceneId === scene.id);
+            const audioItem = decodedMedia.find((item) => item.kind === "scene-audio" && item.sceneId === scene.id);
+            if (mediaItem) {
+              restoredMedia[scene.id] = mediaItem.file;
+            }
+            if (audioItem) {
+              restoredAudio[scene.id] = audioItem.file;
+            }
+            return {
+              ...scene,
+              ...(mediaItem && mediaItem.file.name === scene.assetName ? { assetUrl: URL.createObjectURL(mediaItem.file), assetName: mediaItem.file.name } : {}),
+              ...(audioItem && audioItem.file.name === scene.ttsVoice ? { ttsAudioUrl: URL.createObjectURL(audioItem.file), ttsVoice: audioItem.file.name } : {})
+            };
+          });
+          restoredMusic = decodedMedia.find((item) => item.kind === "music")?.file;
+          setCurrentProjectId(importedProjectId);
+          setScenes(scenesWithMedia);
+          setLocalMediaFiles(restoredMedia);
+          setLocalAudioFiles(restoredAudio);
+          setBgMusicFile(restoredMusic);
+          setProjectName(importedName || "Imported educational video");
+          if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
+          if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
+          if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(0.8, data.musicVolume)));
+          if (data.quality === "1080p" || data.quality === "720p") setExportQuality(data.quality);
+          setActiveScene(scenesWithMedia[0].id);
+          setHistory([]);
+          setFuture([]);
+          setNotice(`Project imported with ${decodedMedia.length} media file(s). The previous project remains intact.`);
+        } catch (error) {
+          if (importedProjectId) await clearProjectMedia(importedProjectId).catch(() => undefined);
+          setNotice(error instanceof Error ? error.message : "Could not import this project file.");
+        }
+      })();
     };
     reader.readAsText(file);
   }
-
   async function runQualityReview() {
     if (qualityBusy) return;
     setQualityBusy(true);
