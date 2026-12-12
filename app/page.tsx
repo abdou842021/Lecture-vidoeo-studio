@@ -1313,7 +1313,8 @@ export default function Home() {
   }
 
   const canvasClass = aspectRatio === "9:16" ? "video-canvas ratio-portrait" : aspectRatio === "1:1" ? "video-canvas ratio-square" : "video-canvas";
-  const accent = selected?.accentColor || "#82aaff";
+  const selectedTheme = selected?.themeId ? getLessonTheme(selected.themeId) : undefined;
+  const accent = selectedTheme?.accent ?? selected?.accentColor ?? "#82aaff";
   const overlayAlpha = selected?.overlayOpacity ?? 0.55;
 
   return (
@@ -1387,7 +1388,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(selectedTheme ? { background: selectedTheme.background, color: selectedTheme.foreground, borderColor: selectedTheme.rule } : {}) }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
