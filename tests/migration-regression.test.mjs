@@ -284,6 +284,16 @@ test("cloud workspace migration defines owner isolation and private asset storag
   assert.ok(migration.includes("(storage.foldername(name))[1] = auth.uid()::text"));
 });
 
+test("mixed scanned PDFs OCR only missing pages while preserving selectable text", async () => {
+  const route = await readFile(new URL("../app/api/documents/extract/route.ts", import.meta.url), "utf8");
+  assert.ok(route.includes('else if (pages.some(page => !page.trim()))'));
+  assert.ok(route.includes('extractImageOcr(buffer, "application/pdf")'));
+  assert.ok(route.includes('recognizedPages.get(index + 1)'));
+  assert.ok(route.includes('if (pages[index].trim()) continue'));
+  assert.ok(route.includes("original selectable text was preserved"));
+  assert.ok(route.includes("Configure GEMINI_API_KEY to OCR the scanned pages"));
+});
+
 test("media rendition selection prefers the requested orientation and adequate dimensions", () => {
   const selected = selectMediaRendition([
     { url: "wide.jpg", width: 1920, height: 1080 },
