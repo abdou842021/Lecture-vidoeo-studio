@@ -9,6 +9,8 @@ import { CloudConnectionPanel } from "@/components/CloudConnectionPanel";
 import CloudSourceFilesPanel from "@/components/CloudSourceFilesPanel";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { loadCloudStudioProject, loadLatestCloudStudioProject } from "@/lib/cloud/studio-project";
+import { saveCloudProjectSnapshot } from "@/lib/cloud/snapshot";
+import { persistSessionMediaToCloud } from "@/lib/cloud/assets";
 import { analyzeCloudLectureText, type LectureAnalysisResult } from "@/lib/cloud/lecture-ai";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
 import { layerPositionFromPointer, nudgeVisualLayer, resizeTimelineClipDurationMs } from "@/lib/lecturecraft-parity";
@@ -60,6 +62,9 @@ type Scene = {
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
+  imageStoragePath?: string;
+  videoStoragePath?: string;
+  narrationAudioStoragePath?: string;
   assetSourceUrl?: string;
   assetProvider?: string;
   assetLicense?: string;
@@ -213,6 +218,7 @@ export default function Home() {
   const [cloudProjectId, setCloudProjectId] = useState("");
   const [showCloudSourcesModal, setShowCloudSourcesModal] = useState(false);
   const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
+  const [cloudSaveBusy, setCloudSaveBusy] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -641,42 +647,50 @@ export default function Home() {
       }
 
       const restoredScenes: Scene[] = (cloud.scenes as Array<Record<string, unknown>>).map((raw, index) => {
-        const visual = raw.visual && typeof raw.visual === "object"
-          ? raw.visual as Record<string, unknown> : {};
         const title = typeof raw.title === "string" ? raw.title : `Scene ${index + 1}`;
         const imageUrl = typeof raw.imageUrl === "string" ? raw.imageUrl : undefined;
         const videoUrl = typeof raw.videoUrl === "string" ? raw.videoUrl : undefined;
         const narrationUrl = typeof raw.narrationAudioUrl === "string" ? raw.narrationAudioUrl : undefined;
-        const sourceLayout = typeof raw.layout === "string" ? raw.layout : "bullets";
+        const sourceKind = raw.kind;
+        const kind: SceneKind = ["title", "text", "diagram", "image", "video", "audio", "caption"].includes(String(sourceKind))
+          ? sourceKind as SceneKind
+          : videoUrl ? "video" : imageUrl ? "image" : narrationUrl ? "audio" : "text";
+        const allowedLayouts: SceneLayout[] = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
+        const layout = allowedLayouts.includes(raw.layout as SceneLayout) ? raw.layout as SceneLayout
+          : kind === "title" ? "hero-title" : kind === "diagram" ? "diagram-visual"
+          : kind === "image" || kind === "video" ? "split-media"
+          : kind === "caption" ? "quote-spotlight" : "recap-checklist";
+        const allowedTransitions: TransitionKind[] = ["fade", "slide", "zoom", "wipe", "none"];
+        const transition = allowedTransitions.includes(raw.transition as TransitionKind) ? raw.transition as TransitionKind : "fade";
         const theme = ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(raw.themeId))
           ? raw.themeId as Scene["themeId"] : undefined;
-        const kind: SceneKind = videoUrl ? "video" : imageUrl ? "image"
-          : sourceLayout === "diagram" || visual.kind === "diagram" ? "diagram"
-          : sourceLayout === "title" ? "title" : "text";
-        const layout: SceneLayout = sourceLayout === "title" ? "hero-title"
-          : sourceLayout === "diagram" ? "diagram-visual"
-          : sourceLayout === "image" ? "split-media"
-          : sourceLayout === "quote" ? "quote-spotlight" : "recap-checklist";
         const durationMs = Number(raw.durationMs);
-        const bullets = Array.isArray(raw.bullets)
-          ? raw.bullets.filter((item): item is string => typeof item === "string") : [];
+        const duration = typeof raw.duration === "string" ? raw.duration
+          : formatDuration(Number.isFinite(durationMs) ? durationMs / 1000 : 15);
+        const bullets = Array.isArray(raw.bullets) ? raw.bullets.filter((item): item is string => typeof item === "string") : [];
+        const captions = Array.isArray(raw.captions) ? raw.captions as CaptionCue[] : undefined;
         return {
+          ...(raw as Partial<Scene>),
           id: index + 1,
           title,
-          duration: formatDuration(Number.isFinite(durationMs) ? durationMs / 1000 : 15),
+          duration,
           kind,
           layout,
-          description: typeof raw.script === "string" ? raw.script : "",
-          visualText: typeof raw.caption === "string" && raw.caption ? raw.caption : title,
+          description: typeof raw.description === "string" ? raw.description : typeof raw.script === "string" ? raw.script : "",
+          visualText: typeof raw.visualText === "string" ? raw.visualText : typeof raw.caption === "string" ? raw.caption : title,
           bullets,
-          assetUrl: videoUrl ?? imageUrl,
-          assetName: imageUrl || videoUrl ? title + " media" : undefined,
-          ttsAudioUrl: narrationUrl,
-          ttsVoice: typeof raw.voice === "string" ? raw.voice : undefined,
+          assetUrl: videoUrl ?? imageUrl ?? (typeof raw.assetUrl === "string" ? raw.assetUrl : undefined),
+          assetName: typeof raw.assetName === "string" ? raw.assetName : imageUrl || videoUrl ? title + " media" : undefined,
+          imageStoragePath: typeof raw.imageStoragePath === "string" ? raw.imageStoragePath : undefined,
+          videoStoragePath: typeof raw.videoStoragePath === "string" ? raw.videoStoragePath : undefined,
+          narrationAudioStoragePath: typeof raw.narrationAudioStoragePath === "string" ? raw.narrationAudioStoragePath : undefined,
+          ttsAudioUrl: narrationUrl ?? (typeof raw.ttsAudioUrl === "string" ? raw.ttsAudioUrl : undefined),
+          ttsVoice: typeof raw.ttsVoice === "string" ? raw.ttsVoice : typeof raw.voice === "string" ? raw.voice : undefined,
           themeId: theme,
-          background: theme === "calm-blue" ? "blue" : theme === "clear-light" ? "light" : "navy",
-          transition: "fade",
-          accentColor: "#82aaff",
+          captions,
+          background: typeof raw.background === "string" ? raw.background : theme === "calm-blue" ? "blue" : theme === "clear-light" ? "light" : "navy",
+          transition,
+          accentColor: typeof raw.accentColor === "string" ? raw.accentColor : "#82aaff",
         };
       });
 
@@ -700,6 +714,62 @@ export default function Home() {
       setNotice(error instanceof Error ? error.message : "Could not restore the cloud project.");
     } finally {
       setCloudRestoreBusy(false);
+    }
+  }
+
+  async function saveProjectToCloud() {
+    setCloudSaveBusy(true);
+    let temporaryMusicUrl: string | undefined;
+    try {
+      const cloudScenes = scenes.map(scene => ({
+        ...scene,
+        id: String(scene.id),
+        script: scene.description,
+        durationMs: durationSeconds(scene.duration) * 1000,
+        imageUrl: scene.kind === "image" ? scene.assetUrl : undefined,
+        imageStoragePath: scene.imageStoragePath,
+        videoUrl: scene.kind === "video" ? scene.assetUrl : undefined,
+        videoStoragePath: scene.videoStoragePath,
+        narrationAudioUrl: scene.ttsAudioUrl,
+        narrationAudioStoragePath: scene.narrationAudioStoragePath,
+      }));
+      const saved = await saveCloudProjectSnapshot({
+        id: cloudProjectId || undefined,
+        name: projectName,
+        aspectRatio,
+        scenes: cloudScenes,
+        settings: { showCaptions, musicVolume },
+      });
+      if (bgMusicFile) temporaryMusicUrl = URL.createObjectURL(bgMusicFile);
+      const synced = await persistSessionMediaToCloud({
+        scenes: cloudScenes,
+        assets: [],
+        ...(temporaryMusicUrl ? { backgroundMusicUrl: temporaryMusicUrl } : {}),
+        musicVolume,
+      }, saved.projectId, saved.sceneIdMap);
+      const syncedById = new Map(synced.scenes.map(scene => [scene.id, scene]));
+      setScenes(current => current.map(scene => {
+        const media = syncedById.get(String(scene.id));
+        if (!media) return scene;
+        const next = { ...scene };
+        if (media.imageUrl) next.assetUrl = media.imageUrl;
+        if (media.videoUrl) next.assetUrl = media.videoUrl;
+        if (media.narrationAudioUrl) next.ttsAudioUrl = media.narrationAudioUrl;
+        next.imageStoragePath = media.imageStoragePath;
+        next.videoStoragePath = media.videoStoragePath;
+        next.narrationAudioStoragePath = media.narrationAudioStoragePath;
+        if (media.videoUrl) next.kind = "video";
+        return next;
+      }));
+      setCloudProjectId(saved.projectId);
+      setCurrentProjectId(`cloud-${saved.projectId}`);
+      setBgMusicFile(undefined);
+      setNotice(`Saved "${projectName}" to the private cloud. ${scenes.length} scenes synchronized; temporary media was uploaded where applicable.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save the project to cloud.");
+    } finally {
+      if (temporaryMusicUrl) URL.revokeObjectURL(temporaryMusicUrl);
+      setCloudSaveBusy(false);
     }
   }
 
@@ -1719,6 +1789,7 @@ export default function Home() {
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
+          <button className="beautifier-launch" disabled={cloudSaveBusy} onClick={() => void saveProjectToCloud()}><CloudDownload size={15}/>{cloudSaveBusy ? " Syncing…" : " Save to cloud"}</button>
           <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
           <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
           <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
