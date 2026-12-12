@@ -45,7 +45,8 @@ function validatePack(value: unknown): StudyPack {
       const options = Array.isArray(o.options) ? o.options.slice(0, 4).map(v => cleanText(v, 300)).filter(Boolean) : [];
       const answerIndex = Number(o.answerIndex);
       return { question: cleanText(o.question, 500), options, answerIndex, explanation: cleanText(o.explanation, 700), sourceQuote: cleanText(o.sourceQuote, 500) };
-    }, 20).filter(x => x.question && x.options.length >= 2 && Number.isInteger(x.answerIndex) && x.answerIndex >= 0 && x.answerIndex < x.options.length)
+    }, 20).filter(x => x.question && x.options.length >= 2 && Number.isInteger(x.answerIndex) && x.answerIndex >= 0 && x.answerIndex < x.options.length),
+    mermaid: ""
   };
   const diagram = cleanText(raw.mermaid, 12000);
   pack.mermaid = /^(flowchart|mindmap|graph)\b/m.test(diagram) ? diagram : "";
