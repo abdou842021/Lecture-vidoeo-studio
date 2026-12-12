@@ -239,7 +239,13 @@ export function applyVideoEditorBatch(
   commands: VideoEditorCommand[],
 ): VideoProjectDocument {
   if (!commands.length || commands.length > 100) throw new Error("A batch must contain between 1 and 100 commands.");
-  const result = commands.reduce((current, command) => applyVideoEditorCommand(current, command), project);
+  // Each command normally advances the document revision. A batch is one
+  // logical transaction, so keep intermediate revisions pinned to the input
+  // snapshot and advance exactly once after every command succeeds.
+  const result = commands.reduce((current, command) => {
+    const next = applyVideoEditorCommand(current, command);
+    return next === current ? current : { ...next, revision: project.revision };
+  }, project);
   return result === project ? project : { ...result, revision: project.revision + 1 };
 }
 
