@@ -238,6 +238,7 @@ export default function Home() {
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const editGroupRef = useRef(false);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
@@ -1388,7 +1389,7 @@ export default function Home() {
             </div>
           </div>
           <div className="canvas-stage">
-            <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(selectedTheme ? { background: selectedTheme.background, color: selectedTheme.foreground, borderColor: selectedTheme.rule } : {}) }}>
+            <div ref={canvasRef} key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined, ...(selectedTheme ? { background: selectedTheme.background, color: selectedTheme.foreground, borderColor: selectedTheme.rule } : {}) }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
@@ -1446,17 +1447,33 @@ export default function Home() {
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
               {selected?.layers?.filter(layer => layer.visible !== false).sort((a, b) => a.zIndex - b.zIndex).map(layer => (
-                <div key={layer.id} style={{
-                  position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
-                  width: `${layer.width}%`, minHeight: `${layer.height}%`,
-                  transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
-                  display: "flex", alignItems: "center", justifyContent: layer.align === "start" ? "flex-start" : layer.align === "end" ? "flex-end" : "center",
-                  boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 12 : 4,
-                  color: layer.color, backgroundColor: layer.backgroundColor, opacity: layer.opacity,
-                  fontSize: `clamp(10px, ${layer.fontSize / 12}cqw, 42px)`, fontWeight: layer.kind === "callout" ? 800 : 600,
-                  textAlign: layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center",
-                  whiteSpace: "pre-wrap", overflowWrap: "anywhere", zIndex: 20 + layer.zIndex, pointerEvents: "none"
-                }}>{layer.text}</div>
+                <div key={layer.id}
+                  onPointerDown={event => {
+                    if (layer.locked) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={event => {
+                    if (layer.locked || !event.currentTarget.hasPointerCapture(event.pointerId) || !canvasRef.current) return;
+                    const point = layerPositionFromPointer(event.clientX, event.clientY, canvasRef.current.getBoundingClientRect());
+                    updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, ...point } : item) });
+                  }}
+                  onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+                  onPointerCancel={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+                  title={layer.locked ? "Layer locked" : "Drag to reposition"}
+                  style={{
+                    position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
+                    width: `${layer.width}%`, minHeight: `${layer.height}%`,
+                    transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+                    display: "flex", alignItems: "center", justifyContent: layer.align === "start" ? "flex-start" : layer.align === "end" ? "flex-end" : "center",
+                    boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 12 : 4,
+                    color: layer.color, backgroundColor: layer.backgroundColor, opacity: layer.opacity,
+                    fontSize: `clamp(10px, ${layer.fontSize / 12}cqw, 42px)`, fontWeight: layer.kind === "callout" ? 800 : 600,
+                    textAlign: layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center",
+                    whiteSpace: "pre-wrap", overflowWrap: "anywhere", zIndex: 20 + layer.zIndex,
+                    cursor: layer.locked ? "default" : "grab", touchAction: "none", pointerEvents: "auto", userSelect: "none"
+                  }}>{layer.text}</div>
               ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
