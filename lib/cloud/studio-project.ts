@@ -78,7 +78,8 @@ export async function loadCloudStudioProject(projectId: string) {
     const restored: Record<string, unknown> = {
       ...layout,
       id: typeof layout.editorSceneId === "string" || typeof layout.editorSceneId === "number"
-        ? layout.editorSceneId : row.id,
+        ? layout.editorSceneId
+        : typeof layout.id === "string" || typeof layout.id === "number" ? layout.id : row.id,
       title: row.title,
       script: row.script,
       durationMs: row.duration_ms,
