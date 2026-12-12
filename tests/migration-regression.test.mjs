@@ -432,6 +432,8 @@ test("scanned lecture PDFs use Gemini document OCR when no selectable text exist
   assert.match(route, /extractImageOcr\(buffer, "application\/pdf"\)/);
   assert.match(route, /mimeType === "application\/pdf"/);
   assert.match(route, /Separate pages with clear \[Page N\] markers/);
-  assert.match(route, /only selectable text was extracted from this mixed PDF/);
-  assert.match(route, /Configure GEMINI_API_KEY on the server to enable automatic PDF OCR/);
+  assert.match(route, /original selectable text was preserved/);
+  assert.match(route, /Configure GEMINI_API_KEY to OCR the scanned pages/);
+  assert.match(route, /recognizedPages\.get\(index \+ 1\)/);
+  assert.match(route, /if \(pages\[index\]\.trim\(\)\) continue/);
 });
