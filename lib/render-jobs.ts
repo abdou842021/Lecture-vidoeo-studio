@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
+import { getLessonTheme } from "@/lib/lecturecraft-presets";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 export type RenderJob = {
@@ -239,6 +240,12 @@ export async function startRender(
     }
 
     for (const scene of scenes) {
+      if (typeof scene.themeId === "string") {
+        const theme = getLessonTheme(scene.themeId);
+        scene.theme = { background: theme.background, surface: theme.surface, foreground: theme.foreground, muted: theme.muted, accent: theme.accent, rule: theme.rule, diagramPalette: [...theme.diagramPalette] };
+      } else {
+        delete scene.theme;
+      }
       const file = files.get(Number(scene.id));
       const attachedAudio = audioFiles.get(Number(scene.id));
 
