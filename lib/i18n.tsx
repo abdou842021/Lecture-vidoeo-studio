@@ -110,6 +110,13 @@ const en = {
   demoReadOnly: "Demo projects can't be saved or rendered.",
   status: "Status",
   queued: "Queued",
+  aiDirector: "AI Director",
+  aiAssistant: "AI Assistant",
+  sceneTemplates: "Scene templates",
+  importMedia: "Import photo / video",
+  stockLibrary: "Free stock library",
+  voiceAllScenes: "Voice all scenes (Natural TTS)",
+  generatingVoices: "Generating voices…",
 } as const;
 
 export type TKey = keyof typeof en;
@@ -222,6 +229,13 @@ const ar: Record<TKey, string> = {
   demoReadOnly: "لا يمكن حفظ المشاريع التجريبية أو تصييرها.",
   status: "الحالة",
   queued: "في الطابور",
+  aiDirector: "المخرج الذكي",
+  aiAssistant: "المساعد الذكي",
+  sceneTemplates: "قوالب المشاهد",
+  importMedia: "استيراد صورة أو فيديو",
+  stockLibrary: "مكتبة الوسائط المجانية",
+  voiceAllScenes: "توليد التعليق الصوتي لكل المشاهد",
+  generatingVoices: "جارٍ توليد الأصوات…",
 };
 
 export type Lang = "en" | "ar";
