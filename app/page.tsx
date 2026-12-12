@@ -2144,7 +2144,7 @@ export default function Home() {\n  const { t } = useI18n();
           <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> {t("sceneTemplates")}</button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> {t("importMedia")}</button>
           <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> {t("stockLibrary")}</button>
-          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? ttsBusy ? t("generatingVoices") : t("voiceAllScenes")}</button>
+          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? t("generatingVoices") : t("voiceAllScenes")}</button>
           <div className="panel-separator" />
           <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
