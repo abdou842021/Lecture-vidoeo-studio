@@ -177,7 +177,7 @@ test("portable project backup includes local binary media and restores it on imp
     "schemaVersion: 2",
     "listProjectMedia(currentProjectId)",
     "dataBase64: btoa(binary)",
-    "async function importProject(file?: File)",
+    "function importProject(file?: File)",
     "await saveProjectMedia(importedProjectId, item.kind, item.file, item.sceneId)",
     "await clearProjectMedia(importedProjectId)",
     "100 * 1024 * 1024"
