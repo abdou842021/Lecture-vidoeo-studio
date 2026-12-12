@@ -51,7 +51,7 @@ export function inspectLecturePlan(scenes: SceneLike[]): LecturePlanIssue[] {
     if (scene.kind === "video" && !scene.assetUrl) warn("Video scene has no attached video.");
     if (!scene.description.trim() && !scene.ttsAudioUrl) warn("No narration text or attached voice audio was found.");
     if (scene.description.trim()) {
-      const estimatedSpeechMs = (scene.description.trim().split(/\\s+/).filter(Boolean).length / 2.4) * 1000;
+      const estimatedSpeechMs = (scene.description.trim().split(/\s+/).filter(Boolean).length / 2.4) * 1000;
       if (estimatedSpeechMs > ms + 1500) warn("The narration may be longer than the scene; increase its duration or shorten the script.");
       if (!scene.ttsAudioUrl) warn("A narration script is present, but no generated voice is attached; the exported scene may be silent.");
     }
