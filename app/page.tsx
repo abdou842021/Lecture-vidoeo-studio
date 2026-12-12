@@ -1662,12 +1662,19 @@ export default function Home() {
         caption: scene.visualText.trim(),
         bullets: sceneBullets(scene),
         layout: scene.layout ?? null,
+        themeId: scene.themeId ?? null,
         visualKind: scene.kind,
         diagramType: scene.diagramType ?? null,
         diagram: scene.diagram ?? null,
         cues: scene.cues ?? [],
         grammarStage: scene.grammarVisual?.stage ?? null,
         grammarVisual: scene.grammarVisual ?? null,
+        captions: (scene.captions ?? []).map(cue => ({ ...cue, text: cue.text.replace(/\u0000/g, "").trim() })),
+        layers: (scene.layers ?? []).map(layer => ({ ...layer, text: layer.text.replace(/\u0000/g, "").trim() })),
+        narrationVoice: scene.narrationVoice ?? null,
+        narrationRate: scene.narrationRate ?? null,
+        narrationPitch: scene.narrationPitch ?? null,
+        audioDurationSec: scene.audioDurationSec ?? null,
         mediaAttached: Boolean(scene.assetUrl),
         mediaName: scene.assetName || null,
         mediaKind: scene.kind === "image" || scene.kind === "video" ? scene.kind : null,
@@ -1686,7 +1693,10 @@ export default function Home() {
       format: "lecture-video-studio-project",
       formatVersion: 1,
       generatedAt: new Date().toISOString(),
-      project: { title: projectName.trim(), aspectRatio, sceneCount: manifestScenes.length, durationMs: cursorMs },
+      project: {
+        title: projectName.trim(), aspectRatio, sceneCount: manifestScenes.length, durationMs: cursorMs,
+        showCaptions, backgroundMusic: { attached: Boolean(bgMusicFile), name: bgMusicFile?.name ?? null, volume: musicVolume }
+      },
       scenes: manifestScenes
     };
     const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json;charset=utf-8" });
