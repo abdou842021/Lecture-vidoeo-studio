@@ -541,3 +541,27 @@ test("project background music persists through local/cloud restore and is mixed
   assert.ok(renderer.includes("amix=inputs=2:duration=first:dropout_transition=2"));
   assert.ok(renderer.includes("const expectsAudio = hasSceneAudio || Boolean(project.backgroundMusicPath)"));
 });
+
+
+test("lecture intake preserves all supported source formats and rejects unsupported legacy files clearly", async () => {
+  const route = await readFile(new URL("../app/api/documents/extract/route.ts", import.meta.url), "utf8");
+  const reader = await readFile(new URL("../components/DocumentReader.tsx", import.meta.url), "utf8");
+  const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
+  for (const extension of ["pdf", "docx", "pptx", "txt", "md", "markdown", "csv", "png", "jpg", "jpeg", "webp"]) {
+    assert.ok(route.includes(`extension === "${extension}"`), "missing extractor branch for ." + extension);
+  }
+  assert.ok(route.includes("getDocument("), "PDF selectable-text extraction must remain enabled");
+  assert.ok(route.includes("mammoth.extractRawText"), "DOCX text extraction must remain enabled");
+  assert.ok(route.includes("function extractPptx("), "PPTX slide text extraction must remain enabled");
+  assert.ok(route.includes("new TextDecoder"), "plain text, Markdown and CSV extraction must remain enabled");
+  assert.ok(route.includes("extractImageOcr(buffer, mimeType)"), "image OCR must remain enabled");
+  assert.ok(route.includes("extractImageOcr(buffer, \"application/pdf\")"), "scanned-PDF OCR must remain enabled");
+  assert.ok(route.includes('extension === "doc"'), "legacy DOC must receive a clear conversion message");
+  assert.ok(route.includes("MAX_FILE_BYTES = 25 * 1024 * 1024"));
+  assert.ok(route.includes("MAX_TEXT_CHARS = 1_500_000"));
+  assert.ok(reader.includes('fetch("/api/documents/extract"'));
+  assert.ok(reader.includes("multiple"), "multiple lecture files must be accepted in one selection");
+  assert.ok(reader.includes("mergeDocuments"), "extracted lectures must be mergeable");
+  assert.ok(packageJson.includes('"mammoth"'));
+  assert.ok(packageJson.includes('"pdfjs-dist"'));
+});
