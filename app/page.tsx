@@ -219,6 +219,7 @@ export default function Home() {
   const [showCloudSourcesModal, setShowCloudSourcesModal] = useState(false);
   const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
   const [cloudSaveBusy, setCloudSaveBusy] = useState(false);
+  const [cloudMusicSynced, setCloudMusicSynced] = useState(false);
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -742,7 +743,7 @@ export default function Home() {
       });
       setCloudProjectId(saved.projectId);
       setCurrentProjectId(`cloud-${saved.projectId}`);
-      if (bgMusicFile) temporaryMusicUrl = URL.createObjectURL(bgMusicFile);
+      if (bgMusicFile && !cloudMusicSynced) temporaryMusicUrl = URL.createObjectURL(bgMusicFile);
       const synced = await persistSessionMediaToCloud({
         scenes: cloudScenes,
         assets: [],
@@ -763,7 +764,7 @@ export default function Home() {
         if (media.videoUrl) next.kind = "video";
         return next;
       }));
-      setBgMusicFile(undefined);
+      if (temporaryMusicUrl) setCloudMusicSynced(true);
       setNotice(`Saved "${projectName}" to the private cloud. ${scenes.length} scenes synchronized; temporary media was uploaded where applicable.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not save the project to cloud.");
@@ -1162,6 +1163,7 @@ export default function Home() {
       await saveProjectMusic(projectId, file);
       if (currentProjectId === projectId) {
         setBgMusicFile(file);
+        setCloudMusicSynced(false);
         setNotice(`Background music "${file.name}" attached and saved for this project.`);
       }
     } catch (error) {
@@ -1177,6 +1179,7 @@ export default function Home() {
       await deleteProjectMusic(projectId);
       if (currentProjectId === projectId) {
         setBgMusicFile(undefined);
+        setCloudMusicSynced(false);
         setNotice("Background music removed from this project.");
       }
     } catch (error) {
