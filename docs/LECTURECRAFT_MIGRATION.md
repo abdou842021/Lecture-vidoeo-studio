@@ -51,3 +51,13 @@ The source audit itself records unfinished OCR for scanned PDFs, legacy DOC/PPT 
 ## Current verification status
 
 The new TypeScript modules were committed to this branch. No local install, typecheck, build, browser test, or MP4 export has yet been run in this environment. The migration is therefore in progress, not complete. Do not delete or archive the source repository until every item above is integrated and verified.
+
+
+## دفعة النقل التالية — مطابقة الوسائط والسمات البصرية
+
+أضيفت وحدتان مستقلتان من المصدر إلى الوجهة:
+
+- `lib/lecturecraft-media.ts`: استخراج كلمات البحث العربية والإنجليزية، بناء استعلام المشهد، ترتيب نتائج الوسائط بحسب التداخل الدلالي والدقة ونسبة الأبعاد وترتيب المزوّد، ومنع الإرفاق التلقائي عندما لا يوجد تطابق وصفي كافٍ.
+- `lib/lecturecraft-themes.ts`: سمات الدرس الأربع (فاتح واضح، أزرق هادئ، تباين مرتفع، ومحاضرة داكنة) مع لوحات المخططات وحساب نسبة التباين.
+
+هذه الوحدات نُقلت إلى الوجهة لكنها لم تُربط بعد بواجهة البحث ومحرر السمات. لا تُعد هذه الدفعة إثباتاً لاكتمال المطابقة أو نجاح البناء؛ يلزم ربطها واختبارها في سياق التطبيق.
