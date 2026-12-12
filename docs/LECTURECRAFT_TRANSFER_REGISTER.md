@@ -810,3 +810,12 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added a regression test asserting that all those fields remain connected end-to-end and that both manual review and export preflight send the accent.
 - The route still intentionally bounds scene counts, node/edge counts, cue counts, string lengths, and caption counts; malformed cue timing is retained as a non-finite number for the checker to flag rather than silently corrected.
 - Verification for this correction is pending the GitHub Actions run on the resulting branch head. Do not treat it as CI-verified until that run completes.
+
+
+## Latest verification checkpoint — 2026-12-12 (head `7e499faf24f60228caeb313c24dd10a873ed4d3b`)
+
+- Source-to-destination audit found that the destination editor sent semantic diagrams, timed visual cues, structured grammar-answer reveal timing, and scene accent colors to the quality-review endpoint, but the endpoint did not preserve all of those fields. The route now validates and normalizes diagram nodes/edges, cues, grammar stages/translations/answer timing, and hex accent colors.
+- Both manual quality review and export preflight now send the active scene accent color. Regression coverage checks the data path and verifies the edge/node normalization and answer/cue timing fields.
+- GitHub Actions Build check on this exact head completed successfully: migrated-feature regression tests, dependency audit, Node syntax check, and production Next.js build all passed.
+- GitHub Actions Video/Audio E2E on this exact head: setup, FFmpeg, npm dependencies, and Remotion Chromium preparation completed; the real TTS/media/MP4 render step was still in progress at the checkpoint. No E2E pass is claimed until verification and artifact upload complete.
+- PR #8 description has been refreshed to identify this exact head and distinguish passed build verification from the still-running E2E job. PR remains draft/open and unmerged; source repository remains untouched.
