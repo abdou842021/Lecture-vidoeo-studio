@@ -1,4 +1,5 @@
 import { saveGeneratedImage } from "@/lib/asset-store";
+import { rankSceneMediaResults, selectBestSceneMediaResult } from "@/lib/lecturecraft-media";
 import { isRenderableMediaUrl, searchFreeMedia, type MediaAsset } from "@/lib/media-search";
 
 const UNSUPPORTED_EXT_RE = /\.(svg|tiff?|ogv|oga|pdf|djvu)(?:$|\?)/i;
@@ -12,20 +13,44 @@ function isSafeRenderableAsset(asset: MediaAsset): boolean {
   return true;
 }
 
-function scoreAsset(asset: MediaAsset, preferredKind: "image" | "video"): number {
-  let score = 0;
-  if (asset.kind === preferredKind) score += 40;
-  if (asset.provider === "Pexels") score += 25;
-  else if (asset.provider === "Unsplash") score += 20;
-  else if (asset.provider === "Pixabay") score += 16;
-  else if (asset.provider === "Wikimedia Commons") score += 10;
-
-  if (asset.width && asset.height && asset.width >= asset.height) score += 12;
-  if (asset.width && asset.width >= 1000) score += 8;
-  return score;
-}
-
 export async function findBestStockMedia(options: {
+  query: string;
+  preferredKind?: "image" | "video";
+  aspectRatio?: "16:9" | "9:16" | "1:1";
+  usedUrls?: Set<string>;
+}): Promise<MediaAsset | null> {
+  const query = options.query.replace(/\s+/g, " ").trim().slice(0, 100);
+  if (query.length < 2) return null;
+
+  const preferred = options.preferredKind ?? "image";
+  const aspectRatio = options.aspectRatio ?? "16:9";
+  const chooseRelevant = (assets: MediaAsset[], searchQuery: string): MediaAsset | null => {
+    const eligible = assets.filter(isSafeRenderableAsset).filter((asset) => !options.usedUrls?.has(asset.mediaUrl));
+    const preferredAssets = eligible.some((asset) => asset.kind === preferred)
+      ? eligible.filter((asset) => asset.kind === preferred)
+      : eligible;
+    const ranked = rankSceneMediaResults(searchQuery, preferredAssets.map((asset) => ({ ...asset, creator: asset.author ?? "" })), aspectRatio);
+    const best = selectBestSceneMediaResult(ranked, 21);
+    if (!best) return null;
+    const { creator: _creator, matchScore: _matchScore, matchLabel: _matchLabel, ...asset } = best;
+    return asset;
+  };
+
+  const payload = await searchFreeMedia(query);
+  const picked = chooseRelevant(payload.results, query);
+  if (picked) { options.usedUrls?.add(picked.mediaUrl); return picked; }
+
+  // Retry a shorter query while still requiring descriptive overlap.
+  const words = query.split(" ").filter((word) => word.length > 2);
+  if (words.length > 2) {
+    const fallbackQuery = words.slice(0, 2).join(" ");
+    const retry = await searchFreeMedia(fallbackQuery);
+    const fallback = chooseRelevant(retry.results, fallbackQuery);
+    if (fallback) { options.usedUrls?.add(fallback.mediaUrl); return fallback; }
+  }
+  return null;
+}
+(options: {
   query: string;
   preferredKind?: "image" | "video";
   usedUrls?: Set<string>;
