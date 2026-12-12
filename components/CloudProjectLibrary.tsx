@@ -113,14 +113,16 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
           const kind = scene.kind === "video" ? "video/mp4" : "image/jpeg";
           const file = await restoreFile(scene.assetUrl, `${scene.title || "scene"}-media`, kind);
           await saveProjectMedia(nextLocalId, "scene-media", file, scene.id);
-          next.assetUrl = URL.createObjectURL(file);
-          createdUrls.push(next.assetUrl);
+          const localMediaUrl = URL.createObjectURL(file);
+          next.assetUrl = localMediaUrl;
+          createdUrls.push(localMediaUrl);
         }
         if (typeof scene.ttsAudioUrl === "string" && /^https:\/\//i.test(scene.ttsAudioUrl)) {
           const file = await restoreFile(scene.ttsAudioUrl, `${scene.title || "scene"}-narration.mp3`, "audio/mpeg");
           await saveProjectMedia(nextLocalId, "scene-audio", file, scene.id);
-          next.ttsAudioUrl = URL.createObjectURL(file);
-          createdUrls.push(next.ttsAudioUrl);
+          const localAudioUrl = URL.createObjectURL(file);
+          next.ttsAudioUrl = localAudioUrl;
+          createdUrls.push(localAudioUrl);
         }
         nextScenes.push(next);
       }
