@@ -467,7 +467,7 @@ test("quality review preserves semantic diagrams, visual cues, grammar answers, 
   for (const field of ["diagram: normalizeDiagram(item.diagram)", "cues: normalizeCues(item.cues)", "grammarVisual: normalizeGrammarVisual(item.grammarVisual)", "accent: typeof item.accent === \"string\""]) {
     assert.ok(route.includes(field), "quality route must retain " + field);
   }
-  assert.ok(route.includes("diagram.edges"));
+  assert.ok(route.includes("edges: value.edges.slice(0, 16)"));
   assert.ok(route.includes("revealAtMs: Number(answer.revealAtMs)"));
   assert.ok(route.includes("atMs: Number(cue.atMs)"));
   assert.equal((page.match(/accent: scene\.accentColor/g) ?? []).length, 2, "manual review and export preflight must send the active accent color");
