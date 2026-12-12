@@ -172,14 +172,16 @@ test("AI bridge retains requested aspect ratio and full stock-media attribution"
 
 test("portable project backup includes local binary media and restores it on import", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /async function downloadProject\\(\\)/);
-  assert.match(page, /schemaVersion: 2/);
-  assert.match(page, /listProjectMedia\\(currentProjectId\\)/);
-  assert.match(page, /dataBase64: btoa\\(binary\\)/);
-  assert.match(page, /async function importProject\\(file\\?: File\\)/);
-  assert.match(page, /await saveProjectMedia\\(importedProjectId, item\\.kind, item\\.file, item\\.sceneId\\)/);
-  assert.match(page, /await clearProjectMedia\\(importedProjectId\\)/);
-  assert.match(page, /100 \\* 1024 \\* 1024/);
+  for (const fragment of [
+    "async function downloadProject()",
+    "schemaVersion: 2",
+    "listProjectMedia(currentProjectId)",
+    "dataBase64: btoa(binary)",
+    "async function importProject(file?: File)",
+    "await saveProjectMedia(importedProjectId, item.kind, item.file, item.sceneId)",
+    "await clearProjectMedia(importedProjectId)",
+    "100 * 1024 * 1024"
+  ]) assert.ok(page.includes(fragment), "missing portable backup behavior: " + fragment);
 });
 
 test("cloud workspace migration defines owner isolation and private asset storage", async () => {
