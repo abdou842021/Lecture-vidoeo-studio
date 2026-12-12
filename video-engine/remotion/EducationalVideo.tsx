@@ -196,6 +196,33 @@ const DiagramBlock: React.FC<{
   );
 };
 
+const VisualLayers: React.FC<{ layers?: VideoScene["layers"]; width: number }> = ({ layers, width }) => {
+  if (!layers?.length) return null;
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", zIndex: 5, overflow: "hidden" }}>
+      {[...layers].filter((layer) => layer.visible !== false).sort((a, b) => a.zIndex - b.zIndex).map((layer) => {
+        const safe = (value: number, fallback: number, min: number, max: number) =>
+          Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+        const align = layer.align === "start" ? "left" : layer.align === "end" ? "right" : "center";
+        return (
+          <div key={layer.id} style={{
+            position: "absolute", left: safe(layer.x, 50, 0, 100) + "%", top: safe(layer.y, 50, 0, 100) + "%",
+            width: safe(layer.width, 40, 1, 100) + "%", minHeight: safe(layer.height, 10, 1, 100) + "%",
+            transform: "translate(-50%, -50%) rotate(" + safe(layer.rotation, 0, -180, 180) + "deg)",
+            display: "flex", alignItems: "center", justifyContent: align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center",
+            boxSizing: "border-box", padding: "0.35em 0.55em", borderRadius: layer.kind === "callout" ? 14 : 4,
+            color: layer.color || "#ffffff", backgroundColor: layer.backgroundColor || "transparent",
+            opacity: safe(layer.opacity, 1, 0, 1), fontSize: safe(layer.fontSize, 26, 8, 120) * width / 1280,
+            lineHeight: 1.2, fontWeight: layer.kind === "callout" ? 800 : 600, textAlign: align,
+            whiteSpace: "pre-wrap", overflowWrap: "anywhere", textShadow: "0 1px 4px rgba(0,0,0,.25)",
+            zIndex: safe(layer.zIndex, 0, 0, 1000)
+          }}>{layer.text}</div>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
 const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, index }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -456,6 +483,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
           ) : null}
         </>
       )}
+
+      <VisualLayers layers={scene.layers} width={width} />
 
       {caption ? (
         <div
