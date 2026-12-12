@@ -211,6 +211,26 @@ test("cloud connection panel uses owner-only OTP sign-in and never enables publi
   assert.ok(panel.includes("Project synchronization is not enabled"));
 });
 
+test("generated educational images honor the selected project aspect ratio", async () => {
+  const matcher = await readFile(new URL("../lib/media-matcher.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/api/media/generate-image/route.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(matcher.includes('aspectRatio: "16:9" | "9:16" | "1:1" = "16:9"'));
+  assert.ok(matcher.includes("vertical composition"));
+  assert.ok(matcher.includes("square composition"));
+  assert.ok(route.includes("generateCloudflareImage(prompt, aspectRatio)"));
+  assert.ok(page.includes("aspectRatio })"));
+});
+
+test("Next.js route and global error boundaries provide safe recovery actions", async () => {
+  const routeError = await readFile(new URL("../app/error.tsx", import.meta.url), "utf8");
+  const globalError = await readFile(new URL("../app/global-error.tsx", import.meta.url), "utf8");
+  assert.ok(routeError.includes("reset()"));
+  assert.ok(routeError.includes('href="/"'));
+  assert.ok(globalError.includes("<html lang="));
+  assert.ok(globalError.includes("reset()"));
+});
+
 test("cloud project library saves and restores owner-scoped scenes and private media", async () => {
   const cloud = await readFile(new URL("../lib/cloud-projects.ts", import.meta.url), "utf8");
   const library = await readFile(new URL("../components/CloudProjectLibrary.tsx", import.meta.url), "utf8");
