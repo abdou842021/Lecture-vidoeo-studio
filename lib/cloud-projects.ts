@@ -372,3 +372,17 @@ export async function updateCloudSourceExtraction(fileId: string, extractedText:
   }).eq("id", fileId).eq("owner_id", user.id);
   if (error) throw error;
 }
+
+export async function deleteCloudSourceFile(sourceFileId: string): Promise<void> {
+  const { client, user } = await requireUser();
+  const { data, error } = await client.from("source_files")
+    .select("storage_path").eq("id", sourceFileId).eq("owner_id", user.id).single();
+  if (error) throw error;
+  const { error: deleteError } = await client.from("source_files")
+    .delete().eq("id", sourceFileId).eq("owner_id", user.id);
+  if (deleteError) throw deleteError;
+  if (data.storage_path) {
+    const { error: storageError } = await client.storage.from(BUCKET).remove([data.storage_path]);
+    if (storageError) throw storageError;
+  }
+}
