@@ -6,7 +6,7 @@ import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLib
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildLectureMediaCredits, buildLectureProjectManifest, inspectLecturePlan } from "@/lib/lecturecraft-artifacts";
 import { SCENE_PRESETS, getLessonTheme } from "@/lib/lecturecraft-presets";
-import { layerPositionFromPointer } from "@/lib/lecturecraft-parity";
+import { layerPositionFromPointer, nudgeVisualLayer } from "@/lib/lecturecraft-parity";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -1462,7 +1462,14 @@ export default function Home() {
                   }}
                   onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
                   onPointerCancel={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-                  title={layer.locked ? "Layer locked" : "Drag to reposition"}
+                  tabIndex={layer.locked ? -1 : 0}
+                  onKeyDown={event => {
+                    if (layer.locked || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                    event.preventDefault();
+                    const point = nudgeVisualLayer(layer, event.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown", event.shiftKey ? 5 : 1);
+                    updateSelected({ layers: (selected.layers ?? []).map(item => item.id === layer.id ? { ...item, ...point } : item) });
+                  }}
+                  title={layer.locked ? "Layer locked" : "Drag to reposition or focus and use arrow keys"}
                   style={{
                     position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
                     width: `${layer.width}%`, minHeight: `${layer.height}%`,
