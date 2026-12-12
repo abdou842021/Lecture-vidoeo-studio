@@ -110,7 +110,41 @@ async function extractPdf(buffer: Buffer) {
       warnings.push("Automatic scanned-PDF OCR is unavailable until GEMINI_API_KEY is configured on the server.");
     }
   } else if (pages.some(page => !page.trim())) {
-    warnings.push("Some pages contain no selectable text and may consist of scanned images; those pages are not automatically OCR-processed when the PDF also contains selectable text.");
+    const missingPages = pages.map((page, index) => page.trim() ? -1 : index + 1).filter((page) => page > 0);
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        // OCR the original PDF once, then merge only pages that had no selectable text.
+        // Existing extracted text is never replaced by a less reliable OCR result.
+        const ocr = await extractImageOcr(buffer, "application/pdf");
+        const pageMatches = [...ocr.text.matchAll(/(?:^|\\n)\\[Page\\s+(\\d+)\\]\\s*\\n([\\s\\S]*?)(?=\\n\\[Page\\s+\\d+\\]|$)/gi)];
+        const ocrPages = new Map<number, string>();
+        for (const match of pageMatches) {
+          const pageNumber = Number(match[1]);
+          const pageText = match[2].trim();
+          if (Number.isInteger(pageNumber) && pageNumber > 0 && pageText && !/^\\[No selectable text\\]$/i.test(pageText)) {
+            ocrPages.set(pageNumber, pageText);
+          }
+        }
+        let recovered = 0;
+        for (const pageNumber of missingPages) {
+          const recognized = ocrPages.get(pageNumber);
+          if (recognized) {
+            pages[pageNumber - 1] = recognized;
+            recovered++;
+          }
+        }
+        if (recovered) {
+          warnings.push(...ocr.warnings, `Gemini Vision recovered text from ${recovered} scanned page(s) while preserving selectable text on the other pages.`);
+        }
+        if (recovered < missingPages.length) {
+          warnings.push(`OCR could not confidently map all scanned pages. Recovered ${recovered} of ${missingPages.length}; the remaining pages are marked as having no selectable text.`);
+        }
+      } catch (error) {
+        warnings.push(`OCR for scanned pages did not complete: ${error instanceof Error ? error.message : "unknown OCR error"}`);
+      }
+    } else {
+      warnings.push("Some pages contain no selectable text and may be scanned images. Configure GEMINI_API_KEY to attempt page-aware OCR for those pages.");
+    }
   }
   return { text: pages.map((page, i) => page ? `[Page ${i + 1}]\n${page}` : `[Page ${i + 1}]\n[No selectable text]`).join("\n\n"), pages: pdf.numPages, warnings };
 }
