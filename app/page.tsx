@@ -1901,6 +1901,7 @@ export default function Home() {
             grammarVisual: scene.grammarVisual,
             background: scene.background,
             themeId: scene.themeId,
+            accent: scene.accentColor,
             layers: normalizeSceneLayers(scene.layers),
             captions: scene.captions,
             mediaSrc: scene.assetUrl
@@ -1959,6 +1960,7 @@ export default function Home() {
             grammarVisual: scene.grammarVisual,
             background: scene.background,
             themeId: scene.themeId,
+            accent: scene.accentColor,
             layers: normalizeSceneLayers(scene.layers),
             captions: scene.captions,
             mediaSrc: scene.assetUrl
