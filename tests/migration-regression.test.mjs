@@ -450,6 +450,8 @@ test("media library supports relevance-ranked batch filling of missing scene med
   assert.match(page, /slice\(0, 25\)/);
   assert.match(page, /fetch\("\/api\/media\/generate-image"/);
   assert.match(page, /generatedImages < 12/);
+  assert.match(page, /imageFallbackUnavailable/);
+  assert.match(page, /later unmatched scenes were skipped/);
   assert.match(page, /X-Generated-Image-Id/);
   assert.match(page, /AI illustration\(s\) where stock media had no suitable match/);
   assert.match(library, /onFillMissing: \(kind: "image" \| "video"\) => Promise<void>/);
