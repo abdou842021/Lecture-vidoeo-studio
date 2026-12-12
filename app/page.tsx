@@ -1505,6 +1505,7 @@ export default function Home() {
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
           useAiImages: directorUseAiImages,
+          aspectRatio,
           autoVoice: directorAutoVoice
         })
       });
