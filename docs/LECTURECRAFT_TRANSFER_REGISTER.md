@@ -642,3 +642,11 @@ No source files were modified or deleted. PR #8 remains unmerged.
 - Added a migration regression test asserting both search paths pass the requested ratio.
 - This is a targeted code-level correction. CI/browser verification for the resulting commit is pending; do not claim it has passed until Actions completes.
 - Media attribution is already captured on scene records and exposed in the editor's manifest and credits downloads, including creator/provider/license/source/license URL when available. Full provider-by-provider save/reopen/import lifecycle verification remains pending.
+
+
+## Bridge media metadata and aspect-ratio continuity — 2026-12-12
+
+- The direct AI Bridge project-creation route now reads and validates the requested project aspect ratio, forwards it into automatic stock-media matching, and stores it in the bridge project payload.
+- When stock media is selected, the bridge now retains creator, creator page, provider, source page, license name, and license URL on the scene. User-supplied attribution URLs are accepted only when they are valid HTTPS URLs and within the length bound.
+- Added regression coverage for the aspect-ratio handoff, both media search attempts, and the bridge attribution fields.
+- CI for the latest head is pending. The prior CI run exposed a test-regex defect in the first attempt; that test was corrected and a fresh run was triggered. Do not treat the earlier failed run as a product-code failure, and do not mark the latest commit verified until its own checks finish.
