@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
+import InterfaceLanguageToggle from "@/components/InterfaceLanguageToggle";
+import { useI18n } from "@/lib/i18n";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
@@ -206,7 +208,7 @@ function sceneBullets(scene?: Scene): string[] {
   return scene.description.split(/[.!?؟؛。\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
 }
 
-export default function Home() {
+export default function Home() {\n  const { t } = useI18n();
   const [projects, setProjects] = useState<SavedProjectRecord[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState("default");
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
@@ -2096,13 +2098,13 @@ export default function Home() {
           <span className={`save-dot ${saveStatus === "error" ? "err" : ""}`} />
           {saveStatus === "loading" ? "Loading…" : saveStatus === "saving" ? "Saving…" : saveStatus === "error" ? "Save failed" : "Saved locally"}
         </div>
-        <div className="top-actions">
+        <div className="top-actions">\n          <InterfaceLanguageToggle />
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
           <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
-          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
-          <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
-          <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
+          <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> {t("projects")}</button>
+          <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> {t("aiDirector")}</button>
+          <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> {t("aiAssistant")}</button>
           <button className="beautifier-launch" onClick={() => setShowBridgeModal(true)}><Bot size={15}/> ChatGPT Bridge</button>
           <button className="beautifier-launch" onClick={() => setShowBeautifier(true)}><BookOpenText size={15}/> Lecture Beautifier</button>
           <button className="beautifier-launch settings-launch" onClick={() => setShowSettingsModal(true)} title="Open all studio settings"><Settings2 size={15}/> Settings</button>
@@ -2139,10 +2141,10 @@ export default function Home() {
         <aside className="left-panel">
           <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} />
           <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
-          <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
-          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
-          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
-          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Natural TTS)"}</button>
+          <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> {t("sceneTemplates")}</button>
+          <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> {t("importMedia")}</button>
+          <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> {t("stockLibrary")}</button>
+          <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? ttsBusy ? t("generatingVoices") : t("voiceAllScenes")}</button>
           <div className="panel-separator" />
           <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
           <div className="scene-list">
