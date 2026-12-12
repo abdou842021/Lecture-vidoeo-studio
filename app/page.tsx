@@ -19,7 +19,7 @@ import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard, CloudDownload,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
-  Play, SkipBack, SkipForward, Rewind, FastForward, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
+  Play, SkipBack, SkipForward, Rewind, FastForward, CircleStop, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
   Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
   X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical
 } from "lucide-react";
@@ -906,6 +906,17 @@ export default function Home() {
     setSceneElapsedSec(0);
     setLiveAudioMs(0);
     setActiveScene(scenes[nextIndex].id);
+  }
+
+  function stopLessonPreview() {
+    setPlaying(false);
+    setSceneElapsedSec(0);
+    setLiveAudioMs(0);
+    setActiveScene(scenes[0].id);
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.currentTime = 0;
+    }
   }
 
   function commit(next: Scene[]) {
@@ -1994,6 +2005,7 @@ export default function Home() {
               </button>
               <button className="icon-button small" onClick={() => seekCurrentScene(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds"><FastForward size={14} /></button>
               <button className="icon-button small" onClick={() => movePlaybackScene(1)} disabled={activeIndex >= scenes.length - 1} aria-label="Next scene" title="Next scene"><SkipForward size={14} /></button>
+              <button className="icon-button small" onClick={stopLessonPreview} aria-label="Stop preview and return to first scene" title="Stop preview"><CircleStop size={14} /></button>
               <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
             <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
