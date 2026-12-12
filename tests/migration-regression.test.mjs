@@ -1,4 +1,5 @@
 import test from "node:test";
+import { applyEducationalPreset, EDUCATIONAL_PRESETS } from "../lib/educational-presets.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inspectEducationalVideo } from "../lib/video-quality.ts";
@@ -219,4 +220,38 @@ test("Remotion diagram renderer keeps timed highlight-node cues reachable", asyn
   assert.equal((renderer.match(/if \(scene\.diagram && scene\.diagram\.nodes\.length >= 1\)/g) ?? []).length, 1);
   assert.match(renderer, /cue\.kind === "highlight-node"/);
   assert.match(renderer, /stroke=\{highlighted \? "#ffffff" : "transparent"\}/);
+});
+
+
+test("educational presets cover all teaching structures and preserve existing scene content", () => {
+  assert.equal(EDUCATIONAL_PRESETS.length, 8);
+  const original = scene({
+    title: "Keep this title",
+    bullets: ["Keep this explanation"],
+    narration: "Keep the teacher narration.",
+    mediaSrc: "https://media.example/lesson.jpg",
+    durationInFrames: 30,
+    layers: [{ id: "overlay", kind: "text", text: "Keep overlay", x: 10, y: 10, width: 30, height: 10, fontSize: 24, color: "#ffffff", backgroundColor: "transparent", opacity: 1, rotation: 0, zIndex: 1, align: "center" }],
+  });
+  for (const preset of EDUCATIONAL_PRESETS) {
+    const applied = applyEducationalPreset(original, preset.id);
+    assert.equal(applied.id, original.id, preset.id + " preserves scene identity");
+    assert.equal(applied.title, original.title, preset.id + " preserves title");
+    assert.equal(applied.narration, original.narration, preset.id + " preserves narration");
+    assert.equal(applied.mediaSrc, original.mediaSrc, preset.id + " preserves media");
+    assert.deepEqual(applied.bullets, original.bullets, preset.id + " preserves existing bullets");
+    assert.deepEqual(applied.layers, original.layers, preset.id + " preserves overlays");
+    assert.equal(applied.layout, preset.layout);
+    assert.equal(applied.visualKind, preset.visualKind);
+    assert.ok(applied.durationInFrames >= preset.suggestedDurationSeconds * 30);
+  }
+  assert.equal(original.layout, undefined, "applying a preset must not mutate the original scene");
+});
+
+test("educational presets fill only empty bullet lists and reject unknown identifiers", () => {
+  const blank = scene({ bullets: [], durationInFrames: 30 });
+  const applied = applyEducationalPreset(blank, "process");
+  assert.deepEqual(applied.bullets, EDUCATIONAL_PRESETS.find((item) => item.id === "process").suggestedBullets);
+  assert.equal(blank.bullets.length, 0);
+  assert.throws(() => applyEducationalPreset(blank, "not-a-preset"), /Unknown educational scene preset/);
 });
