@@ -44,3 +44,90 @@ export async function uploadCloudSourceFile(input: {
   }
   return data;
 }
+
+export async function listCloudSourceFiles(projectId: string) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before loading source lectures.");
+
+  const { data, error } = await supabase
+    .from("source_files")
+    .select("id,project_id,file_name,mime_type,size_bytes,storage_path,extraction_status,extracted_text,created_at")
+    .eq("project_id", projectId)
+    .eq("owner_id", authData.user.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function updateCloudSourceExtraction(
+  fileId: string,
+  extractedText: string,
+  status: "done" | "failed" = "done",
+) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before updating lecture extraction.");
+
+  const { data, error } = await supabase
+    .from("source_files")
+    .update({
+      extracted_text: status === "done" ? extractedText : null,
+      extraction_status: status,
+    })
+    .eq("id", fileId)
+    .eq("owner_id", authData.user.id)
+    .select("id,extraction_status,extracted_text")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function getCloudSourceDownloadUrl(
+  storagePath: string,
+  expiresInSeconds = 300,
+  download = false,
+) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before downloading source lectures.");
+  if (!storagePath.startsWith(authData.user.id + "/")) {
+    throw new Error("The requested file does not belong to the signed-in user.");
+  }
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(storagePath, expiresInSeconds, { download });
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+export async function deleteCloudSourceFile(fileId: string) {
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error("Sign in before deleting source lectures.");
+
+  const { data: file, error: readError } = await supabase
+    .from("source_files")
+    .select("id,storage_path")
+    .eq("id", fileId)
+    .eq("owner_id", authData.user.id)
+    .single();
+  if (readError) throw readError;
+
+  const { error: deleteError } = await supabase
+    .from("source_files")
+    .delete()
+    .eq("id", fileId)
+    .eq("owner_id", authData.user.id);
+  if (deleteError) throw deleteError;
+
+  const { error: storageError } = await supabase.storage.from(BUCKET).remove([file.storage_path]);
+  if (storageError) {
+    console.warn("Source file metadata was deleted, but its storage object could not be removed.", storageError);
+  }
+}
+
