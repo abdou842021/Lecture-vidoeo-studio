@@ -51,7 +51,7 @@ export function applyEducationalPreset(
     diagramType: preset.diagramType,
     background: preset.background,
     themeId: preset.themeId,
-    diagram: scene.diagram ?? (preset.diagram ? structuredClone(preset.diagram) : undefined),
+    diagram: scene.diagram ? structuredClone(scene.diagram) : preset.diagram ? structuredClone(preset.diagram) : undefined,
     accent: preset.accent,
     bullets: scene.bullets.length ? scene.bullets : [...preset.suggestedBullets],
     durationInFrames: Math.max(scene.durationInFrames, preset.suggestedDurationSeconds * 30),
