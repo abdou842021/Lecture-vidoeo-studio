@@ -893,3 +893,39 @@ PR #8 contains a destination-owned SQL migration and cloud project library imple
 ### Explicit non-transfer items
 
 Framework scaffolding (TanStack Start, Vite, Drizzle, Lovable gateway wiring and source-specific Supabase Edge Function deployment) is not copied as-is. Its user-visible behavior is adapted to the Next.js/Remotion destination where it adds capability. Generated files, lockfiles and framework configuration are not copied unless a destination runtime dependency is proven. Source limitations are not promoted as implemented features merely because the target could add them later.
+
+
+## Further functional parity pass — 2026-12-12
+
+### PR #9 comparison completed
+
+Compared all 36 paths changed by PR #9 against the 62 paths in this canonical PR #8. The PR #9-only paths were inspected as a separate implementation, not copied by filename. Their useful behavior is already represented in PR #8's destination-native implementation:
+
+- Grammar lesson visual: integrated in the canonical Remotion educational composition through its typed grammar visual data and grammar visual renderer; no second composition is needed.
+- Lecture plan review, portable manifest and media credits: implemented in `lib/video-quality.ts` and `lib/project-export-artifacts.ts`, with editor export integration and regression tests.
+- Media query terms and relevance ranking: implemented in `lib/media-intelligence.ts` and `lib/media-matcher.ts`, including orientation-aware matching and rejection of weak matches.
+- Presets and themes: implemented in `lib/educational-presets.ts` and `lib/lesson-themes.ts`, integrated into the editor and Remotion renderer.
+- Alternative `lib/cloud/*` and `lib/supabase/*` tree: not imported. PR #8 already has one owner-scoped cloud project model, private storage bucket, source-file lifecycle and bulk migration path. Copying PR #9's parallel Supabase abstraction would create competing project schemas and storage clients.
+
+### Background music parity verified at source level
+
+The source project-level background music behavior is present end-to-end in PR #8:
+- Browser editor supports attaching/replacing/removing a music file and adjusting volume.
+- Local media vault persists the music file with the local project.
+- Cloud project save uploads the music asset to the target private bucket; restore creates a signed URL and restores it into the local media vault.
+- Render form sends `project-music`; the render API validates audio MIME type and size; the render job stages the file; FFmpeg loops and mixes it with scene narration at the selected volume; FFprobe checks that an audio stream exists when music is expected.
+
+A dedicated regression test was added to protect this full path: `project background music persists through local/cloud restore and is mixed into final MP4`.
+
+### CI repair
+
+The previous 60-test run had one stale text assertion in the cloud sign-in panel test. The component correctly stated that live synchronization requires a separately provisioned Lecture Video Studio Supabase project; the test still expected obsolete wording. The test now asserts the current provisioning message. The subsequent run completed the regression suite, dependency audit, JavaScript syntax check and entered the production build step successfully. A further regression test was then added for the background music path; the newest commit's CI must finish before this pass is marked green.
+
+### Remaining blockers
+
+- Target Supabase project provisioning, migration application, owner OTP and two-user RLS/storage acceptance.
+- Latest build and real video/audio E2E must pass on the newest commit.
+- Browser acceptance of scene-layer editing, responsive navigation, document upload, cloud restore and MP4 playback.
+- Deployment verification of persistent render storage, process lifetime and long-job handling.
+
+No source files or source-side cloud data have been deleted or modified.
