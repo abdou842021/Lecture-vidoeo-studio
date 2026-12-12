@@ -48,7 +48,7 @@ The first path segment is checked against \`auth.uid()\` by Storage RLS. Never a
 1. Apply the target-owned SQL migration to a separately provisioned Lecture Video Studio Supabase project and configure its public URL/publishable key in the hosting environment.
 2. Provision the existing owner account in Supabase Auth and verify the OTP redirect allowlist for the production domain.
 3. Run live integration tests with two distinct test users, including cross-user row denial, storage isolation, failed upload rollback, and deletion cleanup.
-4. Add a guided one-time migration flow that uploads all existing local projects and local vault media in bulk; the current UI saves the active project and its media, one project at a time.
+4. The project manager now includes a sequential bulk-migration action for all locally saved projects (up to the local library's 20-project limit), including each project's IndexedDB media. Verify the full migration on a provisioned test backend and validate interrupted/retried batches before production rollout.
 5. Verify external media URLs that were never downloaded into the local vault; these remain references and may require reattachment if their original URLs expire.
 6. Validate the cloud restore workflow in the deployed browser on desktop and mobile.
 
@@ -78,6 +78,6 @@ The Settings diagnostics panel also reads the target's `/api/studio/diagnostics`
 
 The target now has `lib/cloud-projects.ts` and `components/CloudProjectLibrary.tsx`. The library provides owner-scoped cloud project listing, saving, updating, restoring, and deletion. It maps numeric editor scene IDs to stable cloud UUIDs, stores scene snapshots and metadata, uploads IndexedDB media-vault files to the private bucket, restores media through short-lived signed URLs, and cleans up deleted scene/project assets where possible.
 
-Source documents can be uploaded to the private project bucket, passed through the existing document extraction route, and stored with extraction status and extracted text. The UI lists, downloads, and deletes these source records. The current flow saves the active project and restores selected cloud projects; it is not yet a bulk migration of every local project.
+Source documents can be uploaded to the private project bucket, passed through the existing document extraction route, and stored with extraction status and extracted text. The UI lists, downloads, and deletes these source records. The current flow saves the active project or runs a sequential bulk migration of the locally saved project library, and restores selected cloud projects.
 
 The migration now grants the authenticated role explicit Data API table privileges while RLS remains the row-ownership boundary. No live Supabase database was provisioned or modified by this repository change.
