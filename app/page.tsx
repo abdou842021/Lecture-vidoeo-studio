@@ -2103,6 +2103,7 @@ export default function Home() {
     const usedUrls = new Set(scenes.flatMap(scene => scene.assetUrl ? [scene.assetUrl] : []));
     let attached = 0;
     let skipped = 0;
+    let generatedImages = 0;
     try {
       for (let index = 0; index < pending.length; index += 1) {
         const scene = pending[index];
@@ -2116,7 +2117,44 @@ export default function Home() {
           const ranked = rankMediaForQuery(query, candidates, aspectRatio);
           const best = ranked.find(asset => asset.matchScore >= 21 && asset.matchLabel !== "Provider order");
           if (!best) {
-            skipped += 1;
+            // Generate an educational image when stock search has no suitable match.
+            // Respect the image endpoint's per-connection hourly generation limit.
+            if (kind === "image" && generatedImages < 12) {
+              const imageResponse = await fetch("/api/media/generate-image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt: `Educational illustration: ${query}`.slice(0, 1200), aspectRatio })
+              });
+              if (!imageResponse.ok) {
+                const errorPayload = await imageResponse.json().catch(() => null);
+                throw new Error(errorPayload?.error || "AI image fallback failed.");
+              }
+              const generatedImageId = imageResponse.headers.get("X-Generated-Image-Id");
+              const generatedImageUrl = imageResponse.headers.get("X-Generated-Image-Url");
+              if (!generatedImageId || !generatedImageUrl) throw new Error("AI image service returned no reusable image reference.");
+              const sceneIndex = nextScenes.findIndex(item => item.id === scene.id);
+              if (sceneIndex >= 0) {
+                nextScenes[sceneIndex] = {
+                  ...nextScenes[sceneIndex],
+                  kind: "image",
+                  layout: nextScenes[sceneIndex].layout ?? "split-media",
+                  generatedImageId,
+                  assetName: `${scene.title} (AI)`,
+                  assetUrl: generatedImageUrl,
+                  assetSourceUrl: "https://developers.cloudflare.com/workers-ai/",
+                  assetProvider: "Cloudflare Workers AI",
+                  assetLicense: "AI-generated; review Cloudflare terms",
+                  assetAuthor: "Cloudflare Workers AI",
+                  mediaQuery: query
+                };
+                generatedImages += 1;
+                attached += 1;
+              } else {
+                skipped += 1;
+              }
+            } else {
+              skipped += 1;
+            }
           } else {
             usedUrls.add(best.mediaUrl);
             const sceneIndex = nextScenes.findIndex(item => item.id === scene.id);
