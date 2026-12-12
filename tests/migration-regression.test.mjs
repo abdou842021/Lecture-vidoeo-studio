@@ -438,3 +438,17 @@ test("scanned lecture PDFs use Gemini document OCR when no selectable text exist
   assert.match(route, /if \(pages\[index\]\.trim\(\)\) continue/);
   assert.match(route, /Selectable text was preserved, but OCR of scanned pages failed/);
 });
+
+
+test("media library supports relevance-ranked batch filling of missing scene media", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const library = await readFile(new URL("../components/FreeMediaLibrary.tsx", import.meta.url), "utf8");
+  assert.match(page, /async function fillMissingMedia/);
+  assert.match(page, /rankMediaForQuery\(query, candidates, aspectRatio\)/);
+  assert.match(page, /assetSourceUrl: best\.sourceUrl/);
+  assert.match(page, /assetLicenseUrl: best\.licenseUrl/);
+  assert.match(page, /slice\(0, 25\)/);
+  assert.match(library, /onFillMissing: \(kind: "image" \| "video"\) => Promise<void>/);
+  assert.match(library, /Find images/);
+  assert.match(library, /Find video/);
+});
