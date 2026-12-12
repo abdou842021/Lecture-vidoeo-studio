@@ -12,20 +12,22 @@ create table public.projects (
   status text not null default 'draft',
   settings jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (id, owner_id)
 );
 
 create table public.source_files (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  project_id uuid not null references public.projects(id) on delete cascade,
+  project_id uuid not null,
   file_name text not null,
   mime_type text,
   size_bytes bigint check (size_bytes is null or size_bytes >= 0),
   storage_path text not null,
   extraction_status text not null default 'pending',
   extracted_text text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete cascade
 );
 
 create table public.scenes (
@@ -38,25 +40,28 @@ create table public.scenes (
   duration_ms integer not null default 8000 check (duration_ms > 0),
   layout jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (id, owner_id),
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete cascade
 );
 
 create table public.assets (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  project_id uuid not null references public.projects(id) on delete cascade,
+  project_id uuid not null,
   scene_id uuid references public.scenes(id) on delete set null,
   kind text not null,
   name text not null,
   storage_path text,
   metadata jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete cascade
 );
 
 create table public.render_jobs (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  project_id uuid not null references public.projects(id) on delete cascade,
+  project_id uuid not null,
   job_type text not null default 'render_mp4',
   status text not null default 'queued',
   progress integer not null default 0 check (progress between 0 and 100),
@@ -64,16 +69,19 @@ create table public.render_jobs (
   output_path text,
   error text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (id, owner_id),
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete cascade
 );
 
 create table public.job_events (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  job_id uuid not null references public.render_jobs(id) on delete cascade,
+  job_id uuid not null,
   level text not null default 'info',
   message text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (job_id, owner_id) references public.render_jobs(id, owner_id) on delete cascade
 );
 
 create index projects_owner_idx on public.projects (owner_id, updated_at desc);
