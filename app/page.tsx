@@ -785,7 +785,7 @@ export default function Home() {
   function deleteSavedProject(rec: SavedProjectRecord) {
     if (!window.confirm(`Delete project "${rec.name}"? This cannot be undone.`)) return;
     const remaining = projects.filter(p => p.id !== rec.id);
-    void clearProjectMedia(rec.id);
+    void clearProjectMedia(rec.id).catch((error) => setNotice(error instanceof Error ? error.message : "Project media could not be removed from this browser."));
     setProjects(remaining);
     try {
       localStorage.setItem("lecture-studio-projects-v2", JSON.stringify({ activeId: remaining[0]?.id || "default", items: remaining }));
@@ -968,7 +968,7 @@ export default function Home() {
     if (!file || source.assetName !== file.name) throw new Error("The scene's local media file is unavailable. Reattach it before splitting this scene.");
     const url = URL.createObjectURL(file);
     setLocalMediaFiles((current) => ({ ...current, [newSceneId]: file }));
-    void saveProjectMedia(currentProjectId, "scene-media", file, newSceneId);
+    void saveProjectMedia(currentProjectId, "scene-media", file, newSceneId).catch((error) => setNotice(error instanceof Error ? error.message : "Split-scene media could not be saved locally."));
     return url;
   }
 
@@ -1142,11 +1142,11 @@ export default function Home() {
     };
     if (mediaFile) {
       setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
-      void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
+      void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id).catch((error) => setNotice(error instanceof Error ? error.message : "Duplicated scene media could not be saved locally."));
     }
     if (audioFile) {
       setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
-      void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
+      void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id).catch((error) => setNotice(error instanceof Error ? error.message : "Duplicated scene narration could not be saved locally."));
     }
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
@@ -1192,8 +1192,8 @@ export default function Home() {
       };
       if (mediaFile) setLocalMediaFiles((current) => ({ ...current, [id]: mediaFile }));
       if (audioFile) setLocalAudioFiles((current) => ({ ...current, [id]: audioFile }));
-      if (mediaFile) void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id);
-      if (audioFile) void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id);
+      if (mediaFile) void saveProjectMedia(currentProjectId, "scene-media", mediaFile, id).catch((error) => setNotice(error instanceof Error ? error.message : "Duplicated scene media could not be saved locally."));
+      if (audioFile) void saveProjectMedia(currentProjectId, "scene-audio", audioFile, id).catch((error) => setNotice(error instanceof Error ? error.message : "Duplicated scene narration could not be saved locally."));
       const next = [...scenes];
       next.splice(index + 1, 0, copy);
       commit(next);
@@ -2656,7 +2656,7 @@ export default function Home() {
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={() => { setBgMusicFile(undefined); void removeProjectMedia(currentProjectId, "music"); }} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={() => { setBgMusicFile(undefined); void removeProjectMedia(currentProjectId, "music").catch((error) => setNotice(error instanceof Error ? error.message : "Background music could not be removed locally.")); }} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
                 <>
