@@ -958,3 +958,16 @@ This closes the code-transfer gap between the canonical migration branch and the
 5. Finish translation coverage for every editor and study-workspace control, including empty, error, loading and accessibility text.
 
 These are deployment/acceptance items, not missing source files that can safely be copied. No source cleanup or deletion is authorized until the target equivalents and evidence are complete.
+
+
+## Authoritative correction — 2026-12-13: cloud ownership and hosting boundary
+
+This entry supersedes any earlier statement in this register or pull-request description claiming that the shared Supabase project is the destination's dedicated database, that live cloud sync is ready, or that Render is part of the destination deployment.
+
+- The target branch contains a destination-native Supabase client, cloud project library, private asset lifecycle, UI, and a portable SQL migration. These are code/schema preparations.
+- The Supabase project previously recorded as `wmjbsrrwscudaniloaou` is referenced by the LectureCraft source repository too. It is shared legacy infrastructure, not an independent Lecture Video Studio backend. Do not use it for destination data and do not make further changes to it. A private `lecture-video-private` bucket was recorded as additively created there; no existing rows/tables/buckets were intentionally removed.
+- The separate Lecture Video Studio Supabase project has not yet been provisioned and verified. Keep cloud sync unconfigured until the user supplies the new project's URL and public publishable/anon key.
+- The destination remains on the user's Lovable-hosted workflow. Render setup, environment variables, deployment, and storage are out of scope and must not be treated as migration work.
+- After independent backend provisioning, apply the migration only to that new project and complete OTP, RLS, private Storage, cross-device restore, and two-user isolation tests.
+
+The source repository remains untouched. No source files are eligible for deletion until every relevant destination behavior is implemented and accepted.
