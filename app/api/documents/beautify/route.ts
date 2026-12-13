@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const source = typeof body?.text === "string" ? body.text.trim() : "";
-    const allowedLanguages = new Set(["same", "English", "Arabic"]);
+    const allowedLanguages = new Set(["same", "English", "Arabic", "French"]);
     const allowedStyles = new Set(["study", "lesson", "revision"]);
     const language = typeof body?.language === "string" && allowedLanguages.has(body.language) ? body.language : "same";
     const style = typeof body?.style === "string" && allowedStyles.has(body.style) ? body.style : "study";

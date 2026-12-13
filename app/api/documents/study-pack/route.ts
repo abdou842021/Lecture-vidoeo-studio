@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null) as { text?: unknown; language?: unknown } | null;
     const text = cleanText(body?.text, 80000);
-    const language = body?.language === "ar" ? "Arabic" : body?.language === "bilingual" ? "clear English with concise Arabic explanations for difficult academic terms" : "English";
+    const language = body?.language === "ar" ? "Arabic" : body?.language === "fr" ? "French" : body?.language === "bilingual" ? "clear English with concise Arabic explanations for difficult academic terms" : "English";
     if (text.length < 300) return NextResponse.json({ error: "Provide at least 300 characters of lecture text." }, { status: 400 });
     const result = await generateWithFallback({
       temperature: 0.2,

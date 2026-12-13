@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { BookOpenText, Check, Copy, Download, LoaderCircle, RotateCcw, Sparkles } from "lucide-react";
 
-type Props = { sourceText: string; filename: string };
+type Props = { sourceText: string; filename: string; onApplyDraft?: (text: string) => void };
 
-export default function LectureBeautifier({ sourceText, filename }: Props) {
+export default function LectureBeautifier({ sourceText, filename, onApplyDraft }: Props) {
   const [style, setStyle] = useState("study");
   const [language, setLanguage] = useState("same");
   const [draft, setDraft] = useState("");
@@ -74,6 +74,7 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
             <option value="same">Same as source</option>
             <option value="English">English</option>
             <option value="Arabic">Arabic</option>
+            <option value="French">French</option>
           </select>
         </label>
         <button className="beautify-button" onClick={beautify} disabled={busy || sourceText.trim().length < 80 || sourceText.length > 120000}>
@@ -97,7 +98,10 @@ export default function LectureBeautifier({ sourceText, filename }: Props) {
         <textarea className="beautifier-editor" value={draft} onChange={e => { setDraft(e.target.value); setAccepted(false); }} spellCheck />
         <div className="beautifier-footer">
           <span>{accepted ? <><Check size={14} /> Draft marked as reviewed</> : "Review the edited text before accepting it."}</span>
-          <button onClick={() => setAccepted(true)}><Check size={14} />Mark as reviewed</button>
+          <div className="beautifier-actions">
+            {onApplyDraft && <button onClick={() => { onApplyDraft(draft); setAccepted(true); }}><Check size={14} />Use as lesson script</button>}
+            <button onClick={() => setAccepted(true)}><Check size={14} />Mark as reviewed</button>
+          </div>
         </div>
       </>}
     </section>

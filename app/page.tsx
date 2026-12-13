@@ -68,6 +68,10 @@ type SavedProjectRecord = {
   aspectRatio: AspectRatio;
   showCaptions: boolean;
   musicVolume: number;
+  quality?: "1080p" | "720p";
+  defaultVoice?: string;
+  defaultRate?: string;
+  defaultPitch?: string;
   scenes: Scene[];
   updatedAt: string;
 };
@@ -182,6 +186,9 @@ export default function Home() {
   const [showCaptions, setShowCaptions] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
+  const [bgMusicUrl, setBgMusicUrl] = useState<string | undefined>(undefined);
+  const [bgMusicPlaying, setBgMusicPlaying] = useState(false);
+  const [beautifierScriptText, setBeautifierScriptText] = useState("");
   const [showBeautifier, setShowBeautifier] = useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
@@ -191,10 +198,13 @@ export default function Home() {
   const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [zoom, setZoom] = useState(68);
+  const [timelineZoom, setTimelineZoom] = useState(1);
   const [notice, setNotice] = useState("");
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [hydrated, setHydrated] = useState(false);
+  const [storageUsage, setStorageUsage] = useState({ bytes: 0, pct: 0 });
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJobId, setExportJobId] = useState("");
@@ -221,6 +231,7 @@ export default function Home() {
   const [localAudioFiles, setLocalAudioFiles] = useState<Record<number, File>>({});
   const projectInputRef = useRef<HTMLInputElement>(null);
   const bgMusicInputRef = useRef<HTMLInputElement>(null);
+  const bgMusicRef = useRef<HTMLAudioElement>(null);
   const [history, setHistory] = useState<Scene[][]>([]);
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
@@ -284,13 +295,34 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!showSettingsModal) return;
-    const handleSettingsKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowSettingsModal(false);
+    const handleStudioKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowSettingsModal(false);
+        setShowTemplatesModal(false);
+        setShowDirectorModal(false);
+        setShowBridgeModal(false);
+        setShowProjectsModal(false);
+        setShowAssistantModal(false);
+        setShowExportModal(false);
+        setShowMediaLibrary(false);
+        setShowHelpModal(false);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      } else if ((key === "z" && event.shiftKey) || key === "y") {
+        event.preventDefault();
+        redo();
+      }
     };
-    window.addEventListener("keydown", handleSettingsKeyDown);
-    return () => window.removeEventListener("keydown", handleSettingsKeyDown);
-  }, [showSettingsModal]);
+    window.addEventListener("keydown", handleStudioKeyDown);
+    return () => window.removeEventListener("keydown", handleStudioKeyDown);
+  }, [history, future, scenes, showSettingsModal, showTemplatesModal, showDirectorModal, showBridgeModal, showProjectsModal, showAssistantModal, showExportModal, showMediaLibrary, showHelpModal]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
@@ -357,6 +389,10 @@ export default function Home() {
           setAspectRatio(chosen.aspectRatio || "16:9");
           setShowCaptions(chosen.showCaptions !== false);
           setMusicVolume(typeof chosen.musicVolume === "number" ? chosen.musicVolume : 0.18);
+          if (chosen.quality === "720p" || chosen.quality === "1080p") setExportQuality(chosen.quality);
+          if (typeof chosen.defaultVoice === "string") setSelectedVoice(chosen.defaultVoice);
+          if (typeof chosen.defaultRate === "string") setSelectedRate(chosen.defaultRate);
+          if (typeof chosen.defaultPitch === "string") setSelectedPitch(chosen.defaultPitch);
           setScenes(chosen.scenes.length ? chosen.scenes : initialScenes);
           setActiveScene((chosen.scenes[0] || initialScenes[0]).id);
           setHydrated(true);
@@ -373,6 +409,7 @@ export default function Home() {
           const name = typeof parsed.projectName === "string" ? parsed.projectName : "Untitled educational video";
           const initialRec: SavedProjectRecord = {
             id: "default", name, aspectRatio: "16:9", showCaptions: true, musicVolume: 0.18,
+            quality: "1080p", defaultVoice: "auto", defaultRate: "+0%", defaultPitch: "+0Hz",
             scenes: clean, updatedAt: new Date().toISOString()
           };
           setProjects([initialRec]);
@@ -398,6 +435,10 @@ export default function Home() {
         aspectRatio,
         showCaptions,
         musicVolume,
+        quality: exportQuality,
+        defaultVoice: selectedVoice,
+        defaultRate: selectedRate,
+        defaultPitch: selectedPitch,
         scenes: clean,
         updatedAt: new Date().toISOString()
       };
@@ -412,7 +453,33 @@ export default function Home() {
       setSaveStatus("error");
       setNotice("Local autosave failed or storage is full. Download a project backup.");
     }
-  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, scenes]);
+  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, exportQuality, selectedVoice, selectedRate, selectedPitch, scenes]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("lecture-studio-projects-v2") || "";
+      const bytes = new Blob([raw]).size;
+      setStorageUsage({ bytes, pct: Math.min(100, Math.round((bytes / (5 * 1024 * 1024)) * 100)) });
+    } catch {
+      setStorageUsage({ bytes: 0, pct: 0 });
+    }
+  }, [projects, saveStatus]);
+
+  useEffect(() => {
+    if (!bgMusicFile) {
+      setBgMusicUrl(undefined);
+      setBgMusicPlaying(false);
+      return;
+    }
+    const url = URL.createObjectURL(bgMusicFile);
+    setBgMusicUrl(url);
+    setBgMusicPlaying(false);
+    return () => URL.revokeObjectURL(url);
+  }, [bgMusicFile]);
+
+  useEffect(() => {
+    if (bgMusicRef.current) bgMusicRef.current.volume = musicVolume;
+  }, [musicVolume, bgMusicUrl]);
 
   // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions)
   useEffect(() => {
@@ -517,6 +584,10 @@ export default function Home() {
     setAspectRatio(rec.aspectRatio || "16:9");
     setShowCaptions(rec.showCaptions !== false);
     setMusicVolume(typeof rec.musicVolume === "number" ? rec.musicVolume : 0.18);
+    if (rec.quality === "720p" || rec.quality === "1080p") setExportQuality(rec.quality);
+    if (typeof rec.defaultVoice === "string") setSelectedVoice(rec.defaultVoice);
+    if (typeof rec.defaultRate === "string") setSelectedRate(rec.defaultRate);
+    if (typeof rec.defaultPitch === "string") setSelectedPitch(rec.defaultPitch);
     setScenes(rec.scenes.length ? rec.scenes : initialScenes);
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
@@ -1040,7 +1111,7 @@ export default function Home() {
 
   function downloadProject() {
     const portableScenes = sanitizeScenesForStorage(scenes);
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
+    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, defaultVoice: selectedVoice, defaultRate: selectedRate, defaultPitch: selectedPitch, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1063,6 +1134,12 @@ export default function Home() {
         setLocalAudioFiles({});
         setProjectName(typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, ""));
         if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
+        if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
+        if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(1, data.musicVolume)));
+        if (data.quality === "720p" || data.quality === "1080p") setExportQuality(data.quality);
+        if (typeof data.defaultVoice === "string") setSelectedVoice(data.defaultVoice);
+        if (typeof data.defaultRate === "string") setSelectedRate(data.defaultRate);
+        if (typeof data.defaultPitch === "string") setSelectedPitch(data.defaultPitch);
         setActiveScene(data.scenes[0].id);
         setHistory([]);
         setFuture([]);
@@ -1187,6 +1264,48 @@ export default function Home() {
     setNotice(`Full video "${payload.projectName}" produced via ${payload.provider || "AI"} with ${next.length} synced scenes!${warn}`);
   }
 
+  function sendBeautifierTextToEditor(text: string) {
+    if (!text.trim()) return;
+    setBeautifierScriptText(text);
+    setShowBeautifier(false);
+    setNotice("Improved lesson loaded into the lecture & script workspace. Review it, then create scenes or auto-produce the video.");
+  }
+
+  function sendBeautifierSlidesToEditor(slides: Array<{ title: string; subtitle?: string; bullets: string[]; speakerNotes?: string; visual?: string }>) {
+    if (!slides.length) return;
+    if (!window.confirm(`Replace the current scene sequence with ${slides.length} beautified lesson slides? You can undo afterward.`)) return;
+    const firstId = Math.max(Date.now(), ...scenes.map(scene => scene.id + 1));
+    const backgrounds = ["navy", "blue", "light", "dark"];
+    const next: Scene[] = slides.map((slide, index) => ({
+      id: firstId + index,
+      title: slide.title?.trim() || `Slide ${index + 1}`,
+      duration: "00:15",
+      kind: index === 0 ? "title" : "text",
+      layout: index === 0 ? "hero-title" : "recap-checklist",
+      description: slide.speakerNotes?.trim() || slide.bullets.join(". "),
+      visualText: slide.subtitle?.trim() || slide.title,
+      bullets: slide.bullets,
+      background: backgrounds[index % backgrounds.length],
+      transition: "fade",
+      accentColor: ACCENT_SWATCHES[index % ACCENT_SWATCHES.length]
+    }));
+    commit(next);
+    setActiveScene(next[0].id);
+    setPlaying(false);
+    setShowBeautifier(false);
+    setNotice(`Created ${next.length} video scenes from the beautified slides.`);
+  }
+
+  function toggleBgMusicPreview() {
+    const player = bgMusicRef.current;
+    if (!player || !bgMusicUrl) return;
+    if (player.paused) {
+      void player.play().catch(() => setNotice("Could not preview background music in this browser."));
+    } else {
+      player.pause();
+    }
+  }
+
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
     const previousUrl = selected.assetUrl;
@@ -1259,7 +1378,7 @@ export default function Home() {
         <div className="top-actions">
           <button className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!history.length}><Undo2 size={17} /></button>
           <button className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!future.length}><Redo2 size={17} /></button>
-          <button className="icon-button" aria-label="Help" title="Help" onClick={() => setNotice("Upload lectures or paste a script on the left, apply Canva templates, sync voices, and export MP4.")}><CircleHelp size={17} /></button>
+          <button className="icon-button" aria-label="Help" title="Help" onClick={() => setShowHelpModal(true)}><CircleHelp size={17} /></button>
           <button className="beautifier-launch" onClick={() => setShowProjectsModal(true)}><FolderKanban size={15}/> Projects</button>
           <button className="beautifier-launch director-launch" onClick={() => setShowDirectorModal(true)}><Sparkles size={15}/> AI Director</button>
           <button className="beautifier-launch" onClick={() => setShowAssistantModal(true)}><MessageSquarePlus size={15}/> AI Assistant</button>
@@ -1273,10 +1392,10 @@ export default function Home() {
         </div>
       </header>
 
-      {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} /> : <>
+      {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} onSendText={sendBeautifierTextToEditor} onSendSlides={sendBeautifierSlidesToEditor} /> : <>
       <div className="workspace">
         <aside className="left-panel">
-          <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} />
+          <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} initialScriptText={beautifierScriptText || undefined} />
           <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
           <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
@@ -1299,7 +1418,7 @@ export default function Home() {
             ))}
           </div>
           <button className="add-scene" onClick={() => addScene("text")}><Plus size={16} /> Add scene</button>
-          <div className="left-bottom"><div className="storage-label"><span>WORKSPACE</span><span>{aspectRatio}</span></div><div className="storage-track"><i /></div><span className="muted-small">Auto-saved in browser · export MP4 anytime.</span></div>
+          <div className="left-bottom"><div className="storage-label"><span>WORKSPACE</span><span>{projects.length} saved · {(storageUsage.bytes / 1024).toFixed(1)} KB</span></div><div className="storage-track"><i style={{ width: `${storageUsage.bytes ? Math.max(1, storageUsage.pct) : 0}%` }} /></div><span className="muted-small">Auto-saved in browser · Format {aspectRatio} · export MP4 anytime.</span></div>
         </aside>
 
         <section className="center-panel">
@@ -1432,6 +1551,18 @@ export default function Home() {
                   <button key={hex} type="button" className={accent === hex ? "swatch active" : "swatch"} style={{ background: hex }} onClick={() => updateSelected({ accentColor: hex })} aria-label={`Accent ${hex}`} />
                 ))}
               </div>
+              <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                <label>Background
+                  <select className="studio-select" value={selected.background || "navy"} onChange={(e) => updateSelected({ background: e.target.value })}>
+                    <option value="navy">Navy gradient</option><option value="blue">Blue gradient</option><option value="light">Light</option><option value="dark">Dark</option>
+                  </select>
+                </label>
+                <label>Text align
+                  <select className="studio-select" value={selected.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start")} onChange={(e) => updateSelected({ textAlign: e.target.value as Scene["textAlign"] })}>
+                    <option value="start">Start</option><option value="center">Center</option>
+                  </select>
+                </label>
+              </div>
               <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
             </div>
 
@@ -1468,9 +1599,16 @@ export default function Home() {
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
               {selected.assetUrl && selected.kind !== "audio" && (
-                <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)
-                  <input type="range" min={10} max={85} value={Math.round(overlayAlpha * 100)} onChange={(e) => updateSelected({ overlayOpacity: Number(e.target.value) / 100 })} />
-                </label>
+                <>
+                  <label className="field-label">Media fit
+                    <select className="studio-select" value={selected.mediaFit || "cover"} onChange={(e) => updateSelected({ mediaFit: e.target.value as Scene["mediaFit"] })}>
+                      <option value="cover">Cover (fill frame)</option><option value="contain">Contain (full image)</option>
+                    </select>
+                  </label>
+                  <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)
+                    <input type="range" min={10} max={85} value={Math.round(overlayAlpha * 100)} onChange={(e) => updateSelected({ overlayOpacity: Number(e.target.value) / 100 })} />
+                  </label>
+                </>
               )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
@@ -1480,6 +1618,7 @@ export default function Home() {
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
+                <button onClick={toggleBgMusicPreview} disabled={!bgMusicFile}>{bgMusicPlaying ? <Square size={14} /> : <Play size={14} />}{bgMusicPlaying ? "Stop preview" : "Preview music"}</button>
                 <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
@@ -1509,17 +1648,17 @@ export default function Home() {
             <button className="icon-button small" title="Split selected scene" onClick={splitSelectedScene}><Scissors size={15} /></button>
             <button className="icon-button small" title="Merge with next scene" onClick={mergeWithNextScene} disabled={activeIndex >= scenes.length - 1}><Merge size={15} /></button>
             <button className="icon-button small" title="Attach narration audio" onClick={() => audioRef.current?.click()}><Music2 size={15} /></button>
-            <button className="icon-button small" title="Zoom out" onClick={() => setZoom(Math.max(40, zoom - 5))}><ZoomOut size={15} /></button>
-            <button className="icon-button small" title="Zoom in" onClick={() => setZoom(Math.min(100, zoom + 5))}><ZoomIn size={15} /></button>
+            <button className="icon-button small" title={`Zoom timeline out (${Math.round(timelineZoom * 100)}%)`} onClick={() => setTimelineZoom((value) => Math.max(0.5, +(value - 0.25).toFixed(2)))}><ZoomOut size={15} /></button>
+            <button className="icon-button small" title={`Zoom timeline in (${Math.round(timelineZoom * 100)}%)`} onClick={() => setTimelineZoom((value) => Math.min(3, +(value + 0.25).toFixed(2)))}><ZoomIn size={15} /></button>
           </div>
         </div>
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
-            <div className="track-row video-track">{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
+            <div className="track-row video-track" style={{ minWidth: `${Math.round(600 * timelineZoom)}px` }}>{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
               <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
-            <div className="track-row text-track">{scenes.map((scene) => <button key={scene.id} className="text-clip" onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
-            <div className="track-row audio-track">{scenes.map((scene) => <button key={scene.id} className="audio-clip" onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
+            <div className="track-row text-track" style={{ minWidth: `${Math.round(600 * timelineZoom)}px` }}>{scenes.map((scene) => <button key={scene.id} className="text-clip" style={{ minWidth: `${Math.round(110 * timelineZoom)}px` }} onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
+            <div className="track-row audio-track" style={{ minWidth: `${Math.round(600 * timelineZoom)}px` }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ minWidth: `${Math.round(130 * timelineZoom)}px` }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
       </section>
@@ -1527,6 +1666,7 @@ export default function Home() {
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
       <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
+      <audio ref={bgMusicRef} src={bgMusicUrl} preload="metadata" hidden onPlay={() => setBgMusicPlaying(true)} onPause={() => setBgMusicPlaying(false)} onEnded={() => setBgMusicPlaying(false)} />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
       <input ref={bgMusicInputRef} type="file" accept="audio/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) { setBgMusicFile(file); setNotice(`Background music "${file.name}" attached.`); } event.currentTarget.value = ""; }} />
       {isExporting && <div className="upload-toast" role="status"><span>Rendering MP4 · {exportProgress}%</span><div style={{height:4,width:"100%",background:"#dbe4f4",borderRadius:9,overflow:"hidden"}}><i style={{display:"block",height:"100%",width:`${exportProgress}%`,background:"#4169d8"}}/></div><button onClick={exportVideo} aria-label="Cancel export"><X size={15}/></button></div>}
@@ -1535,7 +1675,7 @@ export default function Home() {
       {showMediaLibrary && <FreeMediaLibrary onClose={() => setShowMediaLibrary(false)} onSelect={attachStockAsset} initialQuery={[selected?.mediaQuery, selected?.title].filter(Boolean).join(" ").slice(0, 100)} />}
 
       {showTemplatesModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowTemplatesModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>CANVA SCENE TEMPLATES</span><h2>Choose a visual scene layout</h2><p>Apply a template to the selected scene or insert a new scene with ready-made educational styling.</p></div>
@@ -1610,7 +1750,7 @@ export default function Home() {
       )}
 
       {showExportModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowExportModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>EXPORT & PUBLISH HUB</span><h2>Render video & share across platforms</h2><p>Export a complete MP4 with synced voiceover & captions, or download standalone subtitles and interactive web lessons.</p></div>
@@ -1645,7 +1785,7 @@ export default function Home() {
       )}
 
       {showProjectsModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProjectsModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>PROJECT WORKSPACE</span><h2>Manage your projects</h2><p>Switch between saved lessons, create a new project, or load the Present Continuous acceptance test lesson.</p></div>
@@ -1674,7 +1814,7 @@ export default function Home() {
       )}
 
       {showAssistantModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAssistantModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>AI CO-PILOT ASSISTANT</span><h2>Refine scene or lecture with review</h2><p>Ask the assistant to improve clarity, shorten screen text, add a diagram, split a scene, or review your lesson flow. Changes require your approval first.</p></div>
@@ -1706,7 +1846,7 @@ export default function Home() {
       )}
 
       {showDirectorModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowDirectorModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>AI VIDEO DIRECTOR (GROQ / GEMINI)</span><h2>Create full video from a command</h2><p>Write what you want to explain. Lecture Studio generates the script, matches free stock photos & videos, synthesizes synced voiceover, and aligns timings automatically.</p></div>
@@ -1742,7 +1882,7 @@ export default function Home() {
       )}
 
       {showBridgeModal && (
-        <div className="media-library-overlay" role="dialog" aria-modal="true">
+        <div className="media-library-overlay" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBridgeModal(false); }}>
           <section className="media-library-dialog studio-modal-compact">
             <header className="media-library-header">
               <div><span>SECURE AI BRIDGE · CHATGPT CUSTOM GPT</span><h2>Connect ChatGPT safely to Lecture Studio</h2><p>Let ChatGPT create projects, search stock media, synthesize voiceovers, and trigger MP4 renders inside this workspace using a Bearer token.</p></div>
@@ -1759,6 +1899,42 @@ export default function Home() {
               <input className="text-field" placeholder="https://.../?bridgeProject=...&token=..." value={bridgeInput} onChange={(e) => setBridgeInput(e.target.value)} />
               <button className="beautify-button" onClick={handleLoadBridgeInput} disabled={bridgeBusy}>{bridgeBusy ? "Loading…" : "Load project"}</button>
             </div>
+          </section>
+        </div>
+      )}
+
+      {showHelpModal && (
+        <div className="media-library-overlay" role="dialog" aria-modal="true" aria-labelledby="studio-help-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowHelpModal(false); }}>
+          <section className="media-library-dialog studio-modal-compact">
+            <header className="media-library-header">
+              <div><span>STUDIO GUIDE</span><h2 id="studio-help-title">How Lecture Studio works</h2><p>Everything below is a real control in this workspace — nothing here is decorative.</p></div>
+              <button className="media-library-close" onClick={() => setShowHelpModal(false)} aria-label="Close help"><X size={19} /></button>
+            </header>
+            <div className="settings-group">
+              <h3>1 · Add your lecture</h3>
+              <p>Upload PDF, DOCX, PPTX, TXT or an image (OCR), merge several files, or paste a script in the left <strong>Lecture &amp; script workspace</strong>. Use <strong>Analyze &amp; extract concepts</strong> to review the lecture understanding, then <strong>Create scenes from text</strong> or <strong>Auto-produce full video</strong>.</p>
+            </div>
+            <div className="settings-group">
+              <h3>2 · Build and edit scenes</h3>
+              <p>Drag scene cards to reorder, or use Duplicate / Delete / Move / Split / Merge in the inspector. Choose a Canva layout, scene type, diagram style, background, text alignment, accent color, transition and duration for every scene. Attach stock photos or videos from the free library, your own files, or AI images.</p>
+            </div>
+            <div className="settings-group">
+              <h3>3 · Voice, captions and music</h3>
+              <p>Write the narration script per scene, pick a free neural voice (Arabic, Algerian Arabic, English, French), speed and pitch, then <strong>Preview voice</strong> or <strong>Generate voice</strong>. Word-timed captions are created automatically and exported as burned-in captions or an .SRT file. Background music can be attached, previewed and mixed at your chosen volume.</p>
+            </div>
+            <div className="settings-group">
+              <h3>4 · AI help</h3>
+              <p><strong>AI Director</strong> turns a prompt into a complete video. <strong>AI Assistant</strong> proposes scene edits for your approval first. <strong>Lecture Beautifier</strong> rewrites a lecture into polished study material and can send the result back here as a script or as scenes. <strong>ChatGPT Bridge</strong> lets an authorized ChatGPT agent create and render projects through the secure API.</p>
+            </div>
+            <div className="settings-group">
+              <h3>5 · Save and export</h3>
+              <p>Projects autosave in this browser (see the real storage meter at the bottom left). Download a <strong>.lecture.json</strong> backup to move or archive a project. <strong>Export &amp; Publish</strong> renders a real MP4 with synced voiceover and captions, plus standalone .SRT and interactive HTML lessons.</p>
+            </div>
+            <div className="settings-group">
+              <h3>Keyboard shortcuts</h3>
+              <p><strong>Ctrl/Cmd + Z</strong> undo · <strong>Ctrl/Cmd + Shift + Z</strong> or <strong>Ctrl + Y</strong> redo · <strong>Esc</strong> or clicking outside a dialog closes it. Text-field undo stays native while you are typing in a field.</p>
+            </div>
+            <footer className="settings-footer"><span>Your work is never hidden behind a paywall feature in this studio.</span><button className="beautify-button" onClick={() => setShowHelpModal(false)}>Done</button></footer>
           </section>
         </div>
       )}

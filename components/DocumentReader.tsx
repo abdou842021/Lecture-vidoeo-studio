@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FileText, Upload, LoaderCircle, Copy, CheckCircle2, AlertCircle,
   ChevronDown, ChevronUp, Clapperboard, Sparkles, ArrowUp, ArrowDown, Trash2, Merge, PenLine
@@ -67,10 +67,12 @@ function mergeDocuments(docs: ExtractResult[], cleanDuplicates: boolean): string
 
 export default function DocumentReader({
   onCreateStoryboard,
-  onAutoProduceProject
+  onAutoProduceProject,
+  initialScriptText
 }: {
   onCreateStoryboard?: (scenes: GeneratedScene[]) => void;
   onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) => void;
+  initialScriptText?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputMode, setInputMode] = useState<"upload" | "script">("upload");
@@ -86,6 +88,15 @@ export default function DocumentReader({
   const [storyboarding, setStoryboarding] = useState(false);
   const [autoProducing, setAutoProducing] = useState(false);
   const [providerUsed, setProviderUsed] = useState("");
+
+  useEffect(() => {
+    if (initialScriptText?.trim()) {
+      setEditableText(initialScriptText);
+      setInputMode("script");
+      setExpanded(true);
+      setActiveFilename("beautified-lecture");
+    }
+  }, [initialScriptText]);
 
   async function readFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -330,7 +341,7 @@ export default function DocumentReader({
           <pre dir={/[\u0600-\u06FF]/.test(analysis) ? "rtl" : "ltr"}>{analysis}</pre>
         </section>
       )}
-      <LectureBeautifier sourceText={editableText} filename={activeFilename} />
+      <LectureBeautifier sourceText={editableText} filename={activeFilename} onApplyDraft={(text) => { setEditableText(text); setInputMode("script"); setExpanded(true); setAnalysis(""); }} />
     </section>
   );
 }
