@@ -1,4 +1,5 @@
 import test from "node:test";
+import { validateCloudProjectSave } from "../lib/cloud-project-validation.ts";
 import { applyEducationalPreset, EDUCATIONAL_PRESETS } from "../lib/educational-presets.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -575,4 +576,41 @@ test("cloud project restore validates scene payloads and clamps project settings
   assert.match(restore, /Math\.max\(0, Math\.min\(0\.8, project\.musicVolume\)\)/);
   assert.match(restore, /setScenes\(restoredScenes\)/);
   assert.match(restore, /setActiveScene\(restoredScenes\[0\]\.id\)/);
+});
+
+
+test("cloud save preflight rejects invalid snapshots before cloud writes", () => {
+  const snapshot = {
+    name: "Cloud lesson", language: "en", aspectRatio: "16:9",
+    showCaptions: true, musicVolume: 0.18,
+    scenes: [{
+      id: 1, title: "Introduction", duration: "00:12", kind: "title",
+      description: "Start the lesson.", visualText: "Welcome",
+      background: "navy", transition: "fade",
+    }],
+  };
+  const media = [{
+    record: { key: "project:music:project", projectId: "local-1", kind: "music" },
+    file: { name: "music.mp3", size: 1024, type: "audio/mpeg" },
+  }];
+  assert.doesNotThrow(() => validateCloudProjectSave(snapshot, "local-1", media));
+  assert.throws(
+    () => validateCloudProjectSave(snapshot, "local-1", [{ ...media[0], file: { ...media[0].file, size: 50 * 1024 * 1024 + 1 } }]),
+    /exceeds the 50 MB cloud limit/i,
+  );
+  assert.throws(
+    () => validateCloudProjectSave(snapshot, "local-1", [{ ...media[0], record: { ...media[0].record, projectId: "another-project" } }]),
+    /invalid project reference/i,
+  );
+  assert.throws(
+    () => validateCloudProjectSave({ ...snapshot, scenes: [snapshot.scenes[0], snapshot.scenes[0]] }, "local-1", []),
+    /duplicate ID/i,
+  );
+  assert.throws(
+    () => validateCloudProjectSave(snapshot, "local-1", [{
+      record: { key: "scene:media:99", projectId: "local-1", kind: "scene-media", sceneId: 99 },
+      file: { name: "orphan.png", size: 100, type: "image/png" },
+    }]),
+    /scene that no longer exists/i,
+  );
 });
