@@ -2760,9 +2760,11 @@ export default function Home() {
             <button className="icon-button small" title="Split selected scene" onClick={splitSelectedScene}><Scissors size={15} /></button>
             <button className="icon-button small" title="Merge with next scene" onClick={mergeWithNextScene} disabled={activeIndex >= scenes.length - 1}><Merge size={15} /></button>
             <button className="icon-button small" title="Attach narration audio" onClick={() => audioRef.current?.click()}><Music2 size={15} /></button>
-            <button className="icon-button small" title="Zoom out timeline" onClick={() => setTimelineZoom((value) => Math.max(40, value - 5))}><ZoomOut size={15} /></button>
-            <span className="zoom-value">{timelineZoom}%</span>
-            <button className="icon-button small" title="Zoom in timeline" onClick={() => setTimelineZoom((value) => Math.min(200, value + 5))}><ZoomIn size={15} /></button>
+            {timelineView === "compact" && <>
+              <button className="icon-button small" title="Zoom out timeline" onClick={() => setTimelineZoom((value) => Math.max(40, value - 5))}><ZoomOut size={15} /></button>
+              <span className="zoom-value">{timelineZoom}%</span>
+              <button className="icon-button small" title="Zoom in timeline" onClick={() => setTimelineZoom((value) => Math.min(200, value + 5))}><ZoomIn size={15} /></button>
+            </>}
           </div>
         </div>
         {timelineView === "multitrack" ? (
