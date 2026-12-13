@@ -8,25 +8,28 @@
     "start": "next start",
     "video:render:lecture": "node video-engine/render-long-lecture.mjs",
     "video:studio": "remotion studio video-engine/remotion/index.ts",
-    "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4"
+    "video:render": "remotion render video-engine/remotion/index.ts EducationalVideo public/educational-video.mp4",
+    "mcp": "node mcp-server/index.mjs"
   },
   "dependencies": {
-    "lucide-react": "^0.468.0",
-    "next": "^15.5.27",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "mammoth": "^1.9.0",
-    "pdfjs-dist": "^4.10.38",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@remotion/bundler": "4.0.548",
     "@remotion/renderer": "4.0.548",
-    "remotion": "4.0.548"
+    "lucide-react": "^0.468.0",
+    "mammoth": "^1.9.0",
+    "next": "^15.5.27",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.548",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@remotion/cli": "4.0.548",
     "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "typescript": "^5.8.2",
-    "@remotion/cli": "4.0.548"
+    "typescript": "^5.8.2"
   },
   "overrides": {
     "ws": "^8.23.1",

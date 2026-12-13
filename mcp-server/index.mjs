@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+/**
+ * Lecture Video Studio MCP server (stdio).
+ *
+ * Exposes the secure /api/bridge/* REST API as MCP tools so MCP-capable AI
+ * agents (and other MCP clients) can inspect and control the studio exactly
+ * like the ChatGPT Custom GPT Actions bridge does.
+ *
+ * Configuration (environment):
+ *   LECTURE_STUDIO_URL  Base URL of a running studio instance
+ *                       (default: http://localhost:3000)
+ *   BRIDGE_API_KEY      Bearer token configured on that instance (required)
+ *
+ * Run:  npm run mcp
+ * All diagnostics go to stderr; stdout is reserved for MCP JSON-RPC.
+ */
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+
+const BASE_URL = (process.env.LECTURE_STUDIO_URL || "http://localhost:3000").replace(/\/+$/, "");
+
+function requireBridgeKey() {
+  const key = process.env.BRIDGE_API_KEY?.trim() || "";
+  if (key.length < 16) {
+    throw new Error(
+      "BRIDGE_API_KEY is not set (or shorter than 16 characters) in the MCP server environment. " +
+      "Set the same key that is configured on the Lecture Studio instance."
+    );
+  }
+  return key;
+}
+
+async function bridgeFetch(pathname, options = {}) {
+  const key = requireBridgeKey();
+  const timeoutMs = options.timeoutMs ?? 180_000;
+  const response = await fetch(`${BASE_URL}${pathname}`, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(options.body ? { "Content-Type": "application/json" } : {})
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  const text = await response.text();
+  let parsed = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
+  if (!response.ok) {
+    const detail = parsed?.error || text.slice(0, 500) || response.statusText;
+    throw new Error(`Lecture Studio bridge ${options.method || "GET"} ${pathname} failed (HTTP ${response.status}): ${detail}`);
+  }
+  return parsed;
+}
+
+function textResult(value) {
+  return {
+    content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }]
+  };
+}
+
+function absoluteUrl(maybePath) {
+  if (!maybePath) return null;
+  return maybePath.startsWith("http://") || maybePath.startsWith("https://") ? maybePath : `${BASE_URL}${maybePath}`;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForRender(renderId, waitSeconds) {
+  const deadline = Date.now() + Math.max(0, waitSeconds) * 1000;
+  let last = null;
+  while (Date.now() <= deadline) {
+    last = await bridgeFetch(`/api/bridge/render/${renderId}`);
+    if (["completed", "failed", "cancelled"].includes(last.status)) break;
+    if (Date.now() >= deadline) break;
+    await sleep(5000);
+  }
+  if (last) last.downloadUrl = absoluteUrl(last.downloadUrl);
+  return last;
+}
+
+const server = new McpServer({
+  name: "lecture-video-studio",
+  version: "1.1.0"
+});
+
+server.registerTool(
+  "studio_status",
+  {
+    description: "Inspect Lecture Video Studio: configured AI providers (lecture work tries Grok first), free media sources, TTS voices, local fallbacks and bridge operations.",
+    inputSchema: {}
+  },
+  async () => textResult(await bridgeFetch("/api/bridge/capabilities"))
+);
+
+server.registerTool(
+  "studio_list_projects",
+  {
+    description: "List saved bridge projects (id, name, timestamps, scene count).",
+    inputSchema: {}
+  },
+  async () => textResult(await bridgeFetch("/api/bridge/projects"))
+);
+
+server.registerTool(
+  "studio_inspect_project",
+  {
+    description: "Read a saved bridge project in full (must be inspected before editing it).",
+    inputSchema: { projectId: z.string().min(1).describe("Bridge project UUID") }
+  },
+  async ({ projectId }) => textResult(await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}`))
+);
+
+server.registerTool(
+  "studio_review_project",
+  {
+    description: "Deterministic quality review (score 0-100, passed flag, summary counts, issues with suggestions). Provide projectId for a saved project or scenes for an unsaved one.",
+    inputSchema: {
+      projectId: z.string().min(1).optional().describe("Saved bridge project UUID"),
+      scenes: z.array(z.unknown()).optional().describe("Unsaved scenes to review")
+    }
+  },
+  async ({ projectId, scenes }) => {
+    if (projectId) return textResult(await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}/review`));
+    if (Array.isArray(scenes)) return textResult(await bridgeFetch("/api/bridge/quality-review", { method: "POST", body: { scenes } }));
+    throw new Error("Provide either projectId or scenes.");
+  }
+);
+
+server.registerTool(
+  "studio_create_video",
+  {
+    description: "Create a complete educational video project from a prompt, from lectureText (analyzed and segmented - Grok first when configured, local deterministic planning otherwise), or from explicit scenes. Auto-attaches free stock media and synced neural voiceover unless disabled.",
+    inputSchema: {
+      prompt: z.string().optional().describe("Video command/topic (prompt-only creation requires an AI provider)"),
+      lectureText: z.string().optional().describe("Full lecture/script text to convert into scenes"),
+      name: z.string().optional().describe("Project name (explicit-scenes mode)"),
+      scenes: z.array(z.unknown()).optional().describe("Explicit scenes instead of generation"),
+      language: z.string().optional().describe("auto, ar, en, or fr"),
+      voice: z.string().optional().describe("auto or a neural voice ID"),
+      rate: z.string().optional().describe("Speech rate such as +0% (explicit-scenes mode)"),
+      sceneCount: z.number().int().min(4).max(20).optional(),
+      autoMedia: z.boolean().optional().default(true),
+      autoVoice: z.boolean().optional().default(true),
+      useAiImages: z.boolean().optional().default(false),
+      showCaptions: z.boolean().optional().default(true)
+    }
+  },
+  async (args) => textResult(await bridgeFetch("/api/bridge/projects", { method: "POST", body: args, timeoutMs: 600_000 }))
+);
+
+server.registerTool(
+  "studio_update_project",
+  {
+    description: "Update a saved project: rename, replace scenes (full render-validated replacement), toggle captions, change aspect ratio or music volume. Invalid payloads are rejected and nothing is stored.",
+    inputSchema: {
+      projectId: z.string().min(1),
+      name: z.string().optional(),
+      scenes: z.array(z.unknown()).optional().describe("Complete replacement scene list"),
+      showCaptions: z.boolean().optional(),
+      aspectRatio: z.enum(["16:9", "9:16", "1:1"]).optional(),
+      musicVolume: z.number().min(0).max(1).optional()
+    }
+  },
+  async ({ projectId, ...patch }) =>
+    textResult(await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}`, { method: "PATCH", body: patch }))
+);
+
+server.registerTool(
+  "studio_delete_project",
+  {
+    description: "Delete a saved bridge project. Destructive: confirm must be exactly true.",
+    inputSchema: {
+      projectId: z.string().min(1),
+      confirm: z.boolean().optional().describe("Must be true to actually delete")
+    }
+  },
+  async ({ projectId, confirm }) => {
+    if (confirm !== true) throw new Error("Refusing to delete without confirm=true. Inspect the project first, then call again with confirm: true.");
+    return textResult(await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" }));
+  }
+);
+
+server.registerTool(
+  "studio_search_media",
+  {
+    description: "Search free stock photos/videos (Wikimedia Commons, Openverse keyless; Pexels/Pixabay/Unsplash when configured) with license metadata.",
+    inputSchema: { query: z.string().min(2).max(100) }
+  },
+  async ({ query }) => textResult(await bridgeFetch("/api/bridge/media/search", { method: "POST", body: { query } }))
+);
+
+server.registerTool(
+  "studio_generate_image",
+  {
+    description: "Generate an AI image with Cloudflare Workers AI. Requires Cloudflare credentials on the studio server; otherwise use studio_search_media.",
+    inputSchema: { prompt: z.string().min(8).max(1800) }
+  },
+  async ({ prompt }) => textResult(await bridgeFetch("/api/bridge/media/generate-image", { method: "POST", body: { prompt } }))
+);
+
+server.registerTool(
+  "studio_generate_voice",
+  {
+    description: "Generate standalone neural voiceover audio with word-timed captions. Returns a stored audio URL, or base64 preview data when preview=true.",
+    inputSchema: {
+      text: z.string().min(1).max(30000),
+      voice: z.string().optional(),
+      rate: z.string().optional(),
+      pitch: z.string().optional(),
+      preview: z.boolean().optional()
+    }
+  },
+  async (args) => textResult(await bridgeFetch("/api/bridge/tts", { method: "POST", body: args, timeoutMs: 600_000 }))
+);
+
+server.registerTool(
+  "studio_render_video",
+  {
+    description: "Start MP4 rendering for a saved project. Optionally wait up to waitSeconds for completion and return the final status plus an absolute download URL.",
+    inputSchema: {
+      projectId: z.string().min(1),
+      waitSeconds: z.number().int().min(0).max(900).optional().default(0)
+    }
+  },
+  async ({ projectId, waitSeconds = 0 }) => {
+    const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+    if (!waitSeconds) {
+      return textResult({ ...job, downloadUrl: absoluteUrl(job.downloadUrl) });
+    }
+    const final = await waitForRender(job.id, waitSeconds);
+    return textResult(final ?? job);
+  }
+);
+
+server.registerTool(
+  "studio_render_status",
+  {
+    description: "Check an MP4 render job's progress/status and download URL.",
+    inputSchema: { renderId: z.string().min(1) }
+  },
+  async ({ renderId }) => {
+    const job = await bridgeFetch(`/api/bridge/render/${encodeURIComponent(renderId)}`);
+    return textResult({ ...job, downloadUrl: absoluteUrl(job.downloadUrl) });
+  }
+);
+
+server.registerTool(
+  "studio_cancel_render",
+  {
+    description: "Cancel a running MP4 render job.",
+    inputSchema: { renderId: z.string().min(1) }
+  },
+  async ({ renderId }) =>
+    textResult(await bridgeFetch(`/api/bridge/render/${encodeURIComponent(renderId)}/cancel`, { method: "POST" }))
+);
+
+server.registerTool(
+  "studio_produce_from_lecture",
+  {
+    description: "Autonomous workflow: create a video project from lecture text (analysis/segmentation: Grok first when configured, local deterministic planning otherwise; free stock media and neural voiceover), run the deterministic quality review, and optionally render and wait for the MP4. Returns projectId, studioUrl, review report and render status.",
+    inputSchema: {
+      lectureText: z.string().min(40),
+      language: z.string().optional(),
+      voice: z.string().optional(),
+      sceneCount: z.number().int().min(4).max(20).optional(),
+      autoMedia: z.boolean().optional().default(true),
+      autoVoice: z.boolean().optional().default(true),
+      render: z.boolean().optional().default(false),
+      waitSeconds: z.number().int().min(0).max(900).optional().default(180)
+    }
+  },
+  async ({ lectureText, render = false, waitSeconds = 180, ...createArgs }) => {
+    const steps = [];
+    const created = await bridgeFetch("/api/bridge/projects", {
+      method: "POST",
+      body: { lectureText, ...createArgs },
+      timeoutMs: 600_000
+    });
+    steps.push("created project from lecture");
+    const projectId = created.projectId;
+
+    let review = null;
+    try {
+      review = await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}/review`);
+      steps.push("ran quality review");
+    } catch (error) {
+      steps.push(`quality review failed: ${error.message}`);
+    }
+
+    let renderResult = null;
+    if (render) {
+      const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+      steps.push("started MP4 render");
+      renderResult = waitSeconds > 0 ? await waitForRender(job.id, waitSeconds) : { ...job, downloadUrl: absoluteUrl(job.downloadUrl) };
+      steps.push(`render ${renderResult?.status || "started"}`);
+    }
+
+    return textResult({
+      projectId,
+      studioUrl: absoluteUrl(created.studioUrl?.startsWith("http") ? created.studioUrl : `/?bridgeProject=${projectId}&token=${created.viewToken}`),
+      name: created.name,
+      provider: created.provider,
+      scenesCount: created.scenesCount,
+      warnings: created.warnings ?? [],
+      review,
+      render: renderResult,
+      steps
+    });
+  }
+);
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
+console.error(`Lecture Video Studio MCP server connected (studio: ${BASE_URL})`);
