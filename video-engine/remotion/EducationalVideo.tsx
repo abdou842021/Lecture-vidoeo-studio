@@ -211,14 +211,17 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const scale = scene.transition === "zoom"
     ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
     : 1;
-  const motion = scene.motionKeyframes?.length ? scene.motionKeyframes : [{at:0,x:0,y:0,scale:1,opacity:1},{at:1,x:0,y:0,scale:1.07,opacity:1}];
-  const motionStart = motion[0];
-  const motionEnd = motion[motion.length - 1];
+  const motion = (scene.motionKeyframes?.length ? scene.motionKeyframes : [{at:0,x:0,y:0,scale:1,opacity:1},{at:1,x:0,y:0,scale:1.07,opacity:1}])
+    .slice(0, 12)
+    .map(key => ({...key, at: Math.max(0, Math.min(1, key.at))}))
+    .sort((a,b) => a.at - b.at);
   const motionProgress = Math.max(0, Math.min(1, frame / Math.max(1, scene.durationInFrames)));
-  const motionX = interpolate(motionProgress, [0, 1], [motionStart.x, motionEnd.x]);
-  const motionY = interpolate(motionProgress, [0, 1], [motionStart.y, motionEnd.y]);
-  const motionScale = interpolate(motionProgress, [0, 1], [motionStart.scale, motionEnd.scale]);
-  const motionOpacity = interpolate(motionProgress, [0, 1], [motionStart.opacity, motionEnd.opacity]);
+  const motionStops = motion.length > 1 ? motion : [{...motion[0],at:0},{...motion[0],at:1}];
+  const motionInput = motionStops.map(key => key.at);
+  const motionX = interpolate(motionProgress, motionInput, motionStops.map(key => key.x), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionY = interpolate(motionProgress, motionInput, motionStops.map(key => key.y), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionScale = interpolate(motionProgress, motionInput, motionStops.map(key => key.scale), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionOpacity = interpolate(motionProgress, motionInput, motionStops.map(key => key.opacity), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
   const kenBurnsScale = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.0, 1.07], {
     extrapolateRight: "clamp"
   });
