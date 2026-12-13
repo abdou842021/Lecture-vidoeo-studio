@@ -68,7 +68,7 @@ export function validateCloudProjectSave(
     if (!sceneKinds.has(scene.kind) || !transitions.has(scene.transition)) {
       throw new Error(`Scene ${index + 1} uses an unsupported scene type or transition.`);
     }
-    const duration = /^(\\d{1,4}):([0-5]\\d)$/.exec(scene.duration);
+    const duration = /^(\d{1,4}):([0-5]\d)$/.exec(scene.duration);
     if (!duration || Number(duration[1]) * 60 + Number(duration[2]) < 1) {
       throw new Error(`Scene ${index + 1} has an invalid duration.`);
     }
