@@ -127,6 +127,15 @@ function toVideoScene(scene, index, showCaptions = true) {
     themeId: ["clear-light", "calm-blue", "high-contrast", "dark-lecture"].includes(String(scene.themeId)) ? String(scene.themeId) : undefined,
     accent,
     overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
+    motionKeyframes: Array.isArray(scene.motionKeyframes) ? scene.motionKeyframes.slice(0, 12).flatMap((key) => {
+      if (!key || typeof key !== "object") return [];
+      return [{ at: clamp(key.at, 0, 1), x: clamp(key.x, -1000, 1000), y: clamp(key.y, -1000, 1000), scale: clamp(key.scale, 0.1, 4, 1), opacity: clamp(key.opacity, 0, 1, 1) }];
+    }) : undefined,
+    audioVolume: clamp(scene.audioVolume, 0, 1.5, 1),
+    audioFadeInFrames: Math.round(clamp(scene.audioFadeInFrames, 0, 180)),
+    audioFadeOutFrames: Math.round(clamp(scene.audioFadeOutFrames, 0, 180)),
+    transitionDurationFrames: Math.round(clamp(scene.transitionDurationFrames, 1, 90, 18)),
+    captionTheme: ["solid", "outline", "highlight"].includes(String(scene.captionTheme)) ? scene.captionTheme : "solid",
     fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
     textAlign: ["start", "center"].includes(String(scene.textAlign)) ? String(scene.textAlign) : undefined,
     mediaFit: ["cover", "contain"].includes(String(scene.mediaFit)) ? String(scene.mediaFit) : undefined,
