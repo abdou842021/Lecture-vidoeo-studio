@@ -9,6 +9,8 @@ export type SceneLayout =
   | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
 
+export type MotionKeyframe = { at: number; x: number; y: number; scale: number; opacity: number };
+
 export type CaptionCue = {
   startMs: number;
   endMs: number;
@@ -28,6 +30,12 @@ export type VideoScene = {
   background?: "navy" | "blue" | "light" | "dark";
   accent?: string;
   overlayOpacity?: number;
+  motionKeyframes?: MotionKeyframe[];
+  audioVolume?: number;
+  audioFadeInFrames?: number;
+  audioFadeOutFrames?: number;
+  transitionDurationFrames?: number;
+  captionTheme?: "solid" | "outline" | "highlight";
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";

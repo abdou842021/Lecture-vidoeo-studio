@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
+import AdvancedTimeline from "@/components/AdvancedTimeline";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import {
@@ -25,6 +26,7 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type MotionKeyframe = { at: number; x: number; y: number; scale: number; opacity: number };
 
 type Scene = {
   id: number;
@@ -38,6 +40,12 @@ type Scene = {
   bullets?: string[];
   accentColor?: string;
   overlayOpacity?: number;
+  motionKeyframes?: MotionKeyframe[];
+  audioVolume?: number;
+  audioFadeInFrames?: number;
+  audioFadeOutFrames?: number;
+  transitionDurationFrames?: number;
+  captionTheme?: "solid" | "outline" | "highlight";
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
@@ -1432,6 +1440,61 @@ export default function Home() {
                   <button key={hex} type="button" className={accent === hex ? "swatch active" : "swatch"} style={{ background: hex }} onClick={() => updateSelected({ accentColor: hex })} aria-label={`Accent ${hex}`} />
                 ))}
               </div>
+              <div className="inspector-section">
+                <div className="section-label">MOTION KEYFRAMES</div>
+                <p className="field-hint">Set start and end motion. Values are interpolated smoothly during export.</p>
+                <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Start scale
+                    <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.[0]?.scale ?? 1} onChange={e=>{const start={at:0,x:selected.motionKeyframes?.[0]?.x??0,y:selected.motionKeyframes?.[0]?.y??0,scale:Number(e.target.value),opacity:selected.motionKeyframes?.[0]?.opacity??1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,end]});}}/>
+                  </label>
+                  <label>End scale
+                    <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.[1]?.scale ?? 1.07} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end={at:1,x:selected.motionKeyframes?.[1]?.x??0,y:selected.motionKeyframes?.[1]?.y??0,scale:Number(e.target.value),opacity:selected.motionKeyframes?.[1]?.opacity??1};updateSelected({motionKeyframes:[start,end]});}}/>
+                  </label>
+                  <label>End horizontal movement
+                    <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.[1]?.x ?? 0} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,{...end,x:Number(e.target.value)}]});}}/>
+                  </label>
+                  <label>End vertical movement
+                    <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.[1]?.y ?? 0} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,{...end,y:Number(e.target.value)}]});}}/>
+                  </label>
+                </div>
+                <button className="subtle-button" type="button" onClick={() => { const keys = [...(selected.motionKeyframes ?? [{at:0,x:0,y:0,scale:1,opacity:1},{at:1,x:0,y:0,scale:1.07,opacity:1}])].sort((a,b)=>a.at-b.at); if (keys.length < 12) { let gapIndex = 0; for (let i = 1; i < keys.length - 1; i++) if (keys[i+1].at - keys[i].at > keys[gapIndex+1].at - keys[gapIndex].at) gapIndex = i; const left = keys[gapIndex]; const right = keys[gapIndex+1]; const at = (left.at + right.at) / 2; const middle = { at, x:(left.x+right.x)/2, y:(left.y+right.y)/2, scale:(left.scale+right.scale)/2, opacity:(left.opacity+right.opacity)/2 }; keys.splice(gapIndex+1,0,middle); updateSelected({motionKeyframes:keys}); } }}>Add midpoint keyframe</button>
+                {(selected.motionKeyframes?.length ?? 0) > 2 && <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Middle scale
+                    <input className="text-field" type="number" min="0.1" max="4" step="0.05" value={selected.motionKeyframes?.[1]?.scale ?? 1} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],scale:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                  <label>Middle horizontal
+                    <input className="text-field" type="number" min="-1000" max="1000" step="5" value={selected.motionKeyframes?.[1]?.x ?? 0} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],x:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                  <label>Middle vertical
+                    <input className="text-field" type="number" min="-1000" max="1000" step="5" value={selected.motionKeyframes?.[1]?.y ?? 0} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],y:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                </div>}
+                <button className="subtle-button" type="button" onClick={()=>updateSelected({motionKeyframes:undefined})}>Reset motion</button>
+              </div>
+              <div className="inspector-section">
+                <div className="section-label">AUDIO MIXER</div>
+                <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Fade in (frames)
+                    <input className="text-field" type="number" min="0" max="180" step="5" value={selected.audioFadeInFrames ?? 12} onChange={e=>updateSelected({audioFadeInFrames:Math.max(0,Math.min(180,Number(e.target.value)||0))})}/>
+                  </label>
+                  <label>Fade out (frames)
+                    <input className="text-field" type="number" min="0" max="180" step="5" value={selected.audioFadeOutFrames ?? 12} onChange={e=>updateSelected({audioFadeOutFrames:Math.max(0,Math.min(180,Number(e.target.value)||0))})}/>
+                  </label>
+                </div>
+                <label className="field-label">Caption appearance
+                  <select className="studio-select" value={selected.captionTheme ?? "solid"} onChange={e=>updateSelected({captionTheme:e.target.value as Scene["captionTheme"]})}>
+                    <option value="solid">Solid readable panel</option><option value="outline">Outlined text</option><option value="highlight">Highlighted words</option>
+                  </select>
+                </label>
+                <label className="field-label">Transition duration (frames)
+                  <input className="text-field" type="number" min="1" max="90" value={selected.transitionDurationFrames ?? 18} onChange={e=>updateSelected({transitionDurationFrames:Math.max(1,Math.min(90,Number(e.target.value)||18))})}/>
+                </label>
+
+                <label className="field-label">Scene narration volume ({Math.round((selected.audioVolume ?? 1)*100)}%)
+                  <input type="range" min="0" max="150" value={Math.round((selected.audioVolume ?? 1)*100)} onChange={e=>updateSelected({audioVolume:Number(e.target.value)/100})}/>
+                </label>
+                <button className="subtle-button" type="button" onClick={()=>{commit(scenes.map(scene=>({...scene,audioVolume:selected.audioVolume??1})));setNotice("Narration volume copied to all scenes.");}}>Apply volume to all scenes</button>
+              </div>
               <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
             </div>
 
@@ -1513,15 +1576,20 @@ export default function Home() {
             <button className="icon-button small" title="Zoom in" onClick={() => setZoom(Math.min(100, zoom + 5))}><ZoomIn size={15} /></button>
           </div>
         </div>
-        <div className="timeline-body">
-          <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
-          <div className="tracks">
-            <div className="track-row video-track">{scenes.map((scene, index) => <button key={scene.id} onClick={() => setActiveScene(scene.id)} className={activeScene === scene.id ? "clip active" : "clip"} style={{ flex: durationSeconds(scene.duration) }}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{scene.title}</strong><small>{scene.duration}</small></button>)}<button className="track-add" onClick={() => addScene("text")}><Plus size={16} /></button></div>
-            <div className="track-row text-track">{scenes.map((scene) => <button key={scene.id} className="text-clip" onClick={() => setActiveScene(scene.id)}><Type size={13} />{scene.captions?.length ? `${scene.captions.length} cues` : scene.visualText || scene.title}</button>)}</div>
-            <div className="track-row audio-track">{scenes.map((scene) => <button key={scene.id} className="audio-clip" onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
-          </div>
-        </div>
+        <AdvancedTimeline
+          scenes={scenes}
+          activeScene={activeScene}
+          zoom={zoom}
+          elapsedMs={elapsedBeforeSelected * 1000 + sceneElapsedSec * 1000}
+          onZoomChange={setZoom}
+          onSelectScene={setActiveScene}
+          onReorder={reorderScene}
+          onDurationChange={(id, duration) => {
+            const next = scenes.map(scene => scene.id === id ? { ...scene, duration } : scene);
+            commit(next);
+            setNotice("Clip duration updated on the timeline.");
+          }}
+        />
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>

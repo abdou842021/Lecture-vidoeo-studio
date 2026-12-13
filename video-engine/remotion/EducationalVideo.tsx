@@ -200,7 +200,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const portrait = height > width;
-  const transitionProgress = interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [0, 1], {
+  const transitionFrames = Math.max(1, Math.min(90, scene.transitionDurationFrames ?? 18));
+  const transitionProgress = interpolate(frame, [0, Math.min(transitionFrames, scene.durationInFrames / 3)], [0, 1], {
     extrapolateRight: "clamp"
   });
   const opacity = scene.transition === "fade" ? transitionProgress : 1;
@@ -210,6 +211,17 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const scale = scene.transition === "zoom"
     ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
     : 1;
+  const motion = (scene.motionKeyframes?.length ? scene.motionKeyframes : [{at:0,x:0,y:0,scale:1,opacity:1},{at:1,x:0,y:0,scale:1.07,opacity:1}])
+    .slice(0, 12)
+    .map(key => ({...key, at: Math.max(0, Math.min(1, key.at))}))
+    .sort((a,b) => a.at - b.at);
+  const motionProgress = Math.max(0, Math.min(1, frame / Math.max(1, scene.durationInFrames)));
+  const motionStops = motion.length > 1 ? motion : [{...motion[0],at:0},{...motion[0],at:1}];
+  const motionInput = motionStops.map(key => key.at);
+  const motionX = interpolate(motionProgress, motionInput, motionStops.map(key => key.x), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionY = interpolate(motionProgress, motionInput, motionStops.map(key => key.y), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionScale = interpolate(motionProgress, motionInput, motionStops.map(key => key.scale), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
+  const motionOpacity = interpolate(motionProgress, motionInput, motionStops.map(key => key.opacity), {extrapolateLeft:"clamp",extrapolateRight:"clamp"});
   const kenBurnsScale = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.0, 1.07], {
     extrapolateRight: "clamp"
   });
@@ -248,8 +260,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         padding: portrait ? "8% 7% 16%" : "6.5% 7.5% 11.5%",
         fontFamily: font,
         justifyContent: "center",
-        opacity,
-        transform: `scale(${scale})`,
+        opacity: opacity * motionOpacity,
+        transform: `translate(${motionX}px, ${motionY}px) scale(${scale * motionScale})`,
         clipPath
       }}
     >
@@ -472,9 +484,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         >
           <div
             style={{
-              background: "rgba(9, 15, 29, 0.86)",
-              color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.18)",
+              background: scene.captionTheme === "outline" ? "rgba(9,15,29,0.28)" : scene.captionTheme === "highlight" ? accent : "rgba(9, 15, 29, 0.86)",
+              color: scene.captionTheme === "highlight" ? "#101827" : "#ffffff",
+              border: scene.captionTheme === "outline" ? "2px solid rgba(255,255,255,0.88)" : "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
               padding: "13px 24px",
               fontSize: portrait ? 26 : 30,
@@ -482,7 +494,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               lineHeight: 1.45,
               textAlign: "center",
               maxWidth: "92%",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.35)"
+              boxShadow: scene.captionTheme === "outline" ? "0 3px 16px rgba(0,0,0,0.4)" : "0 10px 30px rgba(0,0,0,0.35)",
+              textShadow: scene.captionTheme === "outline" ? "0 2px 5px rgba(0,0,0,0.95)" : undefined
             }}
           >
             {caption}
@@ -523,7 +536,7 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
           <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
             <>
               <SceneVisual scene={scene} index={index} />
-              {audioSrc ? <Audio src={audioSrc} /> : null}
+              {audioSrc ? <Audio src={audioSrc} volume={(frame) => { const base = Math.max(0, Math.min(1.5, scene.audioVolume ?? 1)); const fadeIn = Math.max(0, scene.audioFadeInFrames ?? 0); const fadeOut = Math.max(0, scene.audioFadeOutFrames ?? 0); const inGain = fadeIn ? Math.min(1, frame / fadeIn) : 1; const outGain = fadeOut ? Math.min(1, Math.max(0, (scene.durationInFrames - frame) / fadeOut)) : 1; return base * inGain * outGain; }} /> : null}
             </>
           </Sequence>
         );
