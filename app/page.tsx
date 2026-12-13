@@ -1457,6 +1457,18 @@ export default function Home() {
                     <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.[1]?.y ?? 0} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,{...end,y:Number(e.target.value)}]});}}/>
                   </label>
                 </div>
+                <button className="subtle-button" type="button" onClick={() => { const keys = [...(selected.motionKeyframes ?? [{at:0,x:0,y:0,scale:1,opacity:1},{at:1,x:0,y:0,scale:1.07,opacity:1}])].sort((a,b)=>a.at-b.at); if (keys.length < 12) { const left = keys[Math.floor((keys.length-1)/2)]; const right = keys[Math.ceil((keys.length-1)/2)]; const at = (left.at + right.at) / 2; const middle = { at, x:(left.x+right.x)/2, y:(left.y+right.y)/2, scale:(left.scale+right.scale)/2, opacity:(left.opacity+right.opacity)/2 }; keys.splice(Math.ceil((keys.length-1)/2),0,middle); updateSelected({motionKeyframes:keys}); } }}>Add midpoint keyframe</button>
+                {(selected.motionKeyframes?.length ?? 0) > 2 && <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Middle scale
+                    <input className="text-field" type="number" min="0.1" max="4" step="0.05" value={selected.motionKeyframes?.[1]?.scale ?? 1} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],scale:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                  <label>Middle horizontal
+                    <input className="text-field" type="number" min="-1000" max="1000" step="5" value={selected.motionKeyframes?.[1]?.x ?? 0} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],x:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                  <label>Middle vertical
+                    <input className="text-field" type="number" min="-1000" max="1000" step="5" value={selected.motionKeyframes?.[1]?.y ?? 0} onChange={e=>{const keys=[...(selected.motionKeyframes ?? [])];keys[1]={...keys[1],y:Number(e.target.value)};updateSelected({motionKeyframes:keys});}}/>
+                  </label>
+                </div>}
                 <button className="subtle-button" type="button" onClick={()=>updateSelected({motionKeyframes:undefined})}>Reset motion</button>
               </div>
               <div className="inspector-section">
