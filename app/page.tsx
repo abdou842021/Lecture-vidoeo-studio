@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
+import { buildProjectSrt } from "@/lib/subtitles";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -149,15 +150,6 @@ function durationSeconds(value: string) {
 function formatDuration(total: number) {
   const safe = Math.max(1, Math.round(total));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
-}
-
-function formatSrtTimestamp(ms: number) {
-  const clamped = Math.max(0, Math.round(ms));
-  const h = Math.floor(clamped / 3_600_000);
-  const m = Math.floor((clamped % 3_600_000) / 60_000);
-  const s = Math.floor((clamped % 60_000) / 1000);
-  const msPart = clamped % 1000;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(msPart).padStart(3, "0")}`;
 }
 
 function hasArabicText(value: string) {
@@ -1067,25 +1059,7 @@ export default function Home() {
   }
 
   function downloadSrt() {
-    const blocks: string[] = [];
-    let offsetMs = 0;
-    let counter = 1;
-    for (const scene of scenes) {
-      const sceneMs = durationSeconds(scene.duration) * 1000;
-      if (scene.captions?.length) {
-        for (const cue of scene.captions) {
-          const start = offsetMs + Math.max(0, cue.startMs);
-          const end = offsetMs + Math.min(sceneMs, Math.max(cue.startMs + 400, cue.endMs));
-          blocks.push(`${counter}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${cue.text}\n`);
-          counter += 1;
-        }
-      } else if (scene.description.trim()) {
-        blocks.push(`${counter}\n${formatSrtTimestamp(offsetMs)} --> ${formatSrtTimestamp(offsetMs + sceneMs)}\n${scene.description.trim()}\n`);
-        counter += 1;
-      }
-      offsetMs += sceneMs;
-    }
-    const blob = new Blob([blocks.join("\n")], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([buildProjectSrt(scenes)], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

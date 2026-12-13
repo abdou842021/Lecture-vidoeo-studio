@@ -4,6 +4,7 @@ type TimedSceneInput = {
   duration: string;
   description?: string;
   captions?: TtsCaptionCue[];
+  audioDurationSec?: number;
 };
 
 function parseDurationMs(duration: string): number {
@@ -32,7 +33,11 @@ export function buildProjectSrt(scenes: TimedSceneInput[]): string {
   let index = 1;
 
   for (const scene of scenes) {
-    const sceneMs = parseDurationMs(scene.duration);
+    // Match the renderer: a scene lasts max(manual duration, narration + 0.4s tail) at 30fps.
+    const audioMs = Number.isFinite(Number(scene.audioDurationSec))
+      ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * 30) * (1000 / 30)
+      : 0;
+    const sceneMs = Math.max(parseDurationMs(scene.duration), audioMs);
     if (scene.captions && scene.captions.length > 0) {
       for (const cue of scene.captions) {
         const start = offsetMs + Math.max(0, cue.startMs);

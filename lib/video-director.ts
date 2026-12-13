@@ -1,4 +1,5 @@
 import { generateWithFallback } from "@/lib/ai-provider";
+import { buildLocalStoryboard } from "@/lib/local-storyboard";
 import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
 import { synthesizeSpeech } from "@/lib/tts";
@@ -106,15 +107,21 @@ async function summarizeLongLecture(text: string, warnings: string[]): Promise<{
 
   const notes: string[] = [];
   let lastProvider = "";
-  for (let i = 0; i < chunks.length; i += 1) {
-    const res = await generateWithFallback({
-      temperature: 0.2,
-      system:
-        "You are an expert academic lecture analyst. Extract all key concepts, definitions, formulas, examples, and logical flow from this excerpt in the same language as the source. Do not invent information.",
-      user: `Lecture part ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`
-    });
-    notes.push(`Part ${i + 1}:\n${res.text}`);
-    lastProvider = res.provider;
+  try {
+    for (let i = 0; i < chunks.length; i += 1) {
+      const res = await generateWithFallback({
+        temperature: 0.2,
+        system:
+          "You are an expert academic lecture analyst. Extract all key concepts, definitions, formulas, examples, and logical flow from this excerpt in the same language as the source. Do not invent information.",
+        user: `Lecture part ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`
+      });
+      notes.push(`Part ${i + 1}:\n${res.text}`);
+      lastProvider = res.provider;
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "AI provider unavailable";
+    warnings.push(`AI chunk summarization was unavailable (${message}); the raw lecture text is planned locally from its source sentences instead.`);
+    return { condensed: text.slice(0, CHUNK_SIZE * MAX_CHUNKS), provider: "" };
   }
 
   return { condensed: notes.join("\n\n"), provider: lastProvider };
@@ -167,7 +174,11 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "transition (one of: fade, slide, zoom, wipe). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist.";
 
-  const aiResult = await generateWithFallback({
+  let providerName = "";
+  let modelName = "";
+  let parsed: { projectName?: string; summary?: string; scenes?: Array<Record<string, unknown>> };
+  try {
+    const aiResult = await generateWithFallback({
     temperature: 0.3,
     json: true,
     timeoutMs: 110_000,
@@ -175,12 +186,27 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
   });
 
-  const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-  const parsed = JSON.parse(cleanedJson) as {
-    projectName?: string;
-    summary?: string;
-    scenes?: Array<Record<string, unknown>>;
-  };
+    providerName = aiResult.provider;
+    modelName = aiResult.model;
+    const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    parsed = JSON.parse(cleanedJson) as {
+      projectName?: string;
+      summary?: string;
+      scenes?: Array<Record<string, unknown>>;
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "AI provider unavailable";
+    if (!lectureText) throw error;
+    warnings.push(`AI directing was unavailable (${message}); scenes were planned with the local deterministic planner from the lecture's own sentences (media matching and free neural voiceover still apply). Add or restore GROQ_API_KEY/GEMINI_API_KEY for AI scripting.`);
+    const local = buildLocalStoryboard(lectureText, { targetScenes: requestedCount });
+    parsed = {
+      projectName: local.projectName,
+      summary: local.summary,
+      scenes: local.scenes as unknown as Array<Record<string, unknown>>
+    };
+    providerName = "Local deterministic planner";
+    modelName = "local-storyboard-v1";
+  }
 
   if (!Array.isArray(parsed.scenes) || parsed.scenes.length < 2) {
     throw new Error("The AI did not produce enough usable scenes.");
@@ -327,8 +353,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     projectName: String(parsed.projectName || "AI Lecture Video").trim().slice(0, 140),
     summary: String(parsed.summary || "").trim().slice(0, 500),
     scenes: cleanScenes,
-    provider: aiResult.provider,
-    model: aiResult.model,
+    provider: providerName,
+    model: modelName,
     totalSeconds,
     warnings
   };

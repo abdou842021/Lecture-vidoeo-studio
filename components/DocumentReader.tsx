@@ -239,7 +239,7 @@ export default function DocumentReader({
         <div className="document-reader-icon"><FileText size={19} /></div>
         <div className="document-reader-title">
           <strong>Lecture & script workspace</strong>
-          <span>PDF · DOCX · PPTX · TXT · Image OCR · Multi-merge</span>
+          <span>PDF · DOCX · PPTX · TXT · MD · CSV · Image OCR · Multi-merge</span>
         </div>
         <button className="document-upload-button" onClick={() => inputRef.current?.click()} disabled={busy}>
           {busy ? <LoaderCircle size={16} className="reader-spin" /> : <Upload size={16} />}
@@ -249,7 +249,7 @@ export default function DocumentReader({
           ref={inputRef}
           type="file"
           multiple
-          accept=".pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp"
+          accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.csv,.png,.jpg,.jpeg,.webp"
           hidden
           onChange={e => void readFiles(e.target.files)}
         />

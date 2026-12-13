@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/lib/ai-provider";
+import { buildLocalBeautified } from "@/lib/local-content";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -31,9 +32,22 @@ export async function POST(request: NextRequest) {
       "- Keep the document easy to scan on a phone. Avoid decorative symbols and unnecessary preambles.\n" +
       "- End with Key terms, Essential takeaways, and Points to verify sections.\n" +
       "Return only the improved document in Markdown.";
-    const result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 100000 });
+    let result: Awaited<ReturnType<typeof generateWithFallback>>;
+    try {
+    result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 100000 });
     if (!result.text) throw new Error("The AI returned an empty document.");
     return NextResponse.json({ improved: result.text, provider: result.provider, model: result.model, sourceCharacters: source.length });
+    } catch (providerError) {
+      const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";
+      console.warn("AI beautification unavailable; using local beautifier:", message);
+      return NextResponse.json({
+        improved: buildLocalBeautified(source, style),
+        provider: "Local deterministic beautifier",
+        model: "local-beautify-v1",
+        sourceCharacters: source.length,
+        warnings: [`AI beautification was unavailable (${message}); the document was restructured locally from the source text instead.`]
+      });
+    }
   } catch (error) {
     console.error("Lecture beautification failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Lecture beautification failed." }, { status: 502 });

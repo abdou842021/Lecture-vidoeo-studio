@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/lib/ai-provider";
+import { buildLocalStoryboard } from "@/lib/local-storyboard";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -13,12 +14,34 @@ export async function POST(request: NextRequest) {
     if (text.length < 250) return NextResponse.json({ error: "The lecture text is too short to build a reliable storyboard." }, { status: 400 });
     if (text.length > 100000) return NextResponse.json({ error: "This storyboard request is limited to 100,000 characters. Split the lecture into sections." }, { status: 413 });
 
-    const result = await generateWithFallback({
+    let result: Awaited<ReturnType<typeof generateWithFallback>>;
+    try {
+      result = await generateWithFallback({
       temperature: 0.25,
       json: true,
       system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of 6 to 16 scenes. Every scene must have: title (short), duration (mm:ss, 8 to 35 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
       user: "Create a storyboard from this lecture. Source language: " + String(body.language || "same as source") + "\n\nLECTURE:\n" + text
-    });
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "AI provider unavailable";
+      const local = buildLocalStoryboard(text);
+      const localScenes = local.scenes.map((scene) => ({
+        title: scene.title,
+        duration: scene.duration,
+        kind: scene.kind,
+        visualText: scene.visualText,
+        description: scene.description,
+        background: scene.background,
+        transition: scene.transition
+      })).filter((scene) => scene.description.trim() && scene.visualText.trim());
+      if (localScenes.length < 3) throw error;
+      return NextResponse.json({
+        scenes: localScenes,
+        provider: "Local deterministic planner",
+        model: "local-storyboard-v1",
+        warnings: [`AI storyboard planning was unavailable (${message}); scenes were planned locally from the source sentences instead. Add or restore GROQ_API_KEY/GEMINI_API_KEY for AI-planned storyboards.`]
+      });
+    }
     const parsed = JSON.parse(result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
     if (!Array.isArray(parsed.scenes)) throw new Error("The AI response did not contain a scenes array.");
     const scenes = parsed.scenes.slice(0, 16).map((scene: any, index: number) => {

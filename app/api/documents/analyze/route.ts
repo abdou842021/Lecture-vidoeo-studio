@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/lib/ai-provider";
+import { buildLocalAnalysis } from "@/lib/local-content";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     for (let i = 0; i < text.length; i += CHUNK_SIZE) chunks.push(text.slice(i, i + CHUNK_SIZE));
     if (chunks.length > MAX_CHUNKS) return NextResponse.json({ error: "This lecture is very large. Split it into smaller parts (up to about 216,000 characters per analysis) to preserve analysis quality." }, { status: 413 });
 
+    try {
     const chunkSystem = "You are an expert academic lecture analyst. Summarize only information present in the supplied excerpt. Preserve technical terms, definitions, examples, argument relationships, and uncertainty. Do not invent missing context. Return concise structured notes in the same language as the source.";
     const notes: string[] = [];
     const usedProviders = new Set<string>();
@@ -39,6 +41,18 @@ export async function POST(request: NextRequest) {
     if (!final.text) throw new Error("The AI returned an empty analysis.");
     usedProviders.add(final.provider);
     return NextResponse.json({ analysis: final.text, provider: final.provider, providers: [...usedProviders], model: final.model, chunks: chunks.length });
+    } catch (providerError) {
+      const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";
+      console.warn("AI analysis unavailable; using local deterministic analysis:", message);
+      return NextResponse.json({
+        analysis: buildLocalAnalysis(text),
+        provider: "Local deterministic analysis",
+        providers: [],
+        model: "local-analysis-v1",
+        chunks: chunks.length,
+        warnings: [`AI analysis was unavailable (${message}); a deterministic local analysis of the source text is returned instead. Add GROQ_API_KEY or GEMINI_API_KEY for full AI analysis.`]
+      });
+    }
   } catch (error) {
     console.error("Lecture analysis failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Lecture analysis failed." }, { status: 502 });

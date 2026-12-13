@@ -12,6 +12,7 @@ A free, browser-based Canva-style educational video studio built with Next.js, R
 - **Free Stock Media & AI Image Generation**: Searches Wikimedia Commons, Openverse, Pexels, Pixabay, and Unsplash with license metadata, plus optional Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`) image generation.
 - **Secure AI Bridge for ChatGPT (`/api/bridge/*`)**: OpenAPI 3.1.0 schema at `/api/bridge/openapi.json` secured with `BRIDGE_API_KEY` Bearer auth so ChatGPT Custom GPT Actions can create projects, search stock media, generate voiceovers, and trigger MP4 renders inside Lecture Studio.
 - **Responsive Scene Editor & MP4 Export**: 16:9 preview, drag-and-drop ordering, undo/redo, local autosave, JSON backup, and Remotion + FFmpeg MP4 export.
+- **Free-first local fallbacks**: Groq/Gemini free tiers are quota-limited, so when no provider key is configured — or every configured provider fails (for example quota exhaustion) — storyboard planning, lecture analysis, beautification, slides, and study packs automatically fall back to deterministic local builders that reorganize the source sentences without inventing facts. Media search (Wikimedia/Openverse), Edge Neural TTS, and Remotion rendering already work with no keys at all. AI keys enhance quality; they are never required for the core workflow. (A prompt-only Director request still needs an AI provider or lecture text, because a local planner cannot invent curriculum content.)
 
 ## AI & Bridge configuration
 

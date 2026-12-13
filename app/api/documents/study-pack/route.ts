@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateWithFallback } from "@/lib/ai-provider";
+import { buildLocalStudyPack } from "@/lib/local-content";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -60,7 +61,9 @@ export async function POST(request: Request) {
     const text = cleanText(body?.text, 80000);
     const language = body?.language === "ar" ? "Arabic" : body?.language === "fr" ? "French" : body?.language === "bilingual" ? "clear English with concise Arabic explanations for difficult academic terms" : "English";
     if (text.length < 300) return NextResponse.json({ error: "Provide at least 300 characters of lecture text." }, { status: 400 });
-    const result = await generateWithFallback({
+    let result: Awaited<ReturnType<typeof generateWithFallback>>;
+    try {
+    result = await generateWithFallback({
       temperature: 0.2,
       json: true,
       timeoutMs: 110000,
@@ -79,6 +82,18 @@ export async function POST(request: Request) {
     const parsed = JSON.parse(result.text.replace(/^\u0060\u0060\u0060(?:json)?\s*/i, "").replace(/\s*\u0060\u0060\u0060$/, ""));
     const pack = validatePack(parsed);
     return NextResponse.json({ ...pack, provider: result.provider, model: result.model });
+    } catch (providerError) {
+      const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";
+      console.warn("AI study pack unavailable; using local study pack:", message);
+      const localPack = buildLocalStudyPack(text);
+      if (!localPack.summary || localPack.keyPoints.length < 2) throw providerError;
+      return NextResponse.json({
+        ...localPack,
+        provider: "Local deterministic planner",
+        model: "local-study-pack-v1",
+        warnings: [`AI study-pack generation was unavailable (${message}); a deterministic local study pack was built from the source text instead.`]
+      });
+    }
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Study-pack generation failed." }, { status: 500 });
   }

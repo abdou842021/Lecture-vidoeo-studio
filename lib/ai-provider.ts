@@ -51,10 +51,10 @@ async function callOpenAICompatible(provider: ProviderConfig, options: GenerateO
 }
 
 async function callGemini(provider: ProviderConfig, options: GenerateOptions): Promise<string> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent?key=${encodeURIComponent(provider.key || "")}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent`;
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": provider.key || "" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: options.system }] },
       contents: [{ role: "user", parts: [{ text: options.user }] }],

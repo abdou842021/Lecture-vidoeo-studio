@@ -91,7 +91,7 @@ export default function StudyToolsPage() {
       <Link href="/" className="back-link">← Back to Video Studio</Link>
     </header>
     <section className="study-input panel">
-      <div className="section-title"><div><h2>Lecture source</h2><p>Upload PDF, DOCX, PPTX or TXT files, or paste your lecture text.</p></div><label className="upload-button">Import files<input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md" onChange={e=>void importFiles(e.target.files)} /></label></div>
+      <div className="section-title"><div><h2>Lecture source</h2><p>Upload PDF, DOCX, PPTX or TXT files, or paste your lecture text.</p></div><label className="upload-button">Import files<input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv" onChange={e=>void importFiles(e.target.files)} /></label></div>
       <textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste lecture content here…" dir="auto" />
       <div className="input-footer"><span>{wordCount.toLocaleString()} words · {text.length.toLocaleString()} characters</span><div><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="bilingual">English + concise Arabic support</option><option value="en">English</option><option value="ar">Arabic</option><option value="fr">French</option></select><button onClick={()=>void generate()} disabled={busy || text.trim().length<300}>{busy?"Preparing…":"Generate study pack"}</button></div></div>
       {error&&<p className="study-error">{error}</p>}
