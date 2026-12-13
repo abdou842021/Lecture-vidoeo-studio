@@ -2650,49 +2650,49 @@ export default function Home() {
             <SceneLayerInspector layers={selected.layers} onChange={(layers) => updateSelected({ layers })} />
 
             <div className="inspector-section">
-              <div className="section-label">MOTION & PLAYBACK</div>
+              <div className="section-label">{t("motionPlayback")}</div>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-                <label>Start scale
+                <label>{t("startScale")}
                   <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.[0]?.scale ?? 1} onChange={(e) => {
                     const keys = selected.motionKeyframes ?? [{ at: 0, x: 0, y: 0, scale: 1, opacity: 1 }, { at: 1, x: 0, y: 0, scale: 1.07, opacity: 1 }];
                     updateSelected({ motionKeyframes: [{ ...keys[0], at: 0, scale: Math.max(0.5, Math.min(2, Number(e.target.value) || 1)) }, { ...keys[keys.length - 1], at: 1 }] });
                   }} />
                 </label>
-                <label>End scale
+                <label>{t("endScale")}
                   <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.at(-1)?.scale ?? 1.07} onChange={(e) => {
                     const keys = selected.motionKeyframes ?? [{ at: 0, x: 0, y: 0, scale: 1, opacity: 1 }, { at: 1, x: 0, y: 0, scale: 1.07, opacity: 1 }];
                     updateSelected({ motionKeyframes: [...keys.slice(0, -1), { ...keys[keys.length - 1], at: 1, scale: Math.max(0.5, Math.min(2, Number(e.target.value) || 1.07)) }] });
                   }} />
                 </label>
-                <label>End horizontal movement
+                <label>{t("endHorizontal")}
                   <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.at(-1)?.x ?? 0} onChange={(e) => {
                     const keys = selected.motionKeyframes ?? [{ at: 0, x: 0, y: 0, scale: 1, opacity: 1 }, { at: 1, x: 0, y: 0, scale: 1.07, opacity: 1 }];
                     updateSelected({ motionKeyframes: [...keys.slice(0, -1), { ...keys[keys.length - 1], at: 1, x: Math.max(-300, Math.min(300, Number(e.target.value) || 0)) }] });
                   }} />
                 </label>
-                <label>End vertical movement
+                <label>{t("endVertical")}
                   <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.at(-1)?.y ?? 0} onChange={(e) => {
                     const keys = selected.motionKeyframes ?? [{ at: 0, x: 0, y: 0, scale: 1, opacity: 1 }, { at: 1, x: 0, y: 0, scale: 1.07, opacity: 1 }];
                     updateSelected({ motionKeyframes: [...keys.slice(0, -1), { ...keys[keys.length - 1], at: 1, y: Math.max(-300, Math.min(300, Number(e.target.value) || 0)) }] });
                   }} />
                 </label>
               </div>
-              <label className="field-label">Narration volume ({Math.round((selected.audioVolume ?? 1) * 100)}%)
+              <label className="field-label">{t("narrationVolume")} ({Math.round((selected.audioVolume ?? 1) * 100)}%)
                 <input type="range" min="0" max="150" value={Math.round((selected.audioVolume ?? 1) * 100)} onChange={(e) => updateSelected({ audioVolume: Number(e.target.value) / 100 })} />
               </label>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-                <label>Fade in (frames)
+                <label>{t("fadeInFrames")}
                   <input className="text-field" type="number" min="0" max="180" value={selected.audioFadeInFrames ?? 0} onChange={(e) => updateSelected({ audioFadeInFrames: Math.max(0, Math.min(180, Number(e.target.value) || 0)) })} />
                 </label>
-                <label>Fade out (frames)
+                <label>{t("fadeOutFrames")}
                   <input className="text-field" type="number" min="0" max="180" value={selected.audioFadeOutFrames ?? 0} onChange={(e) => updateSelected({ audioFadeOutFrames: Math.max(0, Math.min(180, Number(e.target.value) || 0)) })} />
                 </label>
-                <label>Transition (frames)
+                <label>{t("transitionFrames")}
                   <input className="text-field" type="number" min="1" max="90" value={selected.transitionDurationFrames ?? 18} onChange={(e) => updateSelected({ transitionDurationFrames: Math.max(1, Math.min(90, Number(e.target.value) || 18)) })} />
                 </label>
-                <label>Caption style
+                <label>{t("captionStyle")}
                   <select className="text-field" value={selected.captionTheme ?? "solid"} onChange={(e) => updateSelected({ captionTheme: e.target.value as Scene["captionTheme"] })}>
-                    <option value="solid">Solid</option><option value="outline">Outline</option><option value="highlight">Highlight</option>
+                    <option value="solid">{t("captionSolid")}</option><option value="outline">{t("captionOutline")}</option><option value="highlight">{t("captionHighlight")}</option>
                   </select>
                 </label>
               </div>
