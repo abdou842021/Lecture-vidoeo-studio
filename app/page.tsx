@@ -2467,16 +2467,6 @@ export default function Home() {
                         ))}
                       </div>
                     ) : null}
-                    <div className="canvas-diagram-relations">
-                      {selected?.diagram?.edges?.slice(0, 10).map((edge, i) => (
-                        <div key={i}>
-                          <strong>{selected.diagram?.nodes.find((node) => node.id === edge.from)?.label ?? edge.from}</strong>
-                          <span> → </span>
-                          <strong>{selected.diagram?.nodes.find((node) => node.id === edge.to)?.label ?? edge.to}</strong>
-                          {edge.label ? <small> · {edge.label}</small> : null}
-                        </div>
-                      ))}
-                    </div>
                     </div>
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
