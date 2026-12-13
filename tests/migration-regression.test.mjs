@@ -687,3 +687,26 @@ test("new motion and playback controls have English and Arabic interface labels"
   }
   assert.match(i18n, /motionPlayback: "الحركة وتشغيل الصوت"/);
 });
+
+
+test("multitrack timeline is integrated with real editor scene selection, reorder, duration changes and playback position", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const timeline = await readFile(new URL("../components/AdvancedTimeline.tsx", import.meta.url), "utf8");
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  const i18n = await readFile(new URL("../lib/i18n.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes('import AdvancedTimeline from "@/components/AdvancedTimeline"'));
+  assert.ok(page.includes('timelineView === "multitrack"'));
+  assert.ok(page.includes("onReorder={reorderTimelineScenes}"));
+  assert.ok(page.includes("onDurationChange={changeTimelineSceneDuration}"));
+  assert.ok(page.includes("elapsedMs={"));
+  assert.ok(page.includes("commit(reordered)"));
+  assert.ok(timeline.includes("onDragStart"));
+  assert.ok(timeline.includes("onDrop"));
+  assert.ok(timeline.includes("onSelectScene(scene.id)"));
+  assert.ok(timeline.includes("onDurationChange(id, timecode"));
+  assert.ok(timeline.includes("advanced-playhead"));
+  assert.ok(css.includes(".advanced-timeline"));
+  for (const key of ["timelineCompact", "timelineMultitrack", "timelineOverlays", "timelineNarration", "timelineDragHint"]) {
+    assert.ok(i18n.includes(key + ":"), "missing translation " + key);
+  }
+});
