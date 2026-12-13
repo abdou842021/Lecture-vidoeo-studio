@@ -61,7 +61,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     background,
     accent,
     overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
-    motionKeyframes: Array.isArray(scene.motionKeyframes) ? scene.motionKeyframes.slice(0, 12).map((key) => ({ at: Math.max(0, Math.min(1, Number(key.at) || 0)), x: Math.max(-1000, Math.min(1000, Number(key.x) || 0)), y: Math.max(-1000, Math.min(1000, Number(key.y) || 0)), scale: Math.max(0.1, Math.min(4, Number(key.scale) || 1)), opacity: Math.max(0, Math.min(1, Number(key.opacity) || 0)) })) : undefined,
+    motionKeyframes: Array.isArray(scene.motionKeyframes) ? scene.motionKeyframes.slice(0, 12).map((key) => ({ at: Math.max(0, Math.min(1, Number(key.at) || 0)), x: Math.max(-1000, Math.min(1000, Number(key.x) || 0)), y: Math.max(-1000, Math.min(1000, Number(key.y) || 0)), scale: Math.max(0.1, Math.min(4, Number(key.scale) || 1)), opacity: Number.isFinite(Number(key.opacity)) ? Math.max(0, Math.min(1, Number(key.opacity))) : 1 })) : undefined,
     audioVolume: Number.isFinite(Number(scene.audioVolume)) ? Math.max(0, Math.min(1.5, Number(scene.audioVolume))) : 1,
     audioFadeInFrames: Math.max(0, Math.min(180, Number(scene.audioFadeInFrames) || 0)),
     audioFadeOutFrames: Math.max(0, Math.min(180, Number(scene.audioFadeOutFrames) || 0)),
