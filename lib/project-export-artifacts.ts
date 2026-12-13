@@ -14,6 +14,8 @@ export type VideoProjectManifest = {
     diagramType: VideoScene["diagramType"] | null; themeId: VideoScene["themeId"] | null;
     diagram: VideoScene["diagram"] | null; cues: NonNullable<VideoScene["cues"]>; grammarVisual: VideoScene["grammarVisual"] | null;
     mediaAttached: boolean; mediaType: VideoScene["mediaType"] | null;
+    assetName: string | null; assetAuthor: string | null; assetAuthorUrl: string | null;
+    assetProvider: string | null; assetSourceUrl: string | null; assetLicense: string | null; assetLicenseUrl: string | null;
     captions: NonNullable<VideoScene["captions"]>; layers: NonNullable<VideoScene["layers"]>;
   }>;
 };
@@ -72,6 +74,10 @@ export function buildVideoProjectManifest(input: { title: string; aspectRatio?: 
       cues: (scene.cues ?? []).map((cue) => ({ ...cue })),
       grammarVisual: scene.grammarVisual ? { ...scene.grammarVisual, translations: [...scene.grammarVisual.translations], answer: scene.grammarVisual.answer ? { ...scene.grammarVisual.answer } : undefined } : null,
       mediaAttached: Boolean(scene.mediaSrc), mediaType: scene.mediaType ?? null,
+      assetName: safeText(scene.assetName) || null, assetAuthor: safeText(scene.assetAuthor) || null,
+      assetAuthorUrl: safeText(scene.assetAuthorUrl) || null, assetProvider: safeText(scene.assetProvider) || null,
+      assetSourceUrl: safeText(scene.assetSourceUrl) || null, assetLicense: safeText(scene.assetLicense) || null,
+      assetLicenseUrl: safeText(scene.assetLicenseUrl) || null,
       captions: (scene.captions ?? []).map((cue) => ({ ...cue, text: safeText(cue.text) })),
       layers: (scene.layers ?? []).map((layer) => ({ ...layer, text: safeText(layer.text) })),
     };
@@ -84,7 +90,7 @@ export function buildVideoProjectManifest(input: { title: string; aspectRatio?: 
   };
 }
 
-export function buildVideoMediaCredits(items: Array<{ creator?: string; provider?: string; license?: string; sourceUrl?: string }>): string {
+export function buildVideoMediaCredits(items: Array<{ creator?: string; provider?: string; license?: string; sourceUrl?: string; authorUrl?: string; licenseUrl?: string }>): string {
   const unique = new Map<string, typeof items[number]>();
   for (const item of items) {
     const key = item.sourceUrl || [item.provider, item.creator, item.license].join("|");
@@ -95,7 +101,10 @@ export function buildVideoMediaCredits(items: Array<{ creator?: string; provider
   let index = 0;
   for (const item of unique.values()) {
     index += 1;
-    lines.push(String(index) + ". " + (item.creator || "Creator not listed"), "   Provider: " + (item.provider || "Not recorded"), "   License: " + (item.license || "Check source license"), "   Source: " + (item.sourceUrl || "Not recorded"), "");
+    lines.push(String(index) + ". " + (item.creator || "Creator not listed"), "   Provider: " + (item.provider || "Not recorded"), "   License: " + (item.license || "Check source license"), "   Source: " + (item.sourceUrl || "Not recorded"));
+    if (item.authorUrl) lines.push("   Creator URL: " + item.authorUrl);
+    if (item.licenseUrl) lines.push("   License URL: " + item.licenseUrl);
+    lines.push("");
   }
   return lines.join("\n").trimEnd() + "\n";
 }
