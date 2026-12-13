@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { saveTtsAudio } from "@/lib/asset-store";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
-import { saveBridgeProject } from "@/lib/bridge-store";
+import { listBridgeProjects, saveBridgeProject } from "@/lib/bridge-store";
 import { findBestStockMedia } from "@/lib/media-matcher";
 import { validateProjectPayload } from "@/lib/render-jobs";
 import { synthesizeSpeech } from "@/lib/tts";
@@ -10,6 +10,13 @@ import { produceVideoFromPromptOrLecture } from "@/lib/video-director";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
+
+export async function GET(request: NextRequest) {
+  const denied = requireBridgeAuth(request);
+  if (denied) return denied;
+  const projects = await listBridgeProjects();
+  return NextResponse.json({ projects });
+}
 
 export async function POST(request: NextRequest) {
   const denied = requireBridgeAuth(request);
@@ -29,6 +36,7 @@ export async function POST(request: NextRequest) {
       const autoMedia = body?.autoMedia !== false;
       const autoVoice = body?.autoVoice !== false;
       const voice = typeof body?.voice === "string" ? body.voice : "auto";
+      const rate = typeof body?.rate === "string" ? body.rate : "+0%";
 
       scenes = body.scenes.slice(0, 60).map((raw: any, index: number) => ({
         id: Number.isSafeInteger(raw?.id) ? Number(raw.id) : baseId + index,
@@ -41,7 +49,31 @@ export async function POST(request: NextRequest) {
         transition: ["fade", "slide", "zoom", "wipe", "none"].includes(raw?.transition) ? raw.transition : "fade",
         assetUrl: typeof raw?.assetUrl === "string" ? raw.assetUrl : undefined,
         assetName: typeof raw?.assetName === "string" ? raw.assetName : undefined,
-        mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined
+        mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined,
+        layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(raw?.layout) ? raw.layout : undefined,
+        diagramType: ["flowchart", "comparison", "timeline", "cards"].includes(raw?.diagramType) ? raw.diagramType : undefined,
+        bullets: Array.isArray(raw?.bullets) ? raw.bullets.map((b: unknown) => String(b).trim().slice(0, 240)).filter(Boolean).slice(0, 4) : undefined,
+        accentColor: typeof raw?.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.accentColor) ? raw.accentColor : undefined,
+        overlayOpacity: raw?.overlayOpacity !== undefined && Number.isFinite(Number(raw.overlayOpacity)) ? Math.max(0.1, Math.min(0.85, Number(raw.overlayOpacity))) : undefined,
+        fontScale: ["sm", "md", "lg", "xl"].includes(raw?.fontScale) ? raw.fontScale : undefined,
+        textAlign: ["start", "center"].includes(raw?.textAlign) ? raw.textAlign : undefined,
+        mediaFit: ["cover", "contain"].includes(raw?.mediaFit) ? raw.mediaFit : undefined,
+        assetSourceUrl: typeof raw?.assetSourceUrl === "string" ? raw.assetSourceUrl.slice(0, 2000) : undefined,
+        assetProvider: typeof raw?.assetProvider === "string" ? raw.assetProvider.slice(0, 120) : undefined,
+        assetLicense: typeof raw?.assetLicense === "string" ? raw.assetLicense.slice(0, 300) : undefined,
+        assetLicenseUrl: typeof raw?.assetLicenseUrl === "string" ? raw.assetLicenseUrl.slice(0, 2000) : undefined,
+        assetAuthor: typeof raw?.assetAuthor === "string" ? raw.assetAuthor.slice(0, 300) : undefined,
+        generatedImageId: typeof raw?.generatedImageId === "string" ? raw.generatedImageId.slice(0, 100) : undefined,
+        ttsAudioId: typeof raw?.ttsAudioId === "string" ? raw.ttsAudioId.slice(0, 100) : undefined,
+        narrationVoice: typeof raw?.narrationVoice === "string" ? raw.narrationVoice.slice(0, 100) : undefined,
+        narrationRate: typeof raw?.narrationRate === "string" ? raw.narrationRate.slice(0, 20) : undefined,
+        narrationPitch: typeof raw?.narrationPitch === "string" ? raw.narrationPitch.slice(0, 20) : undefined,
+        audioDurationSec: raw?.audioDurationSec !== undefined && Number.isFinite(Number(raw.audioDurationSec)) ? Number(raw.audioDurationSec) : undefined,
+        captions: Array.isArray(raw?.captions)
+          ? raw.captions.filter((c: any) => Number.isFinite(Number(c?.startMs)) && Number.isFinite(Number(c?.endMs)) && typeof c?.text === "string")
+              .map((c: any) => ({ startMs: Math.max(0, Number(c.startMs)), endMs: Math.max(0, Number(c.endMs)), text: String(c.text).slice(0, 240) }))
+              .slice(0, 120)
+          : undefined
       }));
 
       for (const scene of scenes) {
@@ -59,6 +91,8 @@ export async function POST(request: NextRequest) {
               scene.assetProvider = matched.provider;
               scene.assetSourceUrl = matched.sourceUrl;
               scene.assetLicense = matched.license;
+              scene.assetLicenseUrl = matched.licenseUrl;
+              scene.assetAuthor = matched.author;
             }
           } catch {
             // Keep scene without media if lookup fails.
@@ -66,11 +100,12 @@ export async function POST(request: NextRequest) {
         }
         if (autoVoice && scene.description.trim()) {
           try {
-            const tts = await synthesizeSpeech({ text: scene.description, voice });
+            const tts = await synthesizeSpeech({ text: scene.description, voice, rate });
             const stored = await saveTtsAudio(tts.audio, {
               voice: tts.voice,
               durationSeconds: tts.durationSeconds,
-              captions: tts.captions
+              captions: tts.captions,
+              mimeType: tts.mimeType
             });
             scene.ttsAudioId = stored.id;
             scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;

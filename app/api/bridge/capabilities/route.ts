@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
+import { lectureProviderOrder } from "@/lib/ai-provider";
 import { isCloudflareImageConfigured } from "@/lib/media-matcher";
 import { TTS_VOICES } from "@/lib/tts";
 
@@ -28,6 +29,29 @@ export async function GET(request: NextRequest) {
       freeNeuralTts: true,
       voices: TTS_VOICES
     },
+    lectureProviderOrder: lectureProviderOrder(),
+    localFallbacks: {
+      storyboard: true,
+      lectureAnalysis: true,
+      beautify: true,
+      slides: true,
+      studyPack: true,
+      note: "When no AI provider is configured or every configured provider fails (for example free-tier quota exhaustion), these lecture operations return deterministic local results with a warning instead of an error."
+    },
+    bridgeOperations: [
+      "GET /api/bridge/capabilities",
+      "GET/POST /api/bridge/projects",
+      "GET/PATCH/DELETE /api/bridge/projects/{id}",
+      "GET /api/bridge/projects/{id}/review",
+      "POST /api/bridge/quality-review",
+      "POST /api/bridge/media/search",
+      "POST /api/bridge/media/generate-image",
+      "POST /api/bridge/tts",
+      "POST /api/bridge/render",
+      "GET /api/bridge/render/{id}",
+      "POST /api/bridge/render/{id}/cancel",
+      "GET /api/bridge/render/{id}/download"
+    ],
     limits: {
       maxScenes: 120,
       maxDurationMinutes: 120

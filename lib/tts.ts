@@ -629,6 +629,59 @@ async function synthesizeEdgeWithRetry(text: string, voice: string, rate: string
   }
 }
 
+async function synthesizeViaLocalEspeak(
+  text: string,
+  edgeVoice: string,
+  rate: string,
+  pitch: string
+): Promise<{
+  audio: Buffer;
+  voice: string;
+  durationSeconds: number;
+  captions: TtsCaptionCue[];
+  engine: "espeak-ng-local";
+  mimeType: "audio/mpeg" | "audio/wav";
+}> {
+  const voiceCode = edgeVoice.startsWith("ar-") ? "ar" : edgeVoice.startsWith("fr-") ? "fr" : "en-us";
+  const ratePercent = Number.parseInt(rate.replace("%", ""), 10);
+  const wordsPerMinute = Math.max(80, Math.min(320, Math.round(160 * (1 + (Number.isFinite(ratePercent) ? ratePercent : 0) / 100))));
+  const pitchHz = Number.parseInt(pitch.replace("Hz", ""), 10);
+  const pitchValue = Math.max(0, Math.min(99, 50 + (Number.isFinite(pitchHz) ? pitchHz * 2 : 0)));
+
+  const chunks = splitIntoSpeechChunks(text, 1800);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "espeak-tts-"));
+  try {
+    const files: string[] = [];
+    for (let i = 0; i < chunks.length; i += 1) {
+      const file = path.join(dir, `chunk-${i}.wav`);
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          "espeak-ng",
+          ["-v", voiceCode, "-s", String(wordsPerMinute), "-p", String(pitchValue), "-w", file, chunks[i]],
+          { timeout: 60_000 },
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+      const stat = await fs.stat(file).catch(() => null);
+      if (!stat?.isFile() || stat.size < 512) throw new Error("Local speech synthesis returned empty audio.");
+      files.push(file);
+    }
+    const verified = await normalizeAndProbeFiles(files, "wav");
+    const estimated = verified.mimeType === "audio/wav" ? verified.buffer.byteLength / 42000 : verified.buffer.byteLength / 16000;
+    const durationSeconds = Number(Math.max(1.5, verified.durationSeconds ?? estimated).toFixed(2));
+    return {
+      audio: verified.buffer,
+      voice: `espeak-ng:${voiceCode}`,
+      durationSeconds,
+      captions: buildCaptionsFromTimings([], text, durationSeconds * 1000, verified.normalized ? 80 : 0),
+      engine: "espeak-ng-local",
+      mimeType: verified.mimeType
+    };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
@@ -639,7 +692,7 @@ export async function synthesizeSpeech(options: {
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
-  engine: "groq-orpheus" | "edge-ws";
+  engine: "groq-orpheus" | "edge-ws" | "espeak-ng-local";
   mimeType: "audio/mpeg" | "audio/wav";
 }> {
   const text = normalizeSpokenText(options.text);
@@ -664,11 +717,9 @@ export async function synthesizeSpeech(options: {
         engine: "groq-orpheus",
         mimeType: groqRes.mimeType
       };
-    } catch (groqErr) {
-      if (requested.startsWith("groq:")) {
-        throw groqErr;
-      }
-      // Fall back seamlessly to Edge Neural TTS when voice is "auto".
+    } catch {
+      // Fall back to free Edge Neural TTS (then local espeak-ng) instead of
+      // failing narration when an explicitly requested Groq voice errors.
     }
   }
 
@@ -676,23 +727,32 @@ export async function synthesizeSpeech(options: {
   const chunks = splitIntoSpeechChunks(text, 1800);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-mp3-"));
   try {
-    const rawFiles: string[] = [];
-    let firstChunkTimings: WordTiming[] = [];
-    for (let i = 0; i < chunks.length; i += 1) {
-      const result = await synthesizeEdgeWithRetry(chunks[i], edgeVoice, rate, pitch);
-      if (!looksLikeMp3(result.audio)) throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
-      if (i === 0) firstChunkTimings = result.timings;
-      const rawFile = path.join(dir, `chunk-${i}.mp3`);
-      await fs.writeFile(rawFile, result.audio);
-      rawFiles.push(rawFile);
+    try {
+      const rawFiles: string[] = [];
+      let firstChunkTimings: WordTiming[] = [];
+      for (let i = 0; i < chunks.length; i += 1) {
+        const result = await synthesizeEdgeWithRetry(chunks[i], edgeVoice, rate, pitch);
+        if (!looksLikeMp3(result.audio)) throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
+        if (i === 0) firstChunkTimings = result.timings;
+        const rawFile = path.join(dir, `chunk-${i}.mp3`);
+        await fs.writeFile(rawFile, result.audio);
+        rawFiles.push(rawFile);
+      }
+      const verified = await normalizeAndProbeFiles(rawFiles, "mp3");
+      const bitrateEstimateSec = verified.buffer.byteLength / 6000 + 0.3;
+      const durationSeconds = Number(Math.max(1.5, verified.durationSeconds ?? bitrateEstimateSec).toFixed(2));
+      const captions = chunks.length === 1
+        ? buildCaptionsFromTimings(firstChunkTimings, text, durationSeconds * 1000, verified.normalized ? 80 : 0)
+        : buildCaptionsFromTimings([], text, durationSeconds * 1000, verified.normalized ? 80 : 0);
+      return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws", mimeType: "audio/mpeg" };
+    } catch (edgeError) {
+      // Edge Neural can be unavailable (HTTP 403/429 or network). Never block
+      // production for that: try the local espeak-ng voice, and only surface
+      // the original Edge error when no local voice is installed either.
+      const local = await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch(() => null);
+      if (local) return local;
+      throw edgeError;
     }
-    const verified = await normalizeAndProbeFiles(rawFiles, "mp3");
-    const bitrateEstimateSec = verified.buffer.byteLength / 6000 + 0.3;
-    const durationSeconds = Number(Math.max(1.5, verified.durationSeconds ?? bitrateEstimateSec).toFixed(2));
-    const captions = chunks.length === 1
-      ? buildCaptionsFromTimings(firstChunkTimings, text, durationSeconds * 1000, verified.normalized ? 80 : 0)
-      : buildCaptionsFromTimings([], text, durationSeconds * 1000, verified.normalized ? 80 : 0);
-    return { audio: verified.buffer, voice: edgeVoice, durationSeconds, captions, engine: "edge-ws", mimeType: "audio/mpeg" };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

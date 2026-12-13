@@ -1,4 +1,4 @@
-import { generateWithFallback } from "@/lib/ai-provider";
+import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStoryboard } from "@/lib/local-storyboard";
 import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
@@ -111,6 +111,7 @@ async function summarizeLongLecture(text: string, warnings: string[]): Promise<{
     for (let i = 0; i < chunks.length; i += 1) {
       const res = await generateWithFallback({
         temperature: 0.2,
+        providerOrder: lectureProviderOrder(),
         system:
           "You are an expert academic lecture analyst. Extract all key concepts, definitions, formulas, examples, and logical flow from this excerpt in the same language as the source. Do not invent information.",
         user: `Lecture part ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`
@@ -182,6 +183,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     temperature: 0.3,
     json: true,
     timeoutMs: 110_000,
+    providerOrder: lectureProviderOrder(),
     system: systemPrompt,
     user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
   });

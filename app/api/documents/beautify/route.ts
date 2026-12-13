@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateWithFallback } from "@/lib/ai-provider";
+import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalBeautified } from "@/lib/local-content";
 
 export const runtime = "nodejs";
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       "Return only the improved document in Markdown.";
     let result: Awaited<ReturnType<typeof generateWithFallback>>;
     try {
-    result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 100000 });
+    result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 100000, providerOrder: lectureProviderOrder() });
     if (!result.text) throw new Error("The AI returned an empty document.");
     return NextResponse.json({ improved: result.text, provider: result.provider, model: result.model, sourceCharacters: source.length });
     } catch (providerError) {

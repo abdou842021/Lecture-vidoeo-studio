@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateWithFallback } from "@/lib/ai-provider";
+import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStudyPack } from "@/lib/local-content";
 
 export const runtime = "nodejs";
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
       temperature: 0.2,
       json: true,
       timeoutMs: 110000,
+      providerOrder: lectureProviderOrder(),
       system: [
         "You are an academic learning designer. Create a faithful study pack from the supplied lecture only.",
         "Never invent facts, definitions, examples, names, dates, or claims. If a detail is absent, omit it.",

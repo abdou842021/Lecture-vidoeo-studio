@@ -34,6 +34,68 @@ export async function saveBridgeProject(project: Record<string, any>): Promise<B
   return record;
 }
 
+export async function updateBridgeProject(id: string, project: Record<string, any>): Promise<BridgeStoredProject | null> {
+  const existing = await readBridgeProject(id);
+  if (!existing) return null;
+  const record: BridgeStoredProject = {
+    ...existing,
+    project,
+    updatedAt: new Date().toISOString()
+  };
+  await fs.writeFile(path.join(projectsDir(), `${id}.json`), JSON.stringify(record, null, 2), "utf8");
+  return record;
+}
+
+export async function deleteBridgeProject(id: string): Promise<boolean> {
+  if (!isValidAssetId(id)) return false;
+  try {
+    await fs.rm(path.join(projectsDir(), `${id}.json`));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type BridgeProjectSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  scenesCount: number;
+  aspectRatio?: string;
+};
+
+export async function listBridgeProjects(): Promise<BridgeProjectSummary[]> {
+  const dir = projectsDir();
+  let files: string[] = [];
+  try {
+    files = await fs.readdir(dir);
+  } catch {
+    return [];
+  }
+  const summaries: BridgeProjectSummary[] = [];
+  for (const file of files) {
+    if (!file.endsWith(".json")) continue;
+    const id = file.slice(0, -5);
+    if (!isValidAssetId(id)) continue;
+    try {
+      const raw = await fs.readFile(path.join(dir, file), "utf8");
+      const record = JSON.parse(raw) as BridgeStoredProject;
+      summaries.push({
+        id: record.id,
+        name: typeof record.project?.name === "string" && record.project.name.trim() ? record.project.name : "Untitled bridge project",
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        scenesCount: Array.isArray(record.project?.scenes) ? record.project.scenes.length : 0,
+        ...(typeof record.project?.aspectRatio === "string" ? { aspectRatio: record.project.aspectRatio as string } : {})
+      });
+    } catch {
+      // Skip unreadable project files instead of failing the whole list.
+    }
+  }
+  return summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export async function readBridgeProject(id: string): Promise<BridgeStoredProject | null> {
   if (!isValidAssetId(id)) return null;
   try {

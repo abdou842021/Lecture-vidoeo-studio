@@ -12,9 +12,9 @@ export async function GET(request: NextRequest) {
     openapi: "3.1.0",
     info: {
       title: "Lecture Video Studio — Secure AI Bridge",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
-        "Secure bridge allowing ChatGPT Custom GPT Actions or authorized AI assistants to create educational video projects, search free stock media, generate synced neural voiceovers, and render MP4 videos inside Lecture Video Studio."
+        "Secure bridge allowing ChatGPT Custom GPT Actions or authorized AI assistants to inspect, create, edit and review educational video projects, search free stock media, generate AI images and synced neural voiceovers, and render/cancel/download MP4 videos inside Lecture Video Studio. Lecture analysis and segmentation try Grok first, then Groq/Gemini, then deterministic local planning when providers are unavailable."
     },
     servers: [{ url: serverUrl }],
     components: {
@@ -57,6 +57,11 @@ export async function GET(request: NextRequest) {
         }
       },
       "/api/bridge/projects": {
+        get: {
+          operationId: "listVideoProjects",
+          summary: "List saved bridge projects (id, name, timestamps, scene count; no view tokens)",
+          responses: { "200": { description: "Saved project summaries" } }
+        },
         post: {
           operationId: "createVideoProject",
           summary: "Create a complete video project from a prompt, lecture text, or explicit scenes with auto stock media and synced neural voiceover",
@@ -71,6 +76,7 @@ export async function GET(request: NextRequest) {
                     lectureText: { type: "string", description: "Optional full lecture text to summarize and convert into scenes" },
                     language: { type: "string", description: "auto, ar, en, or fr" },
                     voice: { type: "string", description: "auto or neural voice ID such as ar-SA-ZariyahNeural or en-US-AriaNeural" },
+                    rate: { type: "string", description: "Speech rate such as +0%, -10%, +10% (explicit-scenes mode)" },
                     sceneCount: { type: "integer", minimum: 4, maximum: 20 },
                     autoMedia: { type: "boolean", default: true },
                     useAiImages: { type: "boolean", default: false },
@@ -92,7 +98,7 @@ export async function GET(request: NextRequest) {
       "/api/bridge/render": {
         post: {
           operationId: "renderVideoProject",
-          summary: "Start server-side Remotion + FFmpeg MP4 rendering for a created bridge project",
+          summary: "Start server-side Remotion + FFmpeg MP4 rendering for a saved bridge project (projectId) or an ephemeral project payload (project)",
           requestBody: {
             required: true,
             content: {
@@ -116,6 +122,132 @@ export async function GET(request: NextRequest) {
           summary: "Check MP4 render job progress and download URL",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
           responses: { "200": { description: "Render job status" } }
+        }
+      },
+      "/api/bridge/projects/{id}": {
+        get: {
+          operationId: "getVideoProject",
+          summary: "Inspect a saved bridge project (Bearer token or the project's view token)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Stored project" }, "404": { description: "Project not found" } }
+        },
+        patch: {
+          operationId: "updateVideoProject",
+          summary: "Update a saved bridge project: name, scenes (full replacement, render-validated), showCaptions, aspectRatio, or musicVolume. Bearer token required.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string" },
+                    scenes: { type: "array", items: { type: "object" }, description: "1-120 scenes with unique numeric id, title, visualText, description, duration mm:ss, kind, background, transition" },
+                    showCaptions: { type: "boolean" },
+                    aspectRatio: { type: "string", enum: ["16:9", "9:16", "1:1"] },
+                    musicVolume: { type: "number", minimum: 0, maximum: 1 }
+                  }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Updated project" }, "400": { description: "Validation failed; nothing was stored" }, "404": { description: "Project not found" } }
+        },
+        delete: {
+          operationId: "deleteVideoProject",
+          summary: "Delete a saved bridge project. Bearer token required.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Project deleted" }, "404": { description: "Project not found" } }
+        }
+      },
+      "/api/bridge/projects/{id}/review": {
+        get: {
+          operationId: "reviewSavedProject",
+          summary: "Deterministic quality review of a saved project (score, issues, summary counts)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Quality report" }, "404": { description: "Project not found" } }
+        }
+      },
+      "/api/bridge/quality-review": {
+        post: {
+          operationId: "reviewProjectScenes",
+          summary: "Deterministic quality review of supplied scenes or a project payload without saving it",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    scenes: { type: "array", items: { type: "object" } },
+                    project: { type: "object", description: "Project payload containing scenes" }
+                  }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Quality report with score, passed flag, summary and issues" } }
+        }
+      },
+      "/api/bridge/tts": {
+        post: {
+          operationId: "generateVoiceover",
+          summary: "Generate standalone neural voiceover audio with word-timed captions (free Edge Neural by default)",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: { type: "string", description: "Narration text, up to 30,000 chars" },
+                    voice: { type: "string", description: "auto or a voice ID from capabilities" },
+                    rate: { type: "string", description: "e.g. +0%, -10%, +10%" },
+                    pitch: { type: "string", description: "e.g. +0Hz, -5Hz, +5Hz" },
+                    preview: { type: "boolean", description: "Return base64 preview audio instead of storing it" }
+                  }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Stored voiceover with ttsAudioId, audioUrl, durationSeconds and captions" } }
+        }
+      },
+      "/api/bridge/media/generate-image": {
+        post: {
+          operationId: "generateAiImage",
+          summary: "Generate an AI image with Cloudflare Workers AI (requires Cloudflare credentials on the server)",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["prompt"],
+                  properties: { prompt: { type: "string", description: "Image prompt, 8-1800 chars" } }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Generated image id and URL" }, "503": { description: "Cloudflare image generation is not configured" } }
+        }
+      },
+      "/api/bridge/render/{id}/cancel": {
+        post: {
+          operationId: "cancelRender",
+          summary: "Cancel a running MP4 render job",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Cancellation accepted" }, "409": { description: "Job is not running" } }
+        }
+      },
+      "/api/bridge/render/{id}/download": {
+        get: {
+          operationId: "downloadRender",
+          summary: "Download the finished MP4 for a completed render job",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "MP4 file", "content": { "video/mp4": {} } }, "404": { description: "Render not completed or not found" } }
         }
       }
     }

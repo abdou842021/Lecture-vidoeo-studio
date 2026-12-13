@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateWithFallback } from "@/lib/ai-provider";
+import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalAnalysis } from "@/lib/local-content";
 
 export const runtime = "nodejs";
@@ -26,7 +26,8 @@ export async function POST(request: NextRequest) {
       const result = await generateWithFallback({
         system: chunkSystem,
         user: `Lecture excerpt ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`,
-        temperature: 0.2
+        temperature: 0.2,
+        providerOrder: lectureProviderOrder()
       });
       notes.push(result.text);
       usedProviders.add(result.provider);
@@ -36,7 +37,8 @@ export async function POST(request: NextRequest) {
     const final = await generateWithFallback({
       system: finalSystem,
       user: notes.map((note, i) => `Part ${i + 1}:\n${note}`).join("\n\n"),
-      temperature: 0.2
+      temperature: 0.2,
+      providerOrder: lectureProviderOrder()
     });
     if (!final.text) throw new Error("The AI returned an empty analysis.");
     usedProviders.add(final.provider);

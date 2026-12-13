@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateWithFallback } from "@/lib/ai-provider";
+import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStoryboard } from "@/lib/local-storyboard";
 
 export const runtime = "nodejs";
@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
       result = await generateWithFallback({
       temperature: 0.25,
       json: true,
+      providerOrder: lectureProviderOrder(),
       system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of 6 to 16 scenes. Every scene must have: title (short), duration (mm:ss, 8 to 35 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
       user: "Create a storyboard from this lecture. Source language: " + String(body.language || "same as source") + "\n\nLECTURE:\n" + text
       });
