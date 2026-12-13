@@ -22,7 +22,7 @@ test("reports an empty storyboard as a blocking issue", () => {
 test("detects duplicate IDs, invalid diagram references and caption timing", () => {
   const diagram = { nodes: [{ id: "a", label: "Start" }, { id: "b", label: "End" }], edges: [{ from: "a", to: "missing" }] };
   const report = inspectEducationalVideo([
-    makeScene({ id: "duplicate", diagram, captions: [{ startMs: 0, endMs: 9000, text: "Too late" }] }),
+    makeScene({ id: "duplicate", diagram, captions: [{ startMs: 0, endMs: 12000, text: "Too late" }] }),
     makeScene({ id: "duplicate" }),
   ]);
   assert.ok(report.issues.some(issue => issue.code === "scene.identity"));
