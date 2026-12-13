@@ -9,6 +9,7 @@ export type TimelineScene = {
   duration: string;
   kind: string;
   visualText?: string;
+  description?: string;
   captions?: Array<{ startMs: number; endMs: number; text: string }>;
   ttsAudioUrl?: string;
   ttsVoice?: string;
