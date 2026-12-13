@@ -2,6 +2,7 @@
 
 import { getStudioSupabase } from "@/lib/supabase-browser";
 import { listProjectMedia } from "@/lib/local-media-vault";
+import { validateCloudProjectSave } from "@/lib/cloud-project-validation";
 
 const BUCKET = "lecture-video-private";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -102,6 +103,12 @@ export async function saveCloudProject(
   existingCloudId?: string
 ): Promise<{ cloudProjectId: string; savedAt: string }> {
   const { client, user } = await requireUser();
+  // Validate the complete local snapshot and every media file before the first cloud write.
+  // This prevents an oversized or orphaned local file from leaving a half-updated project.
+  const mediaItems = (await listProjectMedia(localProjectId)).filter(item =>
+    item.record.kind === "music" || snapshot.scenes.some(scene => scene.id === item.record.sceneId)
+  );
+  validateCloudProjectSave(snapshot, localProjectId, mediaItems);
   let cloudProjectId = existingCloudId;
 
   if (cloudProjectId) {
@@ -182,9 +189,6 @@ export async function saveCloudProject(
     if (typeof metadata.localMediaKey === "string") previousByKey.set(metadata.localMediaKey, { id: asset.id, storage_path: asset.storage_path });
   }
 
-  const mediaItems = (await listProjectMedia(localProjectId)).filter(item =>
-    item.record.kind === "music" || snapshot.scenes.some(scene => scene.id === item.record.sceneId)
-  );
   const liveKeys = new Set(mediaItems.map(item => item.record.key));
   const obsolete = [...previousByKey.entries()].filter(([key]) => !liveKeys.has(key));
   if (obsolete.length) {
@@ -199,9 +203,6 @@ export async function saveCloudProject(
   }
 
   for (const item of mediaItems) {
-    if (!item.file.size || item.file.size > MAX_FILE_SIZE) {
-      throw new Error(`The file "${item.file.name}" is empty or exceeds the 50 MB cloud limit.`);
-    }
     const old = previousByKey.get(item.record.key);
     const assetId = old?.id ?? crypto.randomUUID();
     const path = `${user.id}/${cloudProjectId}/media/${crypto.randomUUID()}-${item.record.kind}`;
