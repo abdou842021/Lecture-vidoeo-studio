@@ -659,3 +659,20 @@ test("cloud restore stages media before replacing the previous local cache", asy
   assert.match(restore, /catch \(reason\)[\s\S]*?clearProjectMedia\(restoreLocalId\)/);
   assert.doesNotMatch(restore, /clearProjectMedia\(previousLocalId\);\s*const nextScenes/);
 });
+
+
+test("motion keyframes, narration gain, fades, transition timing and caption themes reach Remotion export", async () => {
+  const editor = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const types = await readFile(new URL("../video-engine/remotion/types.ts", import.meta.url), "utf8");
+  const composition = await readFile(new URL("../video-engine/remotion/EducationalVideo.tsx", import.meta.url), "utf8");
+  const renderer = await readFile(new URL("../video-engine/render-long-lecture.mjs", import.meta.url), "utf8");
+  for (const field of ["motionKeyframes", "audioVolume", "audioFadeInFrames", "audioFadeOutFrames", "transitionDurationFrames", "captionTheme"]) {
+    assert.ok(editor.includes(field), "editor must expose and persist " + field);
+    assert.ok(types.includes(field), "typed scene model must include " + field);
+    assert.ok(renderer.includes(field), "render mapper must preserve " + field);
+  }
+  assert.match(composition, /interpolate\(motionProgress, motionInput/);
+  assert.match(composition, /<SceneAudio src=\{audioSrc\} scene=\{scene\} \/>/);
+  assert.match(composition, /scene\.captionTheme === "highlight"/);
+  assert.match(editor, /MOTION & PLAYBACK/);
+});
