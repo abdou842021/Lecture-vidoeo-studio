@@ -1002,3 +1002,16 @@ Adapted the useful Concat-inspired finishing controls to the destination's exist
 - Regression coverage verifies the settings remain represented across the editor, typed scene model, and Remotion export path.
 
 These are code-level integrations. Real browser interaction and visual comparison of the rendered result remain part of final acceptance.
+
+
+## Additional editor integration — multitrack timeline
+
+The useful multitrack editing pattern from the separate Concat-inspired review branch has now been adapted into the canonical Lecture Video migration branch rather than leaving it isolated in a second PR.
+
+- Added a switch between the existing compact timeline and a four-lane view for video scenes, titles/overlays, timed captions and narration.
+- The multitrack view is bound to the real editor scene list: selecting a clip selects that scene, drag-and-drop reorders scenes through the existing validated editor transaction, and the duration controls commit scene-duration changes through the same transaction path.
+- Added Alt+Left / Alt+Right keyboard scene reordering, zoom controls, a playback-position marker, and English/Arabic labels.
+- Duration changes are bounded to the renderer's 30-minute scene limit. Multitrack styles are scoped so they do not alter the compact timeline's existing clip styles.
+- Regression coverage checks the view wiring, selection, drag/drop reorder, duration updates, playback marker, keyboard shortcuts, styles and translations.
+
+This is a scene-aligned multitrack representation, not an independent arbitrary audio/video clip compositor: each lane reflects the selected scene's existing media and timing. Browser pointer/touch acceptance and visual inspection on desktop/mobile remain outstanding.
