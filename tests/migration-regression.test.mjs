@@ -676,3 +676,14 @@ test("motion keyframes, narration gain, fades, transition timing and caption the
   assert.match(composition, /scene\.captionTheme === "highlight"/);
   assert.match(editor, /MOTION & PLAYBACK/);
 });
+
+
+test("new motion and playback controls have English and Arabic interface labels", async () => {
+  const i18n = await readFile(new URL("../lib/i18n.tsx", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  for (const key of ["motionPlayback", "startScale", "endScale", "endHorizontal", "endVertical", "narrationVolume", "fadeInFrames", "fadeOutFrames", "transitionFrames", "captionStyle", "captionSolid", "captionOutline", "captionHighlight"]) {
+    assert.match(i18n, new RegExp("\\b" + key + ":"));
+    assert.match(page, new RegExp('t\\("' + key + '"\\)'));
+  }
+  assert.match(i18n, /motionPlayback: "الحركة وتشغيل الصوت"/);
+});
