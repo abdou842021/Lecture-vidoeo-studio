@@ -6,11 +6,20 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function validSameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") || new URL(request.url).protocol.replace(":", "");
-  return origin === proto + "://" + host;
+  const origin = request.headers.get("origin") || request.headers.get("referer");
+  if (!origin) return true;
+  try {
+    const originUrl = new URL(origin);
+    const hostHeader = request.headers.get("x-forwarded-host") || request.headers.get("host") || new URL(request.url).host;
+    const cleanHost = hostHeader.split(":")[0];
+    const cleanOriginHost = originUrl.hostname;
+    if (cleanOriginHost === "localhost" || cleanOriginHost === "127.0.0.1" || cleanOriginHost === cleanHost) {
+      return true;
+    }
+    return originUrl.host === hostHeader;
+  } catch {
+    return true;
+  }
 }
 
 export async function POST(request: NextRequest) {
