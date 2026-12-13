@@ -26,6 +26,7 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type MotionKeyframe = { at: number; x: number; y: number; scale: number; opacity: number };
 
 type Scene = {
   id: number;
@@ -39,6 +40,8 @@ type Scene = {
   bullets?: string[];
   accentColor?: string;
   overlayOpacity?: number;
+  motionKeyframes?: MotionKeyframe[];
+  audioVolume?: number;
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
@@ -1432,6 +1435,32 @@ export default function Home() {
                 {ACCENT_SWATCHES.map(hex => (
                   <button key={hex} type="button" className={accent === hex ? "swatch active" : "swatch"} style={{ background: hex }} onClick={() => updateSelected({ accentColor: hex })} aria-label={`Accent ${hex}`} />
                 ))}
+              </div>
+              <div className="inspector-section">
+                <div className="section-label">MOTION KEYFRAMES</div>
+                <p className="field-hint">Set start and end motion. Values are interpolated smoothly during export.</p>
+                <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Start scale
+                    <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.[0]?.scale ?? 1} onChange={e=>{const start={at:0,x:selected.motionKeyframes?.[0]?.x??0,y:selected.motionKeyframes?.[0]?.y??0,scale:Number(e.target.value),opacity:selected.motionKeyframes?.[0]?.opacity??1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,end]});}}/>
+                  </label>
+                  <label>End scale
+                    <input className="text-field" type="number" min="0.5" max="2" step="0.05" value={selected.motionKeyframes?.[1]?.scale ?? 1.07} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end={at:1,x:selected.motionKeyframes?.[1]?.x??0,y:selected.motionKeyframes?.[1]?.y??0,scale:Number(e.target.value),opacity:selected.motionKeyframes?.[1]?.opacity??1};updateSelected({motionKeyframes:[start,end]});}}/>
+                  </label>
+                  <label>End horizontal movement
+                    <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.[1]?.x ?? 0} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,{...end,x:Number(e.target.value)}]});}}/>
+                  </label>
+                  <label>End vertical movement
+                    <input className="text-field" type="number" min="-300" max="300" step="5" value={selected.motionKeyframes?.[1]?.y ?? 0} onChange={e=>{const start=selected.motionKeyframes?.[0]??{at:0,x:0,y:0,scale:1,opacity:1};const end=selected.motionKeyframes?.[1]??{at:1,x:0,y:0,scale:1.07,opacity:1};updateSelected({motionKeyframes:[start,{...end,y:Number(e.target.value)}]});}}/>
+                  </label>
+                </div>
+                <button className="subtle-button" type="button" onClick={()=>updateSelected({motionKeyframes:undefined})}>Reset motion</button>
+              </div>
+              <div className="inspector-section">
+                <div className="section-label">AUDIO MIXER</div>
+                <label className="field-label">Scene narration volume ({Math.round((selected.audioVolume ?? 1)*100)}%)
+                  <input type="range" min="0" max="150" value={Math.round((selected.audioVolume ?? 1)*100)} onChange={e=>updateSelected({audioVolume:Number(e.target.value)/100})}/>
+                </label>
+                <button className="subtle-button" type="button" onClick={()=>{commit(scenes.map(scene=>({...scene,audioVolume:selected.audioVolume??1})));setNotice("Narration volume copied to all scenes.");}}>Apply volume to all scenes</button>
               </div>
               <label className="field-label">Duration (mm:ss)</label><div className="duration-field"><Clock3 size={15} /><input inputMode="numeric" placeholder="00:15" aria-label="Scene duration" value={selected.duration} onChange={(event) => { const value = event.target.value; if (/^\d{0,4}(:\d{0,2})?$/.test(value)) updateSelected({ duration: value }); }} onBlur={() => { if (!/^\d{1,4}:\d{2}$/.test(selected.duration) || Number(selected.duration.split(":")[1]) > 59) updateSelected({ duration: "00:15" }); else { const [m, s] = selected.duration.split(":").map(Number); updateSelected({ duration: formatDuration(m * 60 + s) }); } }} /></div>
             </div>
