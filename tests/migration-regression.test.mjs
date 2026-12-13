@@ -710,3 +710,12 @@ test("multitrack timeline is integrated with real editor scene selection, reorde
     assert.ok(i18n.includes(key + ":"), "missing translation " + key);
   }
 });
+
+
+test("multitrack zoom labels are translated and clip duration respects the renderer's 30-minute limit", async () => {
+  const i18n = await readFile(new URL("../lib/i18n.tsx", import.meta.url), "utf8");
+  const timeline = await readFile(new URL("../components/AdvancedTimeline.tsx", import.meta.url), "utf8");
+  for (const key of ["zoomIn", "zoomOut"]) assert.ok(i18n.includes(key + ":"), "missing translation " + key);
+  assert.match(timeline, /Math\.min\(1800, Math\.max\(1,/);
+  assert.match(timeline, /Math\.min\(1800, Math\.round\(total\)\)/);
+});
