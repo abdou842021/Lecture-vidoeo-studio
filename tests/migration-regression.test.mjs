@@ -614,3 +614,34 @@ test("cloud save preflight rejects invalid snapshots before cloud writes", () =>
     /scene that no longer exists/i,
   );
 });
+
+
+test("portable manifests preserve full media attribution and credit links", () => {
+  const mediaScene = scene({
+    mediaSrc: "https://cdn.example.test/lesson-image.jpg",
+    mediaType: "image",
+    assetName: "Plant cell illustration",
+    assetAuthor: "Science Artist",
+    assetAuthorUrl: "https://creator.example.test/profile",
+    assetProvider: "Pexels",
+    assetSourceUrl: "https://www.pexels.com/photo/example",
+    assetLicense: "Pexels license",
+    assetLicenseUrl: "https://www.pexels.com/license/",
+  });
+  const manifest = buildVideoProjectManifest({ title: "Biology", scenes: [mediaScene] });
+  assert.equal(manifest.scenes[0].assetName, "Plant cell illustration");
+  assert.equal(manifest.scenes[0].assetAuthor, "Science Artist");
+  assert.equal(manifest.scenes[0].assetAuthorUrl, "https://creator.example.test/profile");
+  assert.equal(manifest.scenes[0].assetProvider, "Pexels");
+  assert.equal(manifest.scenes[0].assetSourceUrl, "https://www.pexels.com/photo/example");
+  assert.equal(manifest.scenes[0].assetLicense, "Pexels license");
+  assert.equal(manifest.scenes[0].assetLicenseUrl, "https://www.pexels.com/license/");
+  const credits = buildVideoMediaCredits([{
+    creator: "Science Artist", provider: "Pexels", license: "Pexels license",
+    sourceUrl: "https://www.pexels.com/photo/example",
+    authorUrl: "https://creator.example.test/profile",
+    licenseUrl: "https://www.pexels.com/license/",
+  }]);
+  assert.match(credits, /Creator URL: https:\/\/creator\.example\.test\/profile/);
+  assert.match(credits, /License URL: https:\/\/www\.pexels\.com\/license\//);
+});
