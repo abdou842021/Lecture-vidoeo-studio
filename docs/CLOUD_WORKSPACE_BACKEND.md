@@ -1,90 +1,44 @@
-# Lecture Video Studio — Supabase cloud workspace
+# Lecture Video Studio — destination cloud workspace
 
-## Active database selected by the user
+## Provisioning state
 
-The user requested reusing the existing Supabase database and adapting it to the destination application rather than creating a second project.
+The application code contains a target-native Supabase client, cloud project library, private asset upload/restore flow, and an additive schema migration. **A separate Lecture Video Studio Supabase project has not yet been provisioned and verified.** The app must remain unconfigured for cloud sync until that destination-owned project is supplied.
 
-- Supabase project: `Lecture Studio`
-- Project ref: `wmjbsrrwscudaniloaou`
-- Region: `eu-west-1`
-- Status at last check: `ACTIVE_HEALTHY`
-- Project URL: `https://wmjbsrrwscudaniloaou.supabase.co`
-- The LectureCraft source repository's `supabase/config.toml` references this same project. The database is therefore shared with the source project until the source is retired. No tables, existing buckets, or rows were dropped.
-- The database was empty of application data at inspection: zero Auth users, projects, scenes, assets, and source-file records.
+Do not use the LectureCraft source project's Supabase project or credentials for Lecture Video Studio. The source project is shared with the legacy application and is not an acceptable destination backend.
 
-## Existing destination schema verified
+A previous setup record identified project ref `wmjbsrrwscudaniloaou` as shared by both repositories and recorded an additive `lecture-video-private` bucket creation there. That project must not be treated as destination-owned or used for new Lecture Video data. No existing tables, buckets, rows, or source files were intentionally deleted. Do not make further changes to that shared project as part of this migration.
 
-All twelve public application tables already existed and had RLS enabled:
+## Target-native implementation already present on the migration branch
 
-- `projects`
-- `scenes`
-- `assets`
-- `source_files`
-- `render_jobs`
-- `job_events`
-- `project_analyses`
-- `scene_layers`
-- `diagrams`
-- `subtitle_tracks`
-- `narration_tracks`
-- `project_versions`
+- `lib/supabase-browser.ts` creates a browser client only when a URL and public publishable/anon key are configured.
+- `lib/cloud-projects.ts` implements owner-authenticated project list/save/load/delete, scene persistence, source-file handling, private media upload, signed URL restoration, and cleanup.
+- `components/CloudConnectionPanel.tsx` and `components/CloudProjectLibrary.tsx` provide connection, project-library, migration, upload, and restore UI.
+- `supabase/migrations/202612120001_lecture_video_cloud_workspace.sql` defines the destination schema additions, owner-scoped RLS, and private `lecture-video-private` storage bucket.
+- Object paths are owner-scoped. Persist storage paths, not expiring signed URLs. Never expose a service-role key in browser code or Git.
 
-Owner policies were present for each table. Composite foreign keys enforce that scene/layer/asset records remain attached to their parent project and owner. Existing storage bucket `studio-files` and its policies were preserved.
+These are code and schema preparations. They do not prove that an independent backend exists, that its migration has been applied, or that live authentication and cross-device restore have passed.
 
-## Private storage added for the target
+## Configuration contract
 
-An additive migration, `lecture_video_private_storage_bucket`, was applied successfully on 2026-12-12:
-
-- Private bucket: `lecture-video-private`
-- Public access: disabled
-- Maximum object size: 50 MiB
-- MIME allowlist: PDF, DOC/DOCX, PPTX, TXT/Markdown, JPEG/PNG/WebP, MP3/WAV/MP4 audio, MP4/WebM video
-- Four Storage policies: authenticated owner-folder SELECT, INSERT, UPDATE, DELETE. The first path segment must equal `auth.uid()::text`.
-- Existing `studio-files` bucket remains unchanged.
-
-The project was rechecked after migration: bucket exists and is private, all four policies exist, all twelve public tables still have RLS enabled, and Supabase security/performance/health issue checks returned no findings.
-
-## Destination client contract
-
-The destination browser client uses:
+The current client expects these environment variables:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-The legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` remains a compatibility fallback. A service-role/secret key must never be placed in browser code or committed to Git.
+It also accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` as a compatibility fallback. Configure only the URL and public publishable/anon key from the new Lecture Video Studio-owned project in the destination hosting project's environment/secrets. Never put a service-role key or provider secret in a `NEXT_PUBLIC_` variable.
 
-The private Storage object paths are owner-scoped, for example:
+No hosting provider other than the user's existing Lovable-hosted workflow is part of this migration. Do not create, configure, or deploy a Render service.
 
-- `{auth.uid()}/{project_id}/media/{uuid}-{kind}.{ext}`
-- `{auth.uid()}/{project_id}/sources/{uuid}-{safe-file-name}`
+## Required completion gates
 
-Store durable object paths, never signed URLs. Generate short-lived signed URLs only when restoring or rendering media.
+1. Create a separate Supabase project for Lecture Video Studio; do not reuse the LectureCraft project.
+2. Apply the destination migration to that new project only, after reviewing the SQL against its existing schema.
+3. Add the new project's URL and public key to the destination hosting environment; do not commit values to Git.
+4. Configure the production authentication callback/redirect allowlist and provision the intended owner account through Supabase Auth.
+5. Verify OTP sign-in and session persistence.
+6. Verify create, save, list, update, restore, and delete for multiple projects.
+7. Verify source-document upload and private image/audio/video upload, signed delivery, and cleanup.
+8. Verify two-user isolation for both database rows and Storage objects.
+9. Verify cross-device restore and retry behavior, plus attribution metadata round-trip.
 
-## Render connection status
-
-The Render service `lecture-video-studio` (`srv-dcb7h93rjlhs73cadsg0`, free plan) has these two environment variables saved by a merge-only update:
-
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-
-No deployment was triggered by the environment update. The values become active on the next deployment. No service-role key or other secret was copied.
-
-Important: Render currently deploys destination `main` at commit `0732dd7822a952354c23c86283a94cbcfbbed64e`. The cloud client, cloud project library, and cloud project UI are currently on PR #8's migration branch, not yet on the deployed `main`. Therefore the database is prepared and Render variables are saved, but the currently live website is not yet executing cloud save/restore. Integrate PR #8 into `main`, deploy it, then perform authenticated browser verification before claiming the live application is connected.
-
-## Auth account and live acceptance still required
-
-The database currently has zero Auth users. The target's cloud sign-in flow is configured to prevent open public account creation. Provision the intended owner account through Supabase Auth (invite/create the account in the Dashboard) and allowlist the production callback URL before testing email OTP. Do not bypass this by writing directly to `auth.users`.
-
-After deployment, verify:
-1. Email OTP sign-in and session persistence on the deployed domain.
-2. Create, save, list, update, restore, and delete a cloud project.
-3. Upload and restore a source document and private image/audio/video assets.
-4. Cross-user isolation with two independent test accounts (each must be unable to read or modify the other's rows or files).
-5. Cross-device restore and interrupted/retried bulk migration.
-6. Attribution metadata round-trip for provider, creator, source URL, license and license URL.
-
-## Merge and deployment gate
-
-The migration branch's code head `aace76edf7d3387627b4df5eac36516105121773` passed both Build check and Video/Audio E2E verification. A later documentation-only commit records this Supabase/Render state; its fresh CI was pending at last inspection. The PR is one commit behind `main`, currently diverged/unmergeable, and remains draft/open. Resolve the merge-base/conflicts and rerun CI before merge and production deployment.
-
-The existing source project remains unchanged. Do not delete the source repository or its connected Supabase configuration until the destination is merged, deployed, and passes the live acceptance checks above.
+Until these checks pass, describe cloud sync as implemented in code but awaiting independent backend provisioning and live acceptance—not as a completed production integration.
