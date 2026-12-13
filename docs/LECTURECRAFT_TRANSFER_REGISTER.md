@@ -990,3 +990,15 @@ Remaining acceptance work is still required for browser-level export/import roun
 Cloud media restoration now writes downloaded scene media, narration and background music into a fresh temporary local project ID. The editor switches to that staged project only after all media have been downloaded and persisted. The previous stable cloud-restore cache is cleared only after the new project has been handed to the editor; on failure, only the temporary staging cache and its object URLs are cleaned. This prevents a failed restore from deleting the user's previous local media before the replacement is ready.
 
 A regression test protects the ordering of staging, editor handoff, old-cache cleanup and failure cleanup. Live authenticated cloud restore still awaits provisioning of the separate destination Supabase project.
+
+
+## Motion and audio finishing batch — 2026-12-13
+
+Adapted the useful Concat-inspired finishing controls to the destination's existing editor and Remotion renderer rather than copying the source branch wholesale:
+- Per-scene motion keyframes with bounded start/end scale and horizontal/vertical movement, interpolated during MP4 rendering.
+- Per-scene narration gain plus fade-in/fade-out envelopes.
+- Adjustable scene transition duration and three caption treatments (solid, outline, highlight).
+- The editor exposes these settings in the scene inspector; render input normalization clamps values before rendering.
+- Regression coverage verifies the settings remain represented across the editor, typed scene model, and Remotion export path.
+
+These are code-level integrations. Real browser interaction and visual comparison of the rendered result remain part of final acceptance.
