@@ -262,7 +262,9 @@ test("cloud project library saves and restores owner-scoped scenes and private m
   assert.ok(cloud.includes('updateCloudSourceExtraction'));
   assert.ok(cloud.includes('deleteCloudSourceFile'));
   assert.ok(library.includes('"/api/documents/extract"'));
-  assert.ok(library.includes("saveProjectMedia(nextLocalId"));
+  assert.ok(library.includes('saveProjectMedia(restoreLocalId, "scene-media"'));
+  assert.ok(library.includes("onRestore({"));
+  assert.ok(library.includes("await clearProjectMedia(previousLocalId)"), "previous restore cache is cleared only after the new media set is staged");
   assert.ok(library.includes("deleteCloudProject"));
   assert.ok(library.includes("View extracted text"));
   assert.ok(library.includes("migrateAllLocalProjects"));
