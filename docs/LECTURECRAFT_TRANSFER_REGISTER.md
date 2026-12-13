@@ -983,3 +983,10 @@ The shared Remotion scene type now carries the full stock-media attribution fiel
 Regression coverage verifies that all attribution fields survive portable manifest construction and that the credits artifact includes both creator and license URLs. The editor's existing dedicated manifest and credits downloads already retained these fields; this closes the parity gap in the shared export-artifact helpers used by other integrations.
 
 Remaining acceptance work is still required for browser-level export/import round trips and real provider attribution verification; this code change does not claim those external checks have been performed.
+
+
+### Cloud restore made failure-safe
+
+Cloud media restoration now writes downloaded scene media, narration and background music into a fresh temporary local project ID. The editor switches to that staged project only after all media have been downloaded and persisted. The previous stable cloud-restore cache is cleared only after the new project has been handed to the editor; on failure, only the temporary staging cache and its object URLs are cleaned. This prevents a failed restore from deleting the user's previous local media before the replacement is ready.
+
+A regression test protects the ordering of staging, editor handoff, old-cache cleanup and failure cleanup. Live authenticated cloud restore still awaits provisioning of the separate destination Supabase project.
