@@ -17,8 +17,8 @@ type ProviderConfig = {
 function providers(): ProviderConfig[] {
   const available: Record<string, ProviderConfig> = {
     groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile" },
-    gemini: { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.8-flash" },
-    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-4.7" }
+    gemini: { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-2.5-flash" },
+    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-2-latest" }
   };
   const order = (process.env.AI_PROVIDER_ORDER || "groq,gemini,grok")
     .split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
