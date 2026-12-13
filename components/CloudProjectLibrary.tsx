@@ -101,25 +101,25 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
   }
   async function openProject(project: CloudProjectSummary) {
     setBusy("open"); setError(""); setMessage("");
-    const nextLocalId = `cloud-${project.id}`;
+    const previousLocalId = `cloud-${project.id}`;
+    const restoreLocalId = `${previousLocalId}-restore-${crypto.randomUUID()}`;
     const createdUrls: string[] = [];
     try {
       const restored = await loadCloudProject(project.id);
-      await clearProjectMedia(nextLocalId);
       const nextScenes: CloudScene[] = [];
       for (const scene of restored.scenes) {
         const next = { ...scene };
         if (typeof scene.assetUrl === "string" && /^https:\/\//i.test(scene.assetUrl)) {
           const kind = scene.kind === "video" ? "video/mp4" : "image/jpeg";
           const file = await restoreFile(scene.assetUrl, `${scene.title || "scene"}-media`, kind);
-          await saveProjectMedia(nextLocalId, "scene-media", file, scene.id);
+          await saveProjectMedia(restoreLocalId, "scene-media", file, scene.id);
           const localMediaUrl = URL.createObjectURL(file);
           next.assetUrl = localMediaUrl;
           createdUrls.push(localMediaUrl);
         }
         if (typeof scene.ttsAudioUrl === "string" && /^https:\/\//i.test(scene.ttsAudioUrl)) {
           const file = await restoreFile(scene.ttsAudioUrl, `${scene.title || "scene"}-narration.mp3`, "audio/mpeg");
-          await saveProjectMedia(nextLocalId, "scene-audio", file, scene.id);
+          await saveProjectMedia(restoreLocalId, "scene-audio", file, scene.id);
           const localAudioUrl = URL.createObjectURL(file);
           next.ttsAudioUrl = localAudioUrl;
           next.ttsAudioFileName = file.name;
@@ -130,10 +130,10 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
       let backgroundMusicFile: File | undefined;
       if (restored.backgroundMusicUrl) {
         backgroundMusicFile = await restoreFile(restored.backgroundMusicUrl, "background-music", "audio/mpeg");
-        await saveProjectMedia(nextLocalId, "music", backgroundMusicFile);
+        await saveProjectMedia(restoreLocalId, "music", backgroundMusicFile);
       }
       onRestore({
-        localProjectId: nextLocalId,
+        localProjectId: restoreLocalId,
         cloudProjectId: restored.id,
         name: restored.name,
         aspectRatio: restored.aspectRatio,
@@ -143,10 +143,13 @@ export default function CloudProjectLibrary({ localProjectId, cloudProjectId, sn
         backgroundMusicFile,
         sourceFilesCount: restored.sourceFiles.length
       });
+      // The new media set is fully staged before the editor switches projects. Only now
+      // may the previous stable cloud-restore cache be cleared.
+      await clearProjectMedia(previousLocalId).catch(() => undefined);
       setMessage(`Opened "${restored.name}" from cloud. ${restored.sourceFiles.length} source file(s) are available in the cloud record.`);
     } catch (reason) {
       for (const url of createdUrls) URL.revokeObjectURL(url);
-      await clearProjectMedia(nextLocalId).catch(() => undefined);
+      await clearProjectMedia(restoreLocalId).catch(() => undefined);
       setError(reason instanceof Error ? reason.message : "Cloud project restore failed.");
     } finally { setBusy(null); }
   }
