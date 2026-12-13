@@ -64,6 +64,14 @@ export type VideoScene = {
   audioSrc?: string;
   mediaSrc?: string;
   mediaType?: "image" | "video";
+  /** Portable source attribution; never contains temporary or signed media URLs. */
+  assetName?: string;
+  assetAuthor?: string;
+  assetAuthorUrl?: string;
+  assetProvider?: string;
+  assetSourceUrl?: string;
+  assetLicense?: string;
+  assetLicenseUrl?: string;
   captions?: CaptionCue[];
   showCaptions?: boolean;
   transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
