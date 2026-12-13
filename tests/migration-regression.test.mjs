@@ -701,6 +701,7 @@ test("multitrack timeline is integrated with real editor scene selection, reorde
   assert.ok(page.includes("elapsedMs={"));
   assert.ok(page.includes("commit(reordered)"));
   assert.ok(timeline.includes("onDragStart"));
+  assert.ok(timeline.includes("aria-keyshortcuts=\"Alt+ArrowLeft Alt+ArrowRight\""));
   assert.ok(timeline.includes("onDrop"));
   assert.ok(timeline.includes("onSelectScene(scene.id)"));
   assert.ok(timeline.includes("onDurationChange(id, timecode"));
