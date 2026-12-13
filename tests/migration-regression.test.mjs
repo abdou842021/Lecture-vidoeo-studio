@@ -565,3 +565,14 @@ test("lecture intake preserves all supported source formats and rejects unsuppor
   assert.ok(packageJson.includes('"mammoth"'));
   assert.ok(packageJson.includes('"pdfjs-dist"'));
 });
+
+test("cloud project restore validates scene payloads and clamps project settings before changing editor state", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const restore = page.slice(page.indexOf("function handleCloudProjectRestore"), page.indexOf("function deleteSavedProject"));
+  assert.match(restore, /validateImportedEditorScenes\(candidate\)/);
+  assert.match(restore, /Cloud project was not opened because its scene data is invalid/);
+  assert.match(restore, /\["16:9", "9:16", "1:1"\]\.includes\(project\.aspectRatio\)/);
+  assert.match(restore, /Math\.max\(0, Math\.min\(0\.8, project\.musicVolume\)\)/);
+  assert.match(restore, /setScenes\(restoredScenes\)/);
+  assert.match(restore, /setActiveScene\(restoredScenes\[0\]\.id\)/);
+});
