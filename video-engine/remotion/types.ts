@@ -14,6 +14,7 @@ export type SceneLayout =
   | "quote-spotlight"
   | "recap-checklist";
 export type AspectRatio = "16:9" | "9:16" | "1:1";
+export type MotionKeyframe = { at: number; x: number; y: number; scale: number; opacity: number };
 
 export type SceneVisualLayer = {
   id: string;
@@ -57,6 +58,12 @@ export type VideoScene = {
   themeId?: "clear-light" | "calm-blue" | "high-contrast" | "dark-lecture";
   accent?: string;
   overlayOpacity?: number;
+  motionKeyframes?: MotionKeyframe[];
+  audioVolume?: number;
+  audioFadeInFrames?: number;
+  audioFadeOutFrames?: number;
+  transitionDurationFrames?: number;
+  captionTheme?: "solid" | "outline" | "highlight";
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
