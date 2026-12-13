@@ -30,10 +30,10 @@ type Props = {
 
 function seconds(value: string) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(value);
-  return match ? Math.max(1, Number(match[1]) * 60 + Number(match[2])) : 15;
+  return match ? Math.min(1800, Math.max(1, Number(match[1]) * 60 + Number(match[2]))) : 15;
 }
 function timecode(total: number) {
-  const safe = Math.max(1, Math.min(59999, Math.round(total)));
+  const safe = Math.max(1, Math.min(1800, Math.round(total)));
   return String(Math.floor(safe / 60)).padStart(2, "0") + ":" + String(safe % 60).padStart(2, "0");
 }
 
