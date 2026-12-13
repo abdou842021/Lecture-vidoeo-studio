@@ -972,3 +972,14 @@ This entry supersedes any earlier statement in this register or pull-request des
 - After independent backend provisioning, apply the migration only to that new project and complete OTP, RLS, private Storage, cross-device restore, and two-user isolation tests.
 
 The source repository remains untouched. No source files are eligible for deletion until every relevant destination behavior is implemented and accepted.
+
+
+## Additional parity batch — 2026-12-13
+
+### Portable media attribution strengthened
+
+The shared Remotion scene type now carries the full stock-media attribution fields (asset name, creator and creator URL, provider, source URL, license and license URL). The reusable portable manifest builder exports those fields while continuing to exclude temporary media URLs and local storage paths. The reusable media-credits builder now includes creator and license links where supplied.
+
+Regression coverage verifies that all attribution fields survive portable manifest construction and that the credits artifact includes both creator and license URLs. The editor's existing dedicated manifest and credits downloads already retained these fields; this closes the parity gap in the shared export-artifact helpers used by other integrations.
+
+Remaining acceptance work is still required for browser-level export/import round trips and real provider attribution verification; this code change does not claim those external checks have been performed.
