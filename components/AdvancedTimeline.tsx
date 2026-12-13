@@ -74,7 +74,15 @@ export default function AdvancedTimeline({
             onDrop={event => { event.preventDefault(); if (dragId !== null) onReorder(dragId, scene.id); setDragId(null); }}
             onDragEnd={() => setDragId(null)}
             onClick={() => onSelectScene(scene.id)}
-            onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectScene(scene.id); } }}
+            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+            onKeyDown={event => {
+              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectScene(scene.id); return; }
+              if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+                event.preventDefault();
+                const targetIndex = index + (event.key === "ArrowLeft" ? -1 : 1);
+                if (targetIndex >= 0 && targetIndex < scenes.length) onReorder(scene.id, scenes[targetIndex]!.id);
+              }
+            }}
             className={"advanced-clip " + kind + "-clip " + (activeScene === scene.id ? "is-active " : "") + (dragId === scene.id ? "is-dragging" : "")}
             style={{ width, flexBasis: width }}
             title={scene.title + " · " + scene.duration}
