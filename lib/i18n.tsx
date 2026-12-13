@@ -119,6 +119,19 @@ const en = {
   stockLibrary: "Free stock library",
   voiceAllScenes: "Voice all scenes (Natural TTS)",
   generatingVoices: "Generating voices…",
+  motionPlayback: "Motion & playback",
+  startScale: "Start scale",
+  endScale: "End scale",
+  endHorizontal: "End horizontal movement",
+  endVertical: "End vertical movement",
+  narrationVolume: "Narration volume",
+  fadeInFrames: "Fade in (frames)",
+  fadeOutFrames: "Fade out (frames)",
+  transitionFrames: "Transition (frames)",
+  captionStyle: "Caption style",
+  captionSolid: "Solid",
+  captionOutline: "Outline",
+  captionHighlight: "Highlight",
 } as const;
 
 export type TKey = keyof typeof en;
@@ -240,6 +253,19 @@ const ar: Record<TKey, string> = {
   stockLibrary: "مكتبة الوسائط المجانية",
   voiceAllScenes: "توليد التعليق الصوتي لكل المشاهد",
   generatingVoices: "جارٍ توليد الأصوات…",
+  motionPlayback: "الحركة وتشغيل الصوت",
+  startScale: "مقياس البداية",
+  endScale: "مقياس النهاية",
+  endHorizontal: "الحركة الأفقية النهائية",
+  endVertical: "الحركة الرأسية النهائية",
+  narrationVolume: "مستوى صوت التعليق",
+  fadeInFrames: "تدرّج دخول الصوت (إطارات)",
+  fadeOutFrames: "تدرّج خروج الصوت (إطارات)",
+  transitionFrames: "مدة الانتقال (إطارات)",
+  captionStyle: "نمط الترجمة",
+  captionSolid: "مصمت",
+  captionOutline: "محدّد بإطار",
+  captionHighlight: "مميّز",
 };
 
 export type Lang = "en" | "ar";
