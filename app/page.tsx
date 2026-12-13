@@ -739,15 +739,38 @@ export default function Home() {
     backgroundMusicFile?: File;
     sourceFilesCount: number;
   }) {
-    const restoredScenes = project.scenes as unknown as Scene[];
+    let restoredScenes: Scene[] = initialScenes;
+    try {
+      if (project.scenes.length) {
+        const candidate = project.scenes as unknown as Scene[];
+        validateImportedEditorScenes(candidate);
+        restoredScenes = candidate;
+      }
+    } catch (error) {
+      setNotice(error instanceof Error
+        ? `Cloud project was not opened because its scene data is invalid: ${error.message}`
+        : "Cloud project was not opened because its scene data is invalid.");
+      return;
+    }
+
+    const safeName = typeof project.name === "string" && project.name.trim()
+      ? project.name.trim().slice(0, 200)
+      : "Restored educational video";
+    const safeAspectRatio: AspectRatio = ["16:9", "9:16", "1:1"].includes(project.aspectRatio)
+      ? project.aspectRatio
+      : "16:9";
+    const safeMusicVolume = Number.isFinite(project.musicVolume)
+      ? Math.max(0, Math.min(0.8, project.musicVolume))
+      : 0.18;
+
     setCurrentProjectId(project.localProjectId);
     setCloudProjectId(project.cloudProjectId);
-    setProjectName(project.name);
-    setAspectRatio(project.aspectRatio);
-    setShowCaptions(project.showCaptions);
-    setMusicVolume(project.musicVolume);
-    setScenes(restoredScenes.length ? restoredScenes : initialScenes);
-    setActiveScene((restoredScenes[0] || initialScenes[0]).id);
+    setProjectName(safeName);
+    setAspectRatio(safeAspectRatio);
+    setShowCaptions(project.showCaptions !== false);
+    setMusicVolume(safeMusicVolume);
+    setScenes(restoredScenes);
+    setActiveScene(restoredScenes[0].id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
     setBgMusicFile(project.backgroundMusicFile);
@@ -755,7 +778,8 @@ export default function Home() {
     setHistory([]);
     setFuture([]);
     setShowProjectsModal(false);
-    setNotice(`Restored "${project.name}" from your private cloud library. ${project.sourceFilesCount} source document(s) remain available in the cloud record.`);
+    const sourceCount = Number.isFinite(project.sourceFilesCount) ? Math.max(0, project.sourceFilesCount) : 0;
+    setNotice(`Restored "${safeName}" from your private cloud library. ${sourceCount} source document(s) remain available in the cloud record.`);
   }
 
   function deleteSavedProject(rec: SavedProjectRecord) {
