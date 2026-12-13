@@ -481,9 +481,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         >
           <div
             style={{
-              background: "rgba(9, 15, 29, 0.86)",
-              color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.18)",
+              background: scene.captionTheme === "outline" ? "rgba(9,15,29,0.28)" : scene.captionTheme === "highlight" ? accent : "rgba(9, 15, 29, 0.86)",
+              color: scene.captionTheme === "highlight" ? "#101827" : "#ffffff",
+              border: scene.captionTheme === "outline" ? "2px solid rgba(255,255,255,0.88)" : "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
               padding: "13px 24px",
               fontSize: portrait ? 26 : 30,
@@ -491,7 +491,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               lineHeight: 1.45,
               textAlign: "center",
               maxWidth: "92%",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.35)"
+              boxShadow: scene.captionTheme === "outline" ? "0 3px 16px rgba(0,0,0,0.4)" : "0 10px 30px rgba(0,0,0,0.35)",
+              textShadow: scene.captionTheme === "outline" ? "0 2px 5px rgba(0,0,0,0.95)" : undefined
             }}
           >
             {caption}
