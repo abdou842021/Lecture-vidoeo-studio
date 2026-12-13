@@ -11,6 +11,7 @@ import type { CloudScene } from "@/lib/cloud-projects";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import SceneLayerInspector from "@/components/SceneLayerInspector";
 import SceneClipContextMenu, { type SceneClipAction } from "@/components/SceneClipContextMenu";
+import AdvancedTimeline from "@/components/AdvancedTimeline";
 import StudioWorkspaceNav, { type StudioWorkspace } from "@/components/StudioWorkspaceNav";
 import type { SceneVisualLayer } from "@/video-engine/remotion/types";
 import { normalizeSceneLayers } from "@/lib/scene-layer-editor";
@@ -255,6 +256,7 @@ export default function Home() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [zoom, setZoom] = useState(68);
   const [timelineZoom, setTimelineZoom] = useState(68);
+  const [timelineView, setTimelineView] = useState<"compact" | "multitrack">("compact");
   const [trimPreview, setTrimPreview] = useState<{ sceneId: number; duration: string } | null>(null);
   const [clipContextMenu, setClipContextMenu] = useState<{ sceneId: number; x: number; y: number } | null>(null);
   const trimGestureRef = useRef<{ sceneId: number; pointerId: number; startX: number; originalDuration: string; previewDuration: string } | null>(null);
@@ -967,6 +969,25 @@ export default function Home() {
     if (cancelled || gesture.previewDuration === gesture.originalDuration) return;
     commit(scenes.map((scene) => scene.id === gesture.sceneId ? { ...scene, duration: gesture.previewDuration } : scene));
     setNotice(`Scene duration changed to ${gesture.previewDuration}.`);
+  }
+
+ 
+  function reorderTimelineScenes(draggedId: number, targetId: number) {
+    if (draggedId === targetId) return;
+    const from = scenes.findIndex((scene) => scene.id === draggedId);
+    const to = scenes.findIndex((scene) => scene.id === targetId);
+    if (from < 0 || to < 0) return;
+    const reordered = [...scenes];
+    const moved = reordered.splice(from, 1)[0];
+    if (!moved) return;
+    reordered.splice(to, 0, moved);
+    commit(reordered);
+    setActiveScene(draggedId);
+    setNotice("Scene order updated.");
+  }
+
+  function changeTimelineSceneDuration(sceneId: number, nextDuration: string) {
+    commit(scenes.map((scene) => scene.id === sceneId ? { ...scene, duration: nextDuration } : scene));
   }
 
   function copyLocalSceneMediaToId(source: Scene, newSceneId: number): string | undefined {
@@ -2730,10 +2751,12 @@ export default function Home() {
         </aside>
       </div>
 
-      <section className="timeline-panel">
+      <section className={timelineView === "multitrack" ? "timeline-panel multitrack-mode" : "timeline-panel"}>
         <div className="timeline-header">
           <div className="timeline-title"><Film size={16} /><strong>Timeline</strong><span className="timeline-badge">EDIT</span><span className="timeline-total">{scenes.length} scenes · {duration}</span></div>
           <div className="timeline-actions">
+            <button className={timelineView === "compact" ? "icon-button small active" : "icon-button small"} aria-pressed={timelineView === "compact"} title={t("timelineCompact")} onClick={() => setTimelineView("compact")}><Film size={14} /></button>
+            <button className={timelineView === "multitrack" ? "icon-button small active" : "icon-button small"} aria-pressed={timelineView === "multitrack"} title={t("timelineMultitrack")} onClick={() => setTimelineView("multitrack")}><Layers3 size={14} /></button>
             <button className="icon-button small" title="Split selected scene" onClick={splitSelectedScene}><Scissors size={15} /></button>
             <button className="icon-button small" title="Merge with next scene" onClick={mergeWithNextScene} disabled={activeIndex >= scenes.length - 1}><Merge size={15} /></button>
             <button className="icon-button small" title="Attach narration audio" onClick={() => audioRef.current?.click()}><Music2 size={15} /></button>
@@ -2742,6 +2765,18 @@ export default function Home() {
             <button className="icon-button small" title="Zoom in timeline" onClick={() => setTimelineZoom((value) => Math.min(200, value + 5))}><ZoomIn size={15} /></button>
           </div>
         </div>
+        {timelineView === "multitrack" ? (
+          <AdvancedTimeline
+            scenes={scenes}
+            activeScene={activeScene}
+            zoom={timelineZoom}
+            elapsedMs={scenes.slice(0, activeIndex).reduce((sum, scene) => sum + durationSeconds(scene.duration) * 1000, 0) + sceneElapsedSec * 1000}
+            onZoomChange={setTimelineZoom}
+            onSelectScene={setActiveScene}
+            onReorder={reorderTimelineScenes}
+            onDurationChange={changeTimelineSceneDuration}
+          />
+        ) : (
         <div className="timeline-body">
           <div className="track-labels"><div><Film size={14} /> Video</div><div><Captions size={14} /> Captions</div><div><FileAudio size={14} /> Audio</div></div>
           <div className="tracks">
@@ -2751,6 +2786,7 @@ export default function Home() {
             <div className="track-row audio-track" style={{ minWidth: timelineWidth }}>{scenes.map((scene) => <button key={scene.id} className="audio-clip" style={{ flex: `0 0 ${timelineClipWidth(scene)}px` }} onClick={() => setActiveScene(scene.id)}><AudioLines size={14} />{scene.ttsVoice || (scene.kind === "audio" ? scene.assetName : "") || "No voice"}<span>{scene.ttsAudioUrl ? "Synced" : "—"}</span></button>)}</div>
           </div>
         </div>
+        )}
       </section>
 
       {clipContextMenu && (() => {
