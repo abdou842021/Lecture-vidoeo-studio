@@ -257,8 +257,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         padding: portrait ? "8% 7% 16%" : "6.5% 7.5% 11.5%",
         fontFamily: font,
         justifyContent: "center",
-        opacity,
-        transform: `scale(${scale})`,
+        opacity: opacity * motionOpacity,
+        transform: `translate(${motionX}px, ${motionY}px) scale(${scale * motionScale})`,
         clipPath
       }}
     >
