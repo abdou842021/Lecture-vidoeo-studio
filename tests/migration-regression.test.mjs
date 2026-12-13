@@ -674,7 +674,7 @@ test("motion keyframes, narration gain, fades, transition timing and caption the
   assert.match(composition, /interpolate\(motionProgress, motionInput/);
   assert.match(composition, /<SceneAudio src=\{audioSrc\} scene=\{scene\} \/>/);
   assert.match(composition, /scene\.captionTheme === "highlight"/);
-  assert.match(editor, /MOTION & PLAYBACK/);
+  assert.match(editor, /t\("motionPlayback"\)/);
 });
 
 
