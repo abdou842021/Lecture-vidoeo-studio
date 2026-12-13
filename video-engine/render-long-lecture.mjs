@@ -12,6 +12,11 @@ const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
   ? Math.max(1, Math.min(2, configuredConcurrency))
   : 1;
 
+function clampNumber(value, min, max, fallback = min) {
+  const number = Number(value);
+  return Math.min(max, Math.max(min, Number.isFinite(number) ? number : fallback));
+}
+
 function sanitizeLayers(input) {
   if (!Array.isArray(input)) return undefined;
   const clamp = (value, min, max, fallback = min) => {
@@ -129,12 +134,12 @@ function toVideoScene(scene, index, showCaptions = true) {
     overlayOpacity: Number.isFinite(Number(scene.overlayOpacity)) ? Number(scene.overlayOpacity) : undefined,
     motionKeyframes: Array.isArray(scene.motionKeyframes) ? scene.motionKeyframes.slice(0, 12).flatMap((key) => {
       if (!key || typeof key !== "object") return [];
-      return [{ at: clamp(key.at, 0, 1), x: clamp(key.x, -1000, 1000), y: clamp(key.y, -1000, 1000), scale: clamp(key.scale, 0.1, 4, 1), opacity: clamp(key.opacity, 0, 1, 1) }];
+      return [{ at: clampNumber(key.at, 0, 1), x: clampNumber(key.x, -1000, 1000), y: clampNumber(key.y, -1000, 1000), scale: clampNumber(key.scale, 0.1, 4, 1), opacity: clampNumber(key.opacity, 0, 1, 1) }];
     }) : undefined,
-    audioVolume: clamp(scene.audioVolume, 0, 1.5, 1),
-    audioFadeInFrames: Math.round(clamp(scene.audioFadeInFrames, 0, 180)),
-    audioFadeOutFrames: Math.round(clamp(scene.audioFadeOutFrames, 0, 180)),
-    transitionDurationFrames: Math.round(clamp(scene.transitionDurationFrames, 1, 90, 18)),
+    audioVolume: clampNumber(scene.audioVolume, 0, 1.5, 1),
+    audioFadeInFrames: Math.round(clampNumber(scene.audioFadeInFrames, 0, 180)),
+    audioFadeOutFrames: Math.round(clampNumber(scene.audioFadeOutFrames, 0, 180)),
+    transitionDurationFrames: Math.round(clampNumber(scene.transitionDurationFrames, 1, 90, 18)),
     captionTheme: ["solid", "outline", "highlight"].includes(String(scene.captionTheme)) ? scene.captionTheme : "solid",
     fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
     textAlign: ["start", "center"].includes(String(scene.textAlign)) ? String(scene.textAlign) : undefined,
