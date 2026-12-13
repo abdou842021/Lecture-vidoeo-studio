@@ -645,3 +645,15 @@ test("portable manifests preserve full media attribution and credit links", () =
   assert.match(credits, /Creator URL: https:\/\/creator\.example\.test\/profile/);
   assert.match(credits, /License URL: https:\/\/www\.pexels\.com\/license\//);
 });
+
+
+test("cloud restore stages media before replacing the previous local cache", async () => {
+  const library = await readFile(new URL("../components/CloudProjectLibrary.tsx", import.meta.url), "utf8");
+  const restore = library.slice(library.indexOf("async function openProject"), library.indexOf("async function uploadSource"));
+  assert.match(restore, /const restoreLocalId = .*crypto\.randomUUID\(\)/);
+  assert.ok(restore.indexOf("loadCloudProject(project.id)") < restore.indexOf("saveProjectMedia(restoreLocalId"));
+  assert.ok(restore.indexOf("saveProjectMedia(restoreLocalId") < restore.indexOf("onRestore({"));
+  assert.ok(restore.indexOf("onRestore({") < restore.indexOf("clearProjectMedia(previousLocalId)"));
+  assert.match(restore, /catch \(reason\)[\s\S]*?clearProjectMedia\(restoreLocalId\)/);
+  assert.doesNotMatch(restore, /clearProjectMedia\(previousLocalId\);\s*const nextScenes/);
+});
