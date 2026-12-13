@@ -42,6 +42,10 @@ type Scene = {
   overlayOpacity?: number;
   motionKeyframes?: MotionKeyframe[];
   audioVolume?: number;
+  audioFadeInFrames?: number;
+  audioFadeOutFrames?: number;
+  transitionDurationFrames?: number;
+  captionTheme?: "solid" | "outline" | "highlight";
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
@@ -1457,6 +1461,23 @@ export default function Home() {
               </div>
               <div className="inspector-section">
                 <div className="section-label">AUDIO MIXER</div>
+                <div className="director-grid" style={{gridTemplateColumns:"1fr 1fr"}}>
+                  <label>Fade in (frames)
+                    <input className="text-field" type="number" min="0" max="180" step="5" value={selected.audioFadeInFrames ?? 12} onChange={e=>updateSelected({audioFadeInFrames:Math.max(0,Math.min(180,Number(e.target.value)||0))})}/>
+                  </label>
+                  <label>Fade out (frames)
+                    <input className="text-field" type="number" min="0" max="180" step="5" value={selected.audioFadeOutFrames ?? 12} onChange={e=>updateSelected({audioFadeOutFrames:Math.max(0,Math.min(180,Number(e.target.value)||0))})}/>
+                  </label>
+                </div>
+                <label className="field-label">Caption appearance
+                  <select className="studio-select" value={selected.captionTheme ?? "solid"} onChange={e=>updateSelected({captionTheme:e.target.value as Scene["captionTheme"]})}>
+                    <option value="solid">Solid readable panel</option><option value="outline">Outlined text</option><option value="highlight">Highlighted words</option>
+                  </select>
+                </label>
+                <label className="field-label">Transition duration (frames)
+                  <input className="text-field" type="number" min="1" max="90" value={selected.transitionDurationFrames ?? 18} onChange={e=>updateSelected({transitionDurationFrames:Math.max(1,Math.min(90,Number(e.target.value)||18))})}/>
+                </label>
+
                 <label className="field-label">Scene narration volume ({Math.round((selected.audioVolume ?? 1)*100)}%)
                   <input type="range" min="0" max="150" value={Math.round((selected.audioVolume ?? 1)*100)} onChange={e=>updateSelected({audioVolume:Number(e.target.value)/100})}/>
                 </label>
