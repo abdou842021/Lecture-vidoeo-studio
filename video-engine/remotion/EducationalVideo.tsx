@@ -200,7 +200,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const portrait = height > width;
-  const transitionProgress = interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [0, 1], {
+  const transitionFrames = Math.max(1, Math.min(90, scene.transitionDurationFrames ?? 18));
+  const transitionProgress = interpolate(frame, [0, Math.min(transitionFrames, scene.durationInFrames / 3)], [0, 1], {
     extrapolateRight: "clamp"
   });
   const opacity = scene.transition === "fade" ? transitionProgress : 1;
@@ -531,7 +532,7 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
           <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
             <>
               <SceneVisual scene={scene} index={index} />
-              {audioSrc ? <Audio src={audioSrc} volume={Math.max(0, Math.min(1.5, scene.audioVolume ?? 1))} /> : null}
+              {audioSrc ? <Audio src={audioSrc} volume={(frame) => { const base = Math.max(0, Math.min(1.5, scene.audioVolume ?? 1)); const fadeIn = Math.max(0, scene.audioFadeInFrames ?? 0); const fadeOut = Math.max(0, scene.audioFadeOutFrames ?? 0); const inGain = fadeIn ? Math.min(1, frame / fadeIn) : 1; const outGain = fadeOut ? Math.min(1, Math.max(0, (scene.durationInFrames - frame) / fadeOut)) : 1; return base * inGain * outGain; }} /> : null}
             </>
           </Sequence>
         );
