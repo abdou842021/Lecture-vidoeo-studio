@@ -273,7 +273,7 @@ async function main() {
     const syncedSec = Math.ceil(dur);
     scene.audioSrc = `/e2e-audio/scene-${i + 1}.mp3`;
     scene.audioDurationSec = dur;
-    scene.duration = `00:${String(syncedSec).padStart(2, "0")}`;
+    scene.duration = `${String(Math.floor(syncedSec / 60)).padStart(2, "0")}:${String(syncedSec % 60).padStart(2, "0")}`;
     scene.captions = tts.timings.reduce((acc, w, idx, arr) => {
       const last = acc[acc.length - 1];
       if (!last || last.words.length >= 6 || /[.!?]$/.test(w.text) || idx === arr.length - 1) {

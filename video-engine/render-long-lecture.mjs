@@ -6,8 +6,12 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 
 const FPS = 30;
-const MAX_CHUNK_SECONDS = 300;
+const configuredChunkSeconds = Number(process.env.RENDER_CHUNK_MAX_SEC);
+const MAX_CHUNK_SECONDS = Number.isInteger(configuredChunkSeconds) && configuredChunkSeconds >= 5 && configuredChunkSeconds <= 300
+  ? configuredChunkSeconds
+  : 300;
 const configuredConcurrency = Number(process.env.RENDER_CONCURRENCY || 1);
+const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE?.trim() || undefined;
 const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
   ? Math.max(1, Math.min(2, configuredConcurrency))
   : 1;
@@ -27,7 +31,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? explicitBullets
     : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
   const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
-  const diagramType = ["flowchart", "comparison", "timeline", "cards"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))
@@ -47,6 +51,13 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
     : 0;
   const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
+  const mediaType = (() => {
+    if (scene.kind === "audio" || !scene.assetUrl) return undefined;
+    const src = String(scene.assetUrl).split(/[?#]/)[0].toLowerCase();
+    if (/\.(mp4|webm|mov|m4v)$/.test(src)) return "video";
+    if (/\.(jpe?g|png|webp|gif|svg|avif)$/.test(src)) return "image";
+    return scene.kind === "video" ? "video" : "image";
+  })();
 
   return {
     id: String(scene.id ?? index + 1),
@@ -67,9 +78,12 @@ function toVideoScene(scene, index, showCaptions = true) {
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
-    mediaType: scene.kind === "video" ? "video" : scene.kind !== "audio" && scene.assetUrl ? "image" : undefined,
+    mediaType,
     captions,
-    showCaptions,
+    showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
+    narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
+    audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,
+    audioFadeOutSec: Number.isFinite(Number(scene.audioFadeOutSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeOutSec))) : undefined,
     transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
 }
@@ -152,7 +166,8 @@ async function main() {
       const composition = await selectComposition({
         serveUrl,
         id: "EducationalVideo",
-        inputProps
+        inputProps,
+        ...(browserExecutable ? { browserExecutable } : {})
       });
       const chunkPath = path.join(temporaryDirectory, "part-" + String(index + 1).padStart(4, "0") + ".mp4");
       console.log("Rendering segment " + (index + 1) + "/" + chunks.length + " (" + chunk.length + " scenes)...");
@@ -165,6 +180,7 @@ async function main() {
         audioBitrate: "128k",
         outputLocation: chunkPath,
         inputProps,
+        ...(browserExecutable ? { browserExecutable } : {}),
         concurrency: RENDER_CONCURRENCY,
         onProgress: ({ progress }) => {
           const overall = 10 + ((index + Math.max(0, Math.min(1, progress))) / chunks.length) * 76;
@@ -181,7 +197,7 @@ async function main() {
       await fs.copyFile(chunkPaths[0], finalPath);
     } else {
       const concatFile = path.join(temporaryDirectory, "segments.txt");
-      const concatLines = chunkPaths.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'");
+      const concatLines = chunkPaths.map((file) => "file '" + file.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'");
       await fs.writeFile(concatFile, concatLines.join(String.fromCharCode(10)) + String.fromCharCode(10), "utf8");
       console.log("Joining rendered segments into one continuous MP4...");
       // Re-encode audio cleanly across concat boundaries to eliminate AAC frame clicks/stutter.
@@ -210,6 +226,12 @@ async function main() {
       const musicPath = path.resolve(String(project.backgroundMusicPath));
       await fs.access(musicPath);
       const musicVol = Math.max(0.05, Math.min(0.8, Number(project.musicVolume ?? 0.18)));
+      const fadeInSec = Math.max(0, Math.min(30, Number(project.musicFadeInSec ?? 0) || 0));
+      const fadeOutSec = Math.max(0, Math.min(30, Number(project.musicFadeOutSec ?? 0) || 0));
+      const totalSceneSec = scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0) / FPS;
+      const fadeInChain = fadeInSec > 0 ? `,afade=t=in:st=0:d=${fadeInSec}` : "";
+      const fadeOutChain = fadeOutSec > 0 ? `,afade=t=out:st=${Math.max(0, totalSceneSec - fadeOutSec).toFixed(2)}:d=${fadeOutSec}` : "";
+      const fadeChain = `${fadeInChain}${fadeOutChain}`;
       const outputParts = path.parse(finalPath);
       const mixedPath = path.join(outputParts.dir, outputParts.name + ".with-music" + outputParts.ext);
       console.log("PROGRESS: 93");
@@ -217,14 +239,14 @@ async function main() {
       if (hasSceneAudio) {
         await run("ffmpeg", [
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
-          "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
+          "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}${fadeChain}[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
           "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
         ]);
       } else {
         await run("ffmpeg", [
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
-          "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}[aout]`,
+          "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}${fadeChain}[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
           "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
         ]);

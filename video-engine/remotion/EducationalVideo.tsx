@@ -98,21 +98,45 @@ const DiagramBlock: React.FC<{
   };
 
   if (mode === "comparison") {
+    const half = Math.max(1, Math.ceil(items.length / 2));
+    const columns = [
+      { label: "A", values: items.slice(0, half), offset: 0 },
+      { label: "B", values: items.slice(half), offset: half }
+    ].filter((column) => column.values.length);
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 18, marginTop: 30 }}>
-        {items.map((item, i) => (
+        {columns.map((column) => (
           <div
-            key={`${i}-${item.slice(0, 24)}`}
+            key={column.label}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: `2px solid ${column.values.some((_, i) => column.offset + i === activeStep) ? accent : accent + "66"}`,
               borderRadius: 18,
-              background: i === activeStep ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.07)",
-              padding: 20,
-              ...itemAnim(i)
+              background: "rgba(255,255,255,0.07)",
+              padding: 20
             }}
           >
-            <div style={{ color: accent, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>{i % 2 === 0 ? "A" : "B"} · {i + 1}</div>
-            <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 600, lineHeight: 1.35 }}>{item}</div>
+            <div style={{ color: accent, fontSize: 22, fontWeight: 800, marginBottom: 12 }}>{column.label}</div>
+            <div style={{ display: "grid", gap: 10 }}>
+              {column.values.map((value, i) => {
+                const globalIndex = column.offset + i;
+                return (
+                  <div
+                    key={`${globalIndex}-${value.slice(0, 24)}`}
+                    style={{
+                      background: globalIndex === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.05)",
+                      borderRadius: 12,
+                      padding: "12px 14px",
+                      fontSize: portrait ? 23 : 25,
+                      fontWeight: 600,
+                      lineHeight: 1.35,
+                      ...itemAnim(globalIndex)
+                    }}
+                  >
+                    {value}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ))}
       </div>
@@ -120,23 +144,54 @@ const DiagramBlock: React.FC<{
   }
 
   if (mode === "timeline") {
+    const parseEntry = (item: string) => {
+      const match = /^([^:—–-]{1,32})\s*[:—–-]\s*(.+)$/.exec(item.trim());
+      return match && match[2].trim().length >= 2
+        ? { label: match[1].trim(), text: match[2].trim() }
+        : { label: `#${items.indexOf(item) + 1}`, text: item };
+    };
+    if (!portrait) {
+      return (
+        <div style={{ position: "relative", zIndex: 2, marginTop: 54 }}>
+          <div style={{ position: "absolute", top: 11, left: "8%", right: "8%", height: 4, borderRadius: 4, background: accent + "88" }} />
+          <div style={{ display: "flex", gap: 16 }}>
+            {items.map((item, i) => {
+              const entry = parseEntry(item);
+              const isActive = i === activeStep;
+              return (
+                <div key={`${i}-${item.slice(0, 24)}`} style={{ flex: 1, position: "relative", textAlign: "center", ...itemAnim(i) }}>
+                  <div style={{ position: "absolute", top: 2, left: "50%", transform: "translateX(-50%)", width: 26, height: 26, borderRadius: "50%", background: isActive ? accent : "#102342", border: `4px solid ${accent}` }} />
+                  <div style={{ marginTop: 44, background: isActive ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)", border: isActive ? `1px solid ${accent}` : "1px solid transparent", borderRadius: 14, padding: "14px 12px", minHeight: 118 }}>
+                    <div style={{ color: accent, fontWeight: 800, fontSize: 19, marginBottom: 6 }}>{entry.label}</div>
+                    <div style={{ fontSize: 23, fontWeight: 600, lineHeight: 1.35 }}>{entry.text}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 14, marginTop: 28, borderInlineStart: `4px solid ${accent}`, paddingInlineStart: 22 }}>
-        {items.map((item, i) => (
-          <div
-            key={`${i}-${item.slice(0, 24)}`}
-            style={{
-              background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
-              border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
-              borderRadius: 14,
-              padding: "14px 18px",
-              ...itemAnim(i)
-            }}
-          >
-            <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>#{i + 1}</span>
-            <span style={{ fontSize: portrait ? 24 : 26, fontWeight: 600 }}>{item}</span>
-          </div>
-        ))}
+        {items.map((item, i) => {
+          const entry = parseEntry(item);
+          return (
+            <div
+              key={`${i}-${item.slice(0, 24)}`}
+              style={{
+                background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
+                border: i === activeStep ? `1px solid ${accent}` : "1px solid transparent",
+                borderRadius: 14,
+                padding: "14px 18px",
+                ...itemAnim(i)
+              }}
+            >
+              <span style={{ color: accent, fontWeight: 800, fontSize: 18, marginInlineEnd: 10 }}>{entry.label}</span>
+              <span style={{ fontSize: 24, fontWeight: 600 }}>{entry.text}</span>
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -159,6 +214,118 @@ const DiagramBlock: React.FC<{
           >
             <div style={{ color: accent, fontSize: 16, fontWeight: 800, marginBottom: 6 }}>KEY CARD {i + 1}</div>
             {item}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (mode === "concept-map") {
+    const half = Math.max(1, Math.ceil(items.length / 2));
+    const left = items.slice(0, half);
+    const right = items.slice(half);
+    const satellite = (value: string, globalIndex: number) => (
+      <div
+        key={`${globalIndex}-${value.slice(0, 24)}`}
+        style={{
+          border: `2px solid ${globalIndex === activeStep ? accent : accent + "66"}`,
+          borderRadius: 16,
+          background: globalIndex === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
+          padding: "14px 16px",
+          fontSize: portrait ? 23 : 25,
+          fontWeight: 600,
+          lineHeight: 1.35,
+          ...itemAnim(globalIndex)
+        }}
+      >
+        {value}
+      </div>
+    );
+    const center = (
+      <div
+        style={{
+          border: `3px solid ${accent}`,
+          borderRadius: 20,
+          background: "rgba(255,255,255,0.14)",
+          boxShadow: `0 0 34px ${accent}33`,
+          padding: "22px 20px",
+          textAlign: "center",
+          flex: portrait ? undefined : 0.9
+        }}
+      >
+        <div style={{ fontSize: portrait ? 25 : 29, fontWeight: 800, lineHeight: 1.35 }}>{scene.subtitle || scene.title}</div>
+      </div>
+    );
+    if (portrait) {
+      return (
+        <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 16, marginTop: 30 }}>
+          {center}
+          <div style={{ display: "grid", gap: 12 }}>{items.map((value, i) => satellite(value, i))}</div>
+        </div>
+      );
+    }
+    return (
+      <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: 16, marginTop: 34 }}>
+        <div style={{ flex: 1, display: "grid", gap: 12 }}>{left.map((value, i) => satellite(value, i))}</div>
+        <div style={{ color: accent, fontSize: 36 }}>{rtl ? "←" : "→"}</div>
+        {center}
+        <div style={{ color: accent, fontSize: 36 }}>{rtl ? "←" : "→"}</div>
+        <div style={{ flex: 1, display: "grid", gap: 12 }}>{right.map((value, i) => satellite(value, half + i))}</div>
+      </div>
+    );
+  }
+
+  if (mode === "table") {
+    const rows = scene.bullets.slice(0, 6).map((item) => item.split("|").map((cell) => cell.trim()));
+    const cols = Math.max(1, ...rows.map((row) => row.length));
+    return (
+      <div style={{ position: "relative", zIndex: 2, marginTop: 30, border: `2px solid ${accent}88`, borderRadius: 16, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <tbody>
+            {rows.map((row, rowIndex) => (
+              <tr key={`${rowIndex}-${row[0]?.slice(0, 16) ?? ""}`}>
+                {Array.from({ length: cols }).map((_, colIndex) => (
+                  <td
+                    key={colIndex}
+                    style={{
+                      padding: "14px 16px",
+                      borderBottom: rowIndex < rows.length - 1 ? `1px solid ${accent}44` : undefined,
+                      borderInlineEnd: colIndex < cols - 1 ? `1px solid ${accent}44` : undefined,
+                      background: rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
+                      fontSize: portrait ? 20 : 23,
+                      fontWeight: rowIndex === 0 && rows.length > 1 ? 800 : 600,
+                      lineHeight: 1.4
+                    }}
+                  >
+                    {row[colIndex] ?? ""}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (mode === "chart") {
+    const data = scene.bullets.slice(0, 6).map((item, idx) => {
+      const match = /^(.+?)[:=]\s*(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(item.trim());
+      if (match) {
+        return { label: match[1].trim(), value: Math.abs(Number(match[2].replace(",", "."))), raw: match[2], unit: match[3]?.trim() ?? "" };
+      }
+      return { label: item, value: idx + 1, raw: String(idx + 1), unit: "" };
+    });
+    const maxValue = Math.max(1, ...data.map((entry) => entry.value));
+    return (
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 16, marginTop: 32 }}>
+        {data.map((entry, i) => (
+          <div key={`${i}-${entry.label.slice(0, 24)}`} style={{ display: "flex", flexDirection: portrait ? "column" : "row", alignItems: portrait ? "stretch" : "center", gap: portrait ? 6 : 14, ...itemAnim(i) }}>
+            <div style={{ width: portrait ? undefined : 230, flexShrink: 0, fontSize: portrait ? 22 : 24, fontWeight: 700, lineHeight: 1.3 }}>{entry.label}</div>
+            <div style={{ flex: 1, height: 30, borderRadius: 999, background: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
+              <div style={{ width: `${Math.max(2, (entry.value / maxValue) * 100)}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
+            </div>
+            <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{entry.raw}{entry.unit ? ` ${entry.unit}` : ""}</div>
           </div>
         ))}
       </div>
@@ -512,6 +679,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
 };
 
 export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) => {
+  const { fps } = useVideoConfig();
   let cursor = 0;
   return (
     <AbsoluteFill style={{ backgroundColor: "#0b1730" }}>
@@ -519,11 +687,21 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
         const from = cursor;
         cursor += Math.max(1, scene.durationInFrames);
         const audioSrc = resolveRemotionSrc(scene.audioSrc);
+        const baseVolume = Math.max(0, Math.min(1, scene.narrationVolume ?? 1));
+        const fadeInFrames = Math.max(0, Math.round((scene.audioFadeInSec ?? 0) * fps));
+        const fadeOutFrames = Math.max(0, Math.round((scene.audioFadeOutSec ?? 0) * fps));
+        const durationFrames = Math.max(1, scene.durationInFrames);
+        const volumeAtFrame = (frame: number) => {
+          let volume = baseVolume;
+          if (fadeInFrames > 0) volume *= Math.min(1, Math.max(0, frame / fadeInFrames));
+          if (fadeOutFrames > 0) volume *= Math.min(1, Math.max(0, (durationFrames - frame) / fadeOutFrames));
+          return Math.max(0, Math.min(1, volume));
+        };
         return (
-          <Sequence key={scene.id} from={from} durationInFrames={Math.max(1, scene.durationInFrames)}>
+          <Sequence key={scene.id} from={from} durationInFrames={durationFrames}>
             <>
               <SceneVisual scene={scene} index={index} />
-              {audioSrc ? <Audio src={audioSrc} /> : null}
+              {audioSrc ? <Audio src={audioSrc} volume={volumeAtFrame} /> : null}
             </>
           </Sequence>
         );

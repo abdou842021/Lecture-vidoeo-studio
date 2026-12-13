@@ -20,7 +20,7 @@ export type ProducedScene = {
   duration: string;
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
   visualText: string;
   bullets?: string[];
   description: string;
@@ -164,7 +164,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
-    "diagramType (optional if diagram: flowchart, comparison, timeline, cards), " +
+    "diagramType (optional if diagram: flowchart, comparison, timeline, cards, concept-map, table (bullets as rows with | cell separators), chart (bullets as 'Label: value')), " +
     "visualText (short impactful on-screen headline, max 10 words), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
@@ -224,7 +224,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const layout: ProducedSceneLayout = ALLOWED_LAYOUTS.has(rawLayout)
       ? rawLayout
       : idx === 0 ? "hero-title" : kind === "diagram" ? "diagram-visual" : "split-media";
-    const diagramType = ["flowchart", "comparison", "timeline", "cards"].includes(String(raw.diagramType))
+    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart"].includes(String(raw.diagramType))
       ? (String(raw.diagramType) as ProducedScene["diagramType"])
       : undefined;
     const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : "navy";
@@ -272,38 +272,57 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
     await runPool(draftScenes, 3, async (scene) => {
-      if (scene.kind === "diagram" && !useAiImages) return;
       try {
-        if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
+        const generateAiImage = async () => {
+          if (!scene.imagePrompt) return;
           const generated = await generateCloudflareImage(scene.imagePrompt);
           scene.kind = "image";
           scene.generatedImageId = generated.imageId;
           scene.assetUrl = `/api/media/generated/${generated.imageId}`;
           scene.assetName = `${scene.title} (AI)`;
           scene.assetProvider = "Cloudflare Workers AI";
+        };
+
+        // Diagram scenes are programmatic visuals: never replace them with a
+        // stock photo. An AI illustration is generated only when explicitly
+        // enabled, exactly as before.
+        if (scene.kind === "diagram") {
+          if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
+            await generateAiImage();
+          }
           return;
         }
+
+        // Stock first: ready-made free media (Unsplash/Pixabay/Pexels when
+        // configured, Wikimedia Commons/Openverse keyless) costs no image
+        // generation quota. Cloudflare AI images are generated only when no
+        // suitable stock asset was found for the scene.
+        let matched = null;
         if (autoMedia && scene.mediaQuery) {
-          const matched = await findBestStockMedia({
+          matched = await findBestStockMedia({
             query: scene.mediaQuery,
             preferredKind: scene.preferredMedia,
             usedUrls
           });
-          if (matched) {
-            scene.kind = matched.kind;
-            if (scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist") {
-              // Keep layout but allow background/split media
-            } else {
-              scene.layout = "split-media";
-            }
-            scene.assetName = matched.title;
-            scene.assetUrl = matched.mediaUrl;
-            scene.assetSourceUrl = matched.sourceUrl;
-            scene.assetProvider = matched.provider;
-            scene.assetLicense = matched.license;
-            scene.assetLicenseUrl = matched.licenseUrl;
-            scene.assetAuthor = matched.author;
+        }
+        if (matched) {
+          scene.kind = matched.kind;
+          if (scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist") {
+            // Keep layout but allow background/split media
+          } else {
+            scene.layout = "split-media";
           }
+          scene.assetName = matched.title;
+          scene.assetUrl = matched.mediaUrl;
+          scene.assetSourceUrl = matched.sourceUrl;
+          scene.assetProvider = matched.provider;
+          scene.assetLicense = matched.license;
+          scene.assetLicenseUrl = matched.licenseUrl;
+          scene.assetAuthor = matched.author;
+          return;
+        }
+        if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
+          await generateAiImage();
         }
       } catch (err) {
         warnings.push(`Media matching skipped for "${scene.title}": ${err instanceof Error ? err.message : "unavailable"}`);

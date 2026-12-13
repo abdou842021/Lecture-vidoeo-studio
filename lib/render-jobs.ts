@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -40,6 +40,23 @@ async function persistJob(job: RenderJob) {
     ...publicJob(job),
     outputPath: job.outputPath
   }), "utf8");
+}
+
+async function probeAudioDurationSec(filePath: string): Promise<number | null> {
+  try {
+    const output = await new Promise<string>((resolve, reject) => {
+      execFile(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "format=duration", "-of", "json", filePath],
+        { timeout: 8000 },
+        (err, stdout) => (err ? reject(err) : resolve(stdout))
+      );
+    });
+    const duration = Number.parseFloat((JSON.parse(output) as { format?: { duration?: string } }).format?.duration ?? "");
+    return Number.isFinite(duration) && duration > 0 ? duration : null;
+  } catch {
+    return null;
+  }
 }
 
 export function mayStartRender(ip: string) {
@@ -86,7 +103,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark"];
 
@@ -223,7 +240,10 @@ export async function startRender(
           throw new Error("The uploaded narration file for scene " + String(scene.title ?? scene.id) + " is not audio.");
         }
         const ext = path.extname(attachedAudio.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".mp3";
-        await saveAsset(scene, Buffer.from(await attachedAudio.arrayBuffer()), "audio-" + String(scene.id) + ext, "audioSrc");
+        const audioFilename = "audio-" + String(scene.id) + ext;
+        await saveAsset(scene, Buffer.from(await attachedAudio.arrayBuffer()), audioFilename, "audioSrc");
+        const probed = await probeAudioDurationSec(path.join(assetDir, audioFilename));
+        if (probed) scene.audioDurationSec = probed;
       } else if (isValidAssetId(scene.ttsAudioId)) {
         const ttsItem = await readTtsAudio(scene.ttsAudioId);
         if (!ttsItem) {
@@ -231,6 +251,12 @@ export async function startRender(
         }
         const ttsExt = ttsItem.meta?.mimeType === "audio/wav" ? ".wav" : ".mp3";
         await saveAsset(scene, ttsItem.buffer, "tts-" + String(scene.id) + ttsExt, "audioSrc");
+        if (Number.isFinite(Number(ttsItem.meta?.durationSeconds))) {
+          scene.audioDurationSec = Number(ttsItem.meta?.durationSeconds);
+        } else {
+          const probed = await probeAudioDurationSec(path.join(assetDir, "tts-" + String(scene.id) + ttsExt));
+          if (probed) scene.audioDurationSec = probed;
+        }
       }
 
       if (file) {

@@ -12,7 +12,7 @@ export type GeneratedScene = {
   title: string;
   duration: string;
   kind: "title" | "text" | "diagram" | "image" | "video" | "caption";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
   description: string;
   visualText: string;
   background: string;

@@ -22,7 +22,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -58,6 +58,9 @@ type Scene = {
   narrationRate?: string;
   narrationPitch?: string;
   audioDurationSec?: number;
+  narrationVolume?: number;
+  audioFadeInSec?: number;
+  audioFadeOutSec?: number;
   captions?: CaptionCue[];
   background: string;
   transition: TransitionKind;
@@ -69,6 +72,8 @@ type SavedProjectRecord = {
   aspectRatio: AspectRatio;
   showCaptions: boolean;
   musicVolume: number;
+  musicFadeInSec?: number;
+  musicFadeOutSec?: number;
   quality?: "1080p" | "720p";
   defaultVoice?: string;
   defaultRate?: string;
@@ -177,6 +182,8 @@ export default function Home() {
   const [exportQuality, setExportQuality] = useState<"1080p" | "720p">("1080p");
   const [showCaptions, setShowCaptions] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.18);
+  const [musicFadeInSec, setMusicFadeInSec] = useState(0);
+  const [musicFadeOutSec, setMusicFadeOutSec] = useState(0);
   const [bgMusicFile, setBgMusicFile] = useState<File | undefined>(undefined);
   const [bgMusicUrl, setBgMusicUrl] = useState<string | undefined>(undefined);
   const [bgMusicPlaying, setBgMusicPlaying] = useState(false);
@@ -247,6 +254,14 @@ export default function Home() {
   const nextAudioSrc = nextScene?.ttsAudioUrl || (nextScene?.kind === "audio" ? nextScene.assetUrl : undefined);
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
+  const diagramMode = selected?.diagramType || "flowchart";
+  const chartData = selectedBullets.slice(0, 4).map((item, idx) => {
+    const match = /^(.+?)[:=]\s*(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(item.trim());
+    return match ? { label: match[1].trim(), value: Math.abs(Number(match[2].replace(",", "."))), raw: match[2] } : { label: item, value: idx + 1, raw: String(idx + 1) };
+  });
+  const chartMax = Math.max(1, ...chartData.map((entry) => entry.value));
+  const tableRows = selectedBullets.slice(0, 4).map((item) => item.split("|").map((cell) => cell.trim()));
+  const tableCols = Math.max(1, ...tableRows.map((row) => row.length));
   const resolvedLayout: SceneLayout =
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
@@ -381,6 +396,8 @@ export default function Home() {
           setAspectRatio(chosen.aspectRatio || "16:9");
           setShowCaptions(chosen.showCaptions !== false);
           setMusicVolume(typeof chosen.musicVolume === "number" ? chosen.musicVolume : 0.18);
+          setMusicFadeInSec(typeof chosen.musicFadeInSec === "number" && Number.isFinite(chosen.musicFadeInSec) ? Math.max(0, Math.min(30, chosen.musicFadeInSec)) : 0);
+          setMusicFadeOutSec(typeof chosen.musicFadeOutSec === "number" && Number.isFinite(chosen.musicFadeOutSec) ? Math.max(0, Math.min(30, chosen.musicFadeOutSec)) : 0);
           if (chosen.quality === "720p" || chosen.quality === "1080p") setExportQuality(chosen.quality);
           if (typeof chosen.defaultVoice === "string") setSelectedVoice(chosen.defaultVoice);
           if (typeof chosen.defaultRate === "string") setSelectedRate(chosen.defaultRate);
@@ -400,7 +417,7 @@ export default function Home() {
           const clean = sanitizeScenesForStorage(parsed.scenes);
           const name = typeof parsed.projectName === "string" ? parsed.projectName : "Untitled educational video";
           const initialRec: SavedProjectRecord = {
-            id: "default", name, aspectRatio: "16:9", showCaptions: true, musicVolume: 0.18,
+            id: "default", name, aspectRatio: "16:9", showCaptions: true, musicVolume: 0.18, musicFadeInSec: 0, musicFadeOutSec: 0,
             quality: "1080p", defaultVoice: "auto", defaultRate: "+0%", defaultPitch: "+0Hz",
             scenes: clean, updatedAt: new Date().toISOString()
           };
@@ -427,6 +444,8 @@ export default function Home() {
         aspectRatio,
         showCaptions,
         musicVolume,
+        musicFadeInSec,
+        musicFadeOutSec,
         quality: exportQuality,
         defaultVoice: selectedVoice,
         defaultRate: selectedRate,
@@ -445,7 +464,7 @@ export default function Home() {
       setSaveStatus("error");
       setNotice("Local autosave failed or storage is full. Download a project backup.");
     }
-  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, exportQuality, selectedVoice, selectedRate, selectedPitch, scenes]);
+  }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, musicFadeInSec, musicFadeOutSec, exportQuality, selectedVoice, selectedRate, selectedPitch, scenes]);
 
   useEffect(() => {
     try {
@@ -576,6 +595,8 @@ export default function Home() {
     setAspectRatio(rec.aspectRatio || "16:9");
     setShowCaptions(rec.showCaptions !== false);
     setMusicVolume(typeof rec.musicVolume === "number" ? rec.musicVolume : 0.18);
+    setMusicFadeInSec(typeof rec.musicFadeInSec === "number" && Number.isFinite(rec.musicFadeInSec) ? Math.max(0, Math.min(30, rec.musicFadeInSec)) : 0);
+    setMusicFadeOutSec(typeof rec.musicFadeOutSec === "number" && Number.isFinite(rec.musicFadeOutSec) ? Math.max(0, Math.min(30, rec.musicFadeOutSec)) : 0);
     if (rec.quality === "720p" || rec.quality === "1080p") setExportQuality(rec.quality);
     if (typeof rec.defaultVoice === "string") setSelectedVoice(rec.defaultVoice);
     if (typeof rec.defaultRate === "string") setSelectedRate(rec.defaultRate);
@@ -1085,7 +1106,7 @@ export default function Home() {
 
   function downloadProject() {
     const portableScenes = sanitizeScenesForStorage(scenes);
-    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, defaultVoice: selectedVoice, defaultRate: selectedRate, defaultPitch: selectedPitch, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
+    const payload = { app: "Lecture Studio", schemaVersion: 1, name: projectName, aspectRatio, quality: exportQuality, showCaptions, musicVolume, musicFadeInSec, musicFadeOutSec, defaultVoice: selectedVoice, defaultRate: selectedRate, defaultPitch: selectedPitch, mode: "assisted", scenes: portableScenes, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1110,6 +1131,8 @@ export default function Home() {
         if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
         if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
         if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(1, data.musicVolume)));
+        if (typeof data.musicFadeInSec === "number" && Number.isFinite(data.musicFadeInSec)) setMusicFadeInSec(Math.max(0, Math.min(30, data.musicFadeInSec)));
+        if (typeof data.musicFadeOutSec === "number" && Number.isFinite(data.musicFadeOutSec)) setMusicFadeOutSec(Math.max(0, Math.min(30, data.musicFadeOutSec)));
         if (data.quality === "720p" || data.quality === "1080p") setExportQuality(data.quality);
         if (typeof data.defaultVoice === "string") setSelectedVoice(data.defaultVoice);
         if (typeof data.defaultRate === "string") setSelectedRate(data.defaultRate);
@@ -1160,6 +1183,8 @@ export default function Home() {
         quality: exportQuality,
         showCaptions,
         musicVolume,
+        musicFadeInSec,
+        musicFadeOutSec,
         scenes: portableScenes
       }));
       if (bgMusicFile) {
@@ -1444,11 +1469,60 @@ export default function Home() {
                   <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
                   <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
-                    <div className="canvas-diagram-grid">
-                      {selectedBullets.slice(0, 3).map((b, i) => (
-                        <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
-                      ))}
-                    </div>
+                    diagramMode === "concept-map" ? (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+                        {selectedBullets.slice(0, 2).map((b, i) => <span key={i} className="canvas-diagram-box" style={{ borderColor: accent, padding: "8px 10px" }}><span>{b}</span></span>)}
+                        <span style={{ border: `2px solid ${accent}`, borderRadius: 12, padding: "10px 14px", fontWeight: 800, background: "rgba(255,255,255,.12)" }}>{selected?.title}</span>
+                        {selectedBullets.slice(2, 4).map((b, i) => <span key={i + 2} className="canvas-diagram-box" style={{ borderColor: accent, padding: "8px 10px" }}><span>{b}</span></span>)}
+                      </div>
+                    ) : diagramMode === "table" ? (
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                        <tbody>
+                          {tableRows.map((row, ri) => (
+                            <tr key={ri}>{Array.from({ length: tableCols }).map((_, ci) => (
+                              <td key={ci} style={{ border: `1px solid ${accent}66`, padding: "6px 8px", background: ri === 0 && tableRows.length > 1 ? accent + "33" : "rgba(255,255,255,.06)", fontWeight: ri === 0 && tableRows.length > 1 ? 800 : 600 }}>{row[ci] ?? ""}</td>
+                            ))}</tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : diagramMode === "chart" ? (
+                      <div style={{ display: "grid", gap: 7, width: "100%" }}>
+                        {chartData.map((entry, i) => (
+                          <div key={i} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ minWidth: 92, fontSize: 12, fontWeight: 700 }}>{entry.label}</span>
+                            <span style={{ flex: 1, height: 14, borderRadius: 999, background: "rgba(255,255,255,.12)", overflow: "hidden", display: "block" }}><span style={{ display: "block", height: "100%", width: `${Math.max(3, (entry.value / chartMax) * 100)}%`, background: accent, borderRadius: 999 }} /></span>
+                            <b style={{ color: accent, fontSize: 12, minWidth: 44, textAlign: "right" }}>{entry.raw}</b>
+                          </div>
+                        ))}
+                      </div>
+                    ) : diagramMode === "timeline" ? (
+                      <div style={{ display: "grid", gap: 7, width: "100%", borderInlineStart: `3px solid ${accent}`, paddingInlineStart: 12 }}>
+                        {selectedBullets.slice(0, 3).map((b, i) => (
+                          <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, padding: "7px 10px" }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                        ))}
+                      </div>
+                    ) : diagramMode === "comparison" ? (
+                      <div className="canvas-diagram-grid">
+                        {selectedBullets.slice(0, 4).map((b, i) => (
+                          <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i < 2 ? "A" : "B"}</b><span>{b}</span></div>
+                        ))}
+                      </div>
+                    ) : diagramMode === "cards" ? (
+                      <div className="canvas-diagram-grid">
+                        {selectedBullets.slice(0, 3).map((b, i) => (
+                          <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>KEY {i + 1}</b><span>{b}</span></div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, width: "100%" }}>
+                        {selectedBullets.slice(0, 3).map((b, i, arr) => (
+                          <div key={i} style={{ display: "contents" }}>
+                            <div className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, flex: 1, padding: "9px 8px" }}><b style={{ color: accent }}>{i + 1}</b><span>{b}</span></div>
+                            {i < arr.length - 1 ? <span style={{ color: accent, fontWeight: 800 }}>{selectedRtl ? "←" : "→"}</span> : null}
+                          </div>
+                        ))}
+                      </div>
+                    )
                   ) : resolvedLayout === "recap-checklist" ? (
                     <div className="canvas-checklist">
                       {selectedBullets.slice(0, 3).map((b, i) => (
@@ -1501,9 +1575,12 @@ export default function Home() {
                   <label className="field-label">Diagram layout</label>
                   <select className="studio-select" value={selected.diagramType || "flowchart"} onChange={(event) => updateSelected({ diagramType: event.target.value as DiagramStyle })}>
                     <option value="flowchart">Flowchart (Step → Step)</option>
-                    <option value="comparison">Comparison (A vs B)</option>
-                    <option value="timeline">Timeline (Sequential)</option>
+                    <option value="comparison">Comparison (A vs B columns)</option>
+                    <option value="timeline">Timeline (nodes · dates like 2020: event)</option>
                     <option value="cards">Concept Cards</option>
+                    <option value="concept-map">Concept Map (center + connected ideas)</option>
+                    <option value="table">Data Table (bullets with | separators)</option>
+                    <option value="chart">Bar Chart (bullets like Label: 42)</option>
                   </select>
                 </>
               )}
@@ -1585,6 +1662,25 @@ export default function Home() {
                 </>
               )}
               {selected.ttsVoice && <div className="attached-asset"><AudioLines size={14} /><span>Voice: {selected.ttsVoice} ({selected.audioDurationSec ?? "?"}s)</span></div>}
+              {selected.ttsAudioUrl && (
+                <div>
+                  <label className="field-label">Narration volume ({Math.round((selected.narrationVolume ?? 1) * 100)}%)
+                    <input type="range" min={0} max={100} value={Math.round((selected.narrationVolume ?? 1) * 100)} onChange={(e) => updateSelected({ narrationVolume: Number(e.target.value) / 100 })} />
+                  </label>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Narration fade in (render)
+                      <select className="studio-select" value={String(selected.audioFadeInSec ?? 0)} onChange={(e) => updateSelected({ audioFadeInSec: Number(e.target.value) })}>
+                        <option value="0">None</option><option value="0.5">0.5s</option><option value="1">1s</option><option value="2">2s</option>
+                      </select>
+                    </label>
+                    <label>Narration fade out (render)
+                      <select className="studio-select" value={String(selected.audioFadeOutSec ?? 0)} onChange={(e) => updateSelected({ audioFadeOutSec: Number(e.target.value) })}>
+                        <option value="0">None</option><option value="0.5">0.5s</option><option value="1">1s</option><option value="2">2s</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
 
@@ -1596,9 +1692,23 @@ export default function Home() {
                 <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
               </div>
               {bgMusicFile && (
-                <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
-                  <input type="range" min={5} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
-                </label>
+                <>
+                  <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
+                    <input type="range" min={5} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />
+                  </label>
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Music fade in
+                      <select className="studio-select" value={String(musicFadeInSec)} onChange={(e) => setMusicFadeInSec(Number(e.target.value))}>
+                        <option value="0">None</option><option value="1">1s</option><option value="2">2s</option><option value="4">4s</option>
+                      </select>
+                    </label>
+                    <label>Music fade out
+                      <select className="studio-select" value={String(musicFadeOutSec)} onChange={(e) => setMusicFadeOutSec(Number(e.target.value))}>
+                        <option value="0">None</option><option value="1">1s</option><option value="2">2s</option><option value="4">4s</option>
+                      </select>
+                    </label>
+                  </div>
+                </>
               )}
             </div>
 
@@ -1638,7 +1748,7 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
-      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden />
+      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden onPlay={(event) => { event.currentTarget.volume = selected?.narrationVolume ?? 1; }} />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <audio ref={bgMusicRef} src={bgMusicUrl} preload="metadata" hidden onPlay={() => setBgMusicPlaying(true)} onPause={() => setBgMusicPlaying(false)} onEnded={() => setBgMusicPlaying(false)} />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
@@ -1846,7 +1956,7 @@ export default function Home() {
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
-              <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images (if configured)</label>
+              <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images only if no free stock photo is found (saves generation quota)</label>
             </div>
             <div className="director-actions">
               <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>
