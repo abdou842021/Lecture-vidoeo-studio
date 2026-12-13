@@ -32,6 +32,10 @@ export type VideoScene = {
   overlayOpacity?: number;
   motionKeyframes?: MotionKeyframe[];
   audioVolume?: number;
+  audioFadeInFrames?: number;
+  audioFadeOutFrames?: number;
+  transitionDurationFrames?: number;
+  captionTheme?: "solid" | "outline" | "highlight";
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
