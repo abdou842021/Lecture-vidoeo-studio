@@ -84,6 +84,16 @@ export async function POST(request: Request) {
     });
     const parsed = JSON.parse(result.text.replace(/^\u0060\u0060\u0060(?:json)?\s*/i, "").replace(/\s*\u0060\u0060\u0060$/, ""));
     const pack = validatePack(parsed);
+    // The AI sometimes returns a valid pack with empty sections (outline,
+    // glossary, flashcards, quiz). Fill any empty section from the
+    // deterministic local pack built from the same source so no section
+    // renders blank.
+    const localPack = buildLocalStudyPack(text);
+    if (!pack.outline.length) pack.outline = localPack.outline;
+    if (!pack.glossary.length) pack.glossary = localPack.glossary.map((g) => ({ term: g.term, meaning: g.meaning, context: g.context ?? "" }));
+    if (!pack.flashcards.length) pack.flashcards = localPack.flashcards;
+    if (!pack.quiz.length) pack.quiz = localPack.quiz;
+    if (!pack.mermaid) pack.mermaid = localPack.mermaid;
     return NextResponse.json({ ...pack, provider: result.provider, model: result.model });
     } catch (providerError) {
       const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";

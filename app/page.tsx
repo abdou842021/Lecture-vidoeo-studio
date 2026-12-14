@@ -2621,6 +2621,19 @@ export default function Home() {
                   {row(captioned === scenes.length, `Narration/captions on ${captioned}/${scenes.length} scenes`)}
                   {row(visuals === scenes.length, `Visual (image, video or diagram) on ${visuals}/${scenes.length} scenes${visuals < scenes.length ? " — text-only scenes render as typography cards" : ""}`)}
                   {row(longTitles === 0, longTitles === 0 ? "All scene titles are short" : `${longTitles} scene title(s) are long — consider shortening for timeline navigation`)}
+                  {(() => {
+                    const voices = [...new Set(scenes.map((s) => s.ttsVoice).filter(Boolean))] as string[];
+                    if (!voices.length) return row(false, "No narration voice recorded yet");
+                    const fallback = voices.filter((v) => v.startsWith("google-translate:"));
+                    return row(fallback.length === 0, fallback.length === 0
+                      ? `Actual narration voice: ${voices.join(", ")}`
+                      : `Actual narration voice is the fallback ${fallback.join(", ")} — the selected neural voice was unavailable on this host`);
+                  })()}
+                  {(() => {
+                    const renderable = (url?: string) => !url || url.startsWith("data:") || url.startsWith("/api/media/generated/") || /\.(mp4|webm|mov|jpg|jpeg|png|webp|gif|avif)(\?|$)/i.test(url);
+                    const risky = scenes.filter((s) => s.assetUrl && !renderable(s.assetUrl)).length;
+                    return row(risky === 0, risky === 0 ? "All scene media URLs look renderable" : `${risky} scene media URL(s) look preview-only and may fail in MP4 — replace them from the media library`);
+                  })()}
                 </>);
               })()}
             </div>
@@ -2798,7 +2811,7 @@ export default function Home() {
             </div>
             <div className="settings-group">
               <h3>5 · Save and export</h3>
-              <p>Projects autosave in this browser (see the real storage meter at the bottom left). Download a <strong>.lecture.json</strong> backup to move or archive a project. <strong>Export &amp; Publish</strong> renders a real MP4 with synced voiceover and captions, plus standalone .SRT and interactive HTML lessons.</p>
+              <p>Projects autosave in this browser (see the real storage meter at the bottom left). Download a <strong>.lecture.json</strong> backup to move or archive a project. <strong>Export &amp; Publish</strong> {renderCapable === false ? "on this deployed copy cannot render MP4 (Vercel serverless has no Chrome/FFmpeg) — follow the 3 steps in the Export hub to render on your computer/VPS with this same app; subtitles, YouTube pack, HTML lesson and project backup work here" : "renders a real MP4 with synced voiceover and captions, plus standalone .SRT/VTT, YouTube pack and interactive HTML lessons"}.</p>
             </div>
             <div className="settings-group">
               <h3>Keyboard shortcuts</h3>

@@ -113,6 +113,41 @@ export default function DocumentReader({
     }
   }, [initialScriptText]);
 
+  // Persist the lecture source (files + edited text) in this browser so it
+  // survives navigation to Beautifier/Study Tools and back instead of
+  // forcing a re-upload. Restored once on mount; saved debounced.
+  const sourceRestoredRef = useRef(false);
+  useEffect(() => {
+    if (sourceRestoredRef.current) return;
+    sourceRestoredRef.current = true;
+    if (initialScriptText?.trim()) return;
+    try {
+      const raw = window.localStorage.getItem("lecture-studio-source-v1");
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { docs?: ExtractResult[]; editableText?: string; activeFilename?: string };
+      if (Array.isArray(saved.docs) && saved.docs.length && typeof saved.editableText === "string") {
+        setDocs(saved.docs);
+        setEditableText(saved.editableText);
+        if (saved.activeFilename) setActiveFilename(saved.activeFilename);
+      }
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!sourceRestoredRef.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem("lecture-studio-source-v1", JSON.stringify({ docs, editableText, activeFilename }));
+      } catch {
+        // Quota exceeded (very large lecture): keep the largest doc only.
+        try {
+          const largest = [...docs].sort((a, b) => b.text.length - a.text.length)[0];
+          window.localStorage.setItem("lecture-studio-source-v1", JSON.stringify({ docs: largest ? [largest] : [], editableText: editableText.slice(0, 200_000), activeFilename }));
+        } catch {}
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [docs, editableText, activeFilename]);
+
   async function readFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setBusy(true);

@@ -15,7 +15,9 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1_500_000;
 
 function countWords(text: string) {
-  return (text.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu) || []).length;
+  // Same definition everywhere in the app (Studio chips + Study Tools):
+  // whitespace-delimited tokens.
+  return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
 function cleanText(text: string) {

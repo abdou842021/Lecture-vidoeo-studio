@@ -168,11 +168,18 @@ export async function generateCloudflareImage(rawPrompt: string): Promise<{ buff
   if (!upstream.ok) {
     const details = await upstream.text().catch(() => "");
     console.error("Cloudflare image generation failed:", upstream.status, details.slice(0, 600));
-    throw new Error(
-      upstream.status === 401 || upstream.status === 403
-        ? "Cloudflare rejected the token. Check its Workers AI permissions."
-        : `Cloudflare image generation failed (HTTP ${upstream.status}).`
-    );
+    let apiMessage = "";
+    try {
+      const parsed = JSON.parse(details) as { errors?: Array<{ message?: string }>; error?: { message?: string } };
+      apiMessage = parsed.errors?.[0]?.message || parsed.error?.message || "";
+    } catch {}
+    if (upstream.status === 401 || upstream.status === 403) {
+      throw new Error("Cloudflare rejected the token. Check its Workers AI permissions.");
+    }
+    if (upstream.status === 404) {
+      throw new Error(`Cloudflare image generation failed (HTTP 404${apiMessage ? `: ${apiMessage}` : ""}). The Workers AI model or account was not found — verify CLOUDFLARE_ACCOUNT_ID and that the token can use Workers AI, or use stock media instead.`);
+    }
+    throw new Error(`Cloudflare image generation failed (HTTP ${upstream.status}${apiMessage ? `: ${apiMessage}` : ""}).`);
   }
 
   const type = upstream.headers.get("content-type") || "";
