@@ -106,7 +106,17 @@ export function buildLocalBeautified(text: string, style: string): string {
   const terms = frequentTerms(text, 10);
   const lines: string[] = [`# ${title}`, ""];
 
-  if (style === "revision") {
+  if (style === "simple") {
+    // Deterministic simplification: first clause per sentence, capped at
+    // 14 words, so long lecture sentences become short easy statements.
+    const simplifySentence = (sentence: string) => {
+      const firstClause = sentence.split(/[,;،؛:]/)[0]?.trim() || sentence;
+      const words = firstClause.split(/\s+/).filter(Boolean);
+      return clip(words.length > 14 ? words.slice(0, 14).join(" ") : firstClause, 180);
+    };
+    lines.push("## Simple version — key ideas in easy words", ...sections.flatMap((s) => s.sentences.map((sentence) => `- ${simplifySentence(sentence)}`)), "");
+    if (terms.length) lines.push("## Words to know", ...terms.map((t) => `- **${t.term}**`), "");
+  } else if (style === "revision") {
     lines.push("## Quick review", ...sections.map((s) => `- ${clip(s.sentences[0] ?? s.heading, 300)}`), "");
     lines.push("## Key terms", ...(terms.length ? terms.map((t) => `- **${t.term}**`) : ["- (no frequent terms detected)"]), "");
     lines.push("## Essential takeaways", ...sections.map((s) => `- ${clip(s.sentences[s.sentences.length - 1] ?? s.heading, 300)}`), "");

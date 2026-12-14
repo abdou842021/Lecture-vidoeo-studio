@@ -12,14 +12,16 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const source = typeof body?.text === "string" ? body.text.trim() : "";
     const allowedLanguages = new Set(["same", "English", "Arabic", "French"]);
-    const allowedStyles = new Set(["study", "lesson", "revision"]);
+    const allowedStyles = new Set(["study", "lesson", "revision", "simple"]);
     const language = typeof body?.language === "string" && allowedLanguages.has(body.language) ? body.language : "same";
     const style = typeof body?.style === "string" && allowedStyles.has(body.style) ? body.style : "study";
     if (source.length < 80) return NextResponse.json({ error: "Upload a readable lecture containing at least 80 characters first." }, { status: 400 });
     if (source.length > 120000) return NextResponse.json({ error: "This lecture is too long for one beautification pass. Split it into smaller sections (maximum 120,000 characters)." }, { status: 413 });
 
     const languageRule = language === "same" ? "Write in the same language as the source." : "Write in " + language + ".";
-    const styleRule = style === "revision"
+    const styleRule = style === "simple"
+      ? "Rewrite in very simple, easy language for beginners: short sentences (about 12 words maximum), everyday words, explain unavoidable technical terms briefly in parentheses, keep every key fact, and shorten the text without losing meaning."
+      : style === "revision"
       ? "Create concise revision notes with key ideas, definitions, numbered processes, and a final quick-review list."
       : style === "lesson"
         ? "Reorganize as a teachable lesson with a clear introduction, logical sections, explanations, examples, and a conclusion."
