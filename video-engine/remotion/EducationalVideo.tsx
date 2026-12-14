@@ -88,6 +88,32 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   );
 };
 
+const KineticTitle: React.FC<{ text: string; frame: number; accent: string }> = ({ text, frame, accent }) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
+  return (
+    <>
+      {words.map((word, i) => {
+        const prog = interpolate(frame, [i * 5, i * 5 + 13], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        return (
+          <span
+            key={i}
+            style={{
+              display: "inline-block",
+              opacity: prog,
+              transform: `translateY(${(1 - prog) * 16}px) scale(${0.94 + 0.06 * prog})`,
+              color: i === keyIndex && words.length > 1 ? accent : undefined,
+              marginInlineEnd: i < words.length - 1 ? "0.28em" : undefined
+            }}
+          >
+            {word}
+          </span>
+        );
+      })}
+    </>
+  );
+};
+
 const DiagramBlock: React.FC<{
   scene: VideoScene;
   accent: string;
@@ -613,7 +639,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
             </div>
             <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
-              {scene.title}
+              <KineticTitle text={scene.title} frame={frame} accent={accent} />
             </h1>
             {scene.subtitle ? (
               <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 26 : 30) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 14 }}>
@@ -680,7 +706,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         >
           <div style={{ color: accent, fontSize: 54, fontWeight: 800, lineHeight: 0.7 }}>&ldquo;</div>
           <h1 style={{ fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
-            {scene.subtitle || scene.title}
+            <KineticTitle text={scene.subtitle || scene.title} frame={frame} accent={accent} />
           </h1>
           <div style={{ color: accent, fontSize: Math.round(26 * fScale), fontWeight: 700, marginTop: 18 }}>
             — {scene.title}
@@ -692,7 +718,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
             KEY TAKEAWAYS · {String(index + 1).padStart(2, "0")}
           </div>
           <h1 style={{ fontSize: Math.round((portrait ? 48 : 58) * fScale), lineHeight: 1.15, margin: "14px 0 24px", fontWeight: 800 }}>
-            {scene.title}
+            <KineticTitle text={scene.title} frame={frame} accent={accent} />
           </h1>
           <div style={{ display: "grid", gap: 16, maxWidth: "88%" }}>
             {scene.bullets.slice(0, 4).map((item, i) => {
@@ -731,7 +757,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
 
           <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)`, marginTop: 22, maxWidth: portrait || align === "center" ? "100%" : "88%", textAlign: align === "center" ? "center" : undefined }}>
             <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
-              {scene.title}
+              <KineticTitle text={scene.title} frame={frame} accent={accent} />
             </h1>
             {scene.subtitle ? (
               <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 28 : 33) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
@@ -867,7 +893,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
                     if (!part.trim()) return part;
                     wordIndex += 1;
                     return wordIndex === activeWord
-                      ? <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66` }}>{part}</span>
+                      ? <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66`, display: "inline-block", transform: "scale(1.06) translateY(-2px)", marginInline: "0.18em" }}>{part}</span>
                       : <span key={index}>{part}</span>;
                   });
                 })()

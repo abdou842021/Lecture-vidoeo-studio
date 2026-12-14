@@ -120,6 +120,9 @@ const CANVA_TEMPLATES: Array<{
   transition?: Scene["transition"];
   mediaMotion?: Scene["mediaMotion"];
   duration?: string;
+  visualText?: string;
+  bullets?: string[];
+  captionKaraoke?: boolean;
 }> = [
   { key: "hero-title", layout: "hero-title", name: "Cover / Hero Title", hint: "Opening hook with centered headline & badge", kind: "title", background: "navy", accentColor: "#82aaff" },
   { key: "split-media", layout: "split-media", name: "Canva 50/50 Split", hint: "Sharp photo/video on one side + key bullets", kind: "image", background: "navy", accentColor: "#38bdf8" },
@@ -130,7 +133,10 @@ const CANVA_TEMPLATES: Array<{
   { key: "shorts-hook", layout: "hero-title", name: "Shorts / Reels Hook", hint: "Vertical-first opening hook — pair with 9:16, fast zoom-in", kind: "title", background: "dark", accentColor: "#f472b6", transition: "zoom", duration: "00:06", mediaMotion: "zoom-in" },
   { key: "youtube-lesson", layout: "split-media", name: "YouTube Lesson Scene", hint: "Photo with slow zoom + bullets — classic explainer scene", kind: "image", background: "navy", accentColor: "#38bdf8", transition: "slide", mediaMotion: "zoom-in" },
   { key: "process-story", layout: "diagram-visual", name: "Process Story", hint: "Step-by-step flowchart revealed with the narration", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad", transition: "slide", duration: "00:20" },
-  { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" }
+  { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" },
+  { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
+  { key: "term-vs-example", layout: "diagram-visual", name: "Term vs Example", hint: "Comparison diagram: the term beside a real-life example", kind: "diagram", diagramType: "comparison", background: "blue", accentColor: "#38bdf8", transition: "slide", visualText: "Term vs Example", bullets: ["Term: write the word", "Meaning: one simple definition", "Example: a real-life case", "Example: another quick case"], duration: "00:18" },
+  { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" }
 ];
 
 const VOICE_OPTIONS = [
@@ -213,6 +219,16 @@ function activeWordIndexAt(text: string, startMs: number, endMs: number, current
   return words.length - 1;
 }
 
+function kineticWords(text: string, accent: string) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
+  return words.map((word, i) => (
+    <span key={i} className="kinetic-word" style={{ animationDelay: `${i * 90}ms`, color: i === keyIndex && words.length > 1 ? accent : undefined }}>
+      {word}{i < words.length - 1 ? "\u00A0" : ""}
+    </span>
+  ));
+}
+
 function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, accent: string) {
   const activeIndex = activeWordIndexAt(text, cue.startMs, cue.endMs, currentMs);
   const parts = text.split(/(\s+)/);
@@ -221,7 +237,7 @@ function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, 
     if (!part.trim()) return part;
     wordIndex += 1;
     return wordIndex === activeIndex
-      ? <span key={index} style={{ color: accent }}>{part}</span>
+      ? <span key={index} style={{ color: accent, display: "inline-block", transform: "scale(1.06)", marginInline: "0.18em" }}>{part}</span>
       : <span key={index}>{part}</span>;
   });
 }
@@ -851,9 +867,10 @@ export default function Home() {
         kind: tpl.kind,
         layout: tpl.layout,
         diagramType: tpl.diagramType,
-        visualText: tpl.name,
+        visualText: tpl.visualText || tpl.name,
         description: "Replace with your explanation and generate synced voiceover.",
-        bullets: ["Key point 1", "Key point 2", "Key point 3"],
+        bullets: tpl.bullets || ["Key point 1", "Key point 2", "Key point 3"],
+        ...(tpl.captionKaraoke ? { captionKaraoke: true } : {}),
         background: tpl.background,
         accentColor: tpl.accentColor,
         transition: tpl.transition || "fade",
@@ -1702,7 +1719,7 @@ export default function Home() {
                 <div className="canvas-split-grid">
                   <div className="canvas-split-copy">
                     <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}</div>
-                    <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
+                    <h1 className={`fs-${selected?.fontScale || "md"}`}>{kineticWords(selected?.visualText || selected?.title || "", accent)}</h1>
                     <ul className="canvas-bullets">
                       {selectedBullets.slice(0, 3).map((b, i) => (
                         <li key={i} className={playing && i === liveActiveStep ? "active-step" : ""} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}>
@@ -1718,7 +1735,7 @@ export default function Home() {
               ) : (
                 <div className={`canvas-content ${resolvedLayout === "quote-spotlight" ? "quote-mode" : ""}`}>
                   <div className="eyebrow" style={{ color: accent }}><span style={{ background: accent }} /> LECTURE STUDIO · {String(activeIndex + 1).padStart(2, "0")}{selected?.kind === "diagram" ? ` · ${(selected.diagramType || "flowchart").toUpperCase()}` : ""}</div>
-                  <h1 className={`fs-${selected?.fontScale || "md"}`}>{selected?.visualText || selected?.title}</h1>
+                  <h1 className={`fs-${selected?.fontScale || "md"}`}>{kineticWords(selected?.visualText || selected?.title || "", accent)}</h1>
                   {resolvedLayout === "diagram-visual" || selected?.kind === "diagram" ? (
                     diagramMode === "concept-map" ? (
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>

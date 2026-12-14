@@ -74,6 +74,8 @@
 .kb-pan-right{animation-name:kb-pan-right;animation-timing-function:linear;animation-fill-mode:forwards}
 .canvas-split-media{overflow:hidden}
 .canvas-split-media img{width:100%;height:100%;object-fit:cover}
+@keyframes kinetic-in{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+.kinetic-word{display:inline-block;opacity:0;animation:kinetic-in .45s cubic-bezier(.2,.9,.3,1.2) forwards}
 .caption-toggle{display:flex;align-items:center;gap:5px;font-size:10px;color:#5b6b82;cursor:pointer}
 .timeline-total{font-size:9px;color:#94a1b3;margin-left:6px}
 .upload-toast{max-width:min(520px,calc(100vw - 28px));line-height:1.45}
