@@ -55,7 +55,7 @@ export function isRenderableMediaUrl(value: string): boolean {
 async function getJson(url: string, headers?: HeadersInit) {
   const response = await fetch(url, {
     headers,
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(6_000),
     cache: "no-store"
   });
   if (!response.ok) throw new Error(`Provider returned ${response.status}`);
@@ -198,6 +198,10 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
     searchPexels(query), searchPixabay(query), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
   ]);
 
+  for (const [providerName, settled] of [["Pexels", pexels], ["Pixabay", pixabay], ["Wikimedia Commons", commons], ["Openverse", openverse], ["Unsplash", unsplash]] as const) {
+    if (settled.status === "rejected") console.warn(`Media provider ${providerName} search failed:`, settled.reason instanceof Error ? settled.reason.message : settled.reason);
+  }
+
   const results: MediaAsset[] = [];
   if (pexels.status === "fulfilled") {
     results.push(...pexels.value);
@@ -225,6 +229,6 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
   } else providers.Unsplash = "Temporarily unavailable";
 
   const payload: MediaSearchPayload = { results: results.slice(0, 60), providers, cachedForSeconds: 86400 };
-  cache.set(cacheKey, { expiresAt: Date.now() + DAY, payload });
+  if (results.length) cache.set(cacheKey, { expiresAt: Date.now() + DAY, payload });
   return payload;
 }

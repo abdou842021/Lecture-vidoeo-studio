@@ -11,6 +11,7 @@ export async function GET() {
   return NextResponse.json({
     status: "ok",
     service: "lecture-video-studio",
+    rendering: !process.env.VERCEL,
     time: new Date().toISOString(),
     uptimeSec: Math.round(process.uptime())
   });

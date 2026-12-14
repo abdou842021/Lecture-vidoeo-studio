@@ -7,6 +7,12 @@ import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-st
 import { isRenderableMediaUrl } from "@/lib/media-search";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
+
+export const RENDER_HOST_MESSAGE = "MP4 rendering (Remotion + Chrome + FFmpeg) cannot run inside Vercel serverless functions: it needs minutes of CPU and a writable workspace. The editor, analysis, media search, and voiceover work normally on Vercel — render the final MP4 on your local machine or a small VPS running this same app (see docs/deploy-vercel.md).";
+
+export function renderUnavailableOnHost(): boolean {
+  return Boolean(process.env.VERCEL);
+}
 export type RenderJob = {
   id: string;
   status: RenderStatus;
@@ -210,12 +216,12 @@ export async function startRender(
 ) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
-  if (process.env.VERCEL) {
+  if (renderUnavailableOnHost()) {
     // Serverless functions have no Chrome/FFmpeg workspace and hard time
     // caps; a long Remotion render cannot succeed there. Fail fast with a
     // clear message instead of a cryptic mid-render failure. The editor,
     // analysis, media search, and voiceover are unaffected.
-    throw new Error("MP4 rendering (Remotion + Chrome + FFmpeg) cannot run inside Vercel serverless functions: it needs minutes of CPU and a writable workspace. The editor, analysis, media search, and voiceover work normally on Vercel — render the final MP4 on your local machine or a small VPS running this same app (see docs/deploy-vercel.md).");
+    throw new Error(RENDER_HOST_MESSAGE);
   }
   const now = Date.now();
   for (const [oldId, oldJob] of state.jobs) {
@@ -284,8 +290,9 @@ export async function startRender(
         await saveAsset(scene, Buffer.from(await attachedAudio.arrayBuffer()), audioFilename, "audioSrc");
         const probed = await probeAudioDurationSec(path.join(assetDir, audioFilename));
         if (probed) scene.audioDurationSec = probed;
-      } else if (isValidAssetId(scene.ttsAudioId)) {
-        const ttsItem = await readTtsAudio(scene.ttsAudioId);
+      } else if (isValidAssetId(scene.ttsAudioId) || (typeof scene.ttsAudioUrl === "string" && scene.ttsAudioUrl.startsWith("/api/video/tts/"))) {
+        const derivedTtsId = isValidAssetId(scene.ttsAudioId) ? scene.ttsAudioId : scene.ttsAudioUrl.slice("/api/video/tts/".length).split(/[?#]/)[0];
+        const ttsItem = isValidAssetId(derivedTtsId) ? await readTtsAudio(derivedTtsId) : null;
         if (!ttsItem) {
           throw new Error('The generated voiceover for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate voiceover before exporting.');
         }
@@ -297,6 +304,8 @@ export async function startRender(
           const probed = await probeAudioDurationSec(path.join(assetDir, "tts-" + String(scene.id) + ttsExt));
           if (probed) scene.audioDurationSec = probed;
         }
+      } else if (typeof scene.ttsAudioUrl === "string" && scene.ttsAudioUrl.startsWith("blob:")) {
+        throw new Error('The attached narration file for scene "' + String(scene.title ?? scene.id) + '" was not included in the export. Regenerate its voiceover before exporting.');
       }
 
       if (file) {
@@ -357,6 +366,29 @@ export async function startRender(
         }
         const bytes = Buffer.concat(parts.map((part) => Buffer.from(part)));
         await saveAsset(scene, bytes, "scene-" + String(scene.id) + ext, "assetUrl");
+      }
+
+      if (Array.isArray(scene.layers)) {
+        for (const layer of scene.layers) {
+          if (!layer || layer.kind !== "image" || typeof layer.assetUrl !== "string" || !layer.assetUrl) continue;
+          if (layer.assetUrl.startsWith("blob:")) {
+            throw new Error(`Layer image on scene "${String(scene.title ?? scene.id)}" is a local file that was not included in the export. Reattach it before exporting.`);
+          }
+          if (layer.assetUrl.startsWith("/api/media/generated/")) {
+            const genId = layer.assetUrl.slice("/api/media/generated/".length);
+            const img = isValidAssetId(genId) ? await readGeneratedImage(genId) : null;
+            if (!img) throw new Error(`The AI layer image on scene "${String(scene.title ?? scene.id)}" has expired. Regenerate it before exporting.`);
+            await saveAsset(layer as Record<string, any>, img, `layer-${scene.id}-${layer.id}.png`, "assetUrl");
+          } else if (/^https:\/\//.test(layer.assetUrl)) {
+            if (!isRenderableMediaUrl(layer.assetUrl)) throw new Error("A layer image host is not on the approved media host list.");
+            const layerResponse = await fetch(layer.assetUrl, { signal: AbortSignal.timeout(20_000) });
+            if (!layerResponse.ok) throw new Error(`Could not download layer image for scene "${String(scene.title ?? scene.id)}" (HTTP ${layerResponse.status}).`);
+            const layerBytes = Buffer.from(await layerResponse.arrayBuffer());
+            if (layerBytes.byteLength > 25 * 1024 * 1024) throw new Error("A layer image exceeds the 25 MB limit.");
+            const layerExt = extensionFor(layerResponse.headers.get("content-type") || "application/octet-stream", "image");
+            await saveAsset(layer as Record<string, any>, layerBytes, `layer-${scene.id}-${layer.id}${layerExt}`, "assetUrl");
+          }
+        }
       }
     }
 

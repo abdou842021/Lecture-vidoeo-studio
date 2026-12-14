@@ -246,6 +246,40 @@ function hasArabicText(value: string) {
   return /[\u0600-\u06FF]/.test(value);
 }
 
+function normalizeScenes(input: unknown): Scene[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<number>();
+  let maxId = 0;
+  const out: Scene[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object") continue;
+    const s = raw as Record<string, any>;
+    let id = Number(s.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) { maxId += 1; id = maxId; }
+    seen.add(id);
+    maxId = Math.max(maxId, id);
+    const bullets = Array.isArray(s.bullets) ? s.bullets.map((b: any) => String(b)).filter(Boolean) : undefined;
+    const captions = Array.isArray(s.captions)
+      ? s.captions
+          .filter((c: any) => Number.isFinite(Number(c?.startMs)) && Number.isFinite(Number(c?.endMs)) && typeof c?.text === "string")
+          .map((c: any) => ({ startMs: Math.max(0, Number(c.startMs)), endMs: Math.max(0, Number(c.endMs)), text: String(c.text) }))
+          .sort((a, b) => a.startMs - b.startMs)
+      : undefined;
+    out.push({
+      ...(s as Scene),
+      id,
+      title: typeof s.title === "string" && s.title.trim() ? s.title : `Scene ${out.length + 1}`,
+      visualText: typeof s.visualText === "string" ? s.visualText : "",
+      description: typeof s.description === "string" ? s.description : "",
+      duration: typeof s.duration === "string" && /^\d{1,4}:\d{2}$/.test(s.duration) ? s.duration : "00:15",
+      bullets,
+      captions,
+      layers: Array.isArray(s.layers) ? s.layers : undefined
+    });
+  }
+  return out;
+}
+
 function sceneBullets(scene?: Scene): string[] {
   if (!scene) return [];
   if (scene.bullets && scene.bullets.length > 0) return scene.bullets;
@@ -263,6 +297,16 @@ export default function Home() {
   const [liveAudioMs, setLiveAudioMs] = useState(0);
   const [playbackNonce, setPlaybackNonce] = useState(0);
   const [exportError, setExportError] = useState("");
+  const [renderCapable, setRenderCapable] = useState<boolean | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/health", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((h) => { if (!cancelled) setRenderCapable(h?.rendering !== false); })
+      .catch(() => { if (!cancelled) setRenderCapable(true); });
+    return () => { cancelled = true; };
+  }, []);
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
@@ -328,6 +372,7 @@ export default function Home() {
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const resumePositionRef = useRef<{ sceneId: number; sec: number } | null>(null);
+  const voiceRegenAttemptedRef = useRef<Set<number>>(new Set());
   const pendingSeekRef = useRef(false);
   const playingRef = useRef(false);
   const editGroupRef = useRef(false);
@@ -455,10 +500,12 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load bridge project.");
       if (Array.isArray(data?.project?.scenes) && data.project.scenes.length) {
+        const bridgeScenes = normalizeScenes(data.project.scenes);
+        if (!bridgeScenes.length) throw new Error("Bridge project contains no usable scenes.");
         setCurrentProjectId(`bridge-${projectId}`);
-        setScenes(data.project.scenes);
+        setScenes(bridgeScenes);
         setProjectName(String(data.project.name || "AI Bridge Video"));
-        setActiveScene(data.project.scenes[0].id);
+        setActiveScene(bridgeScenes[0].id);
         setShowCaptions(data.project.showCaptions !== false);
         setAspectRatio(data.project.aspectRatio || "16:9");
         setHistory([]);
@@ -502,8 +549,9 @@ export default function Home() {
           if (typeof chosen.defaultVoice === "string") setSelectedVoice(chosen.defaultVoice);
           if (typeof chosen.defaultRate === "string") setSelectedRate(chosen.defaultRate);
           if (typeof chosen.defaultPitch === "string") setSelectedPitch(chosen.defaultPitch);
-          setScenes(chosen.scenes.length ? chosen.scenes : initialScenes);
-          setActiveScene((chosen.scenes[0] || initialScenes[0]).id);
+          const normalizedChosen = normalizeScenes((chosen as { scenes?: unknown }).scenes);
+          setScenes(normalizedChosen.length ? normalizedChosen : initialScenes);
+          setActiveScene((normalizedChosen[0] || initialScenes[0]).id);
           setHydrated(true);
           setSaveStatus("saved");
           return;
@@ -523,7 +571,7 @@ export default function Home() {
           };
           setProjects([initialRec]);
           setCurrentProjectId("default");
-          setScenes(clean);
+          setScenes(normalizeScenes(clean));
           setProjectName(name);
           setActiveScene(clean[0].id);
         }
@@ -596,6 +644,21 @@ export default function Home() {
     playingRef.current = playing;
   }, [playing]);
 
+  // Keep stock-video preview scenes in sync with the transport instead of
+  // autoplay-looping independently of playback state.
+  useEffect(() => {
+    const v = document.querySelector<HTMLVideoElement>(".video-canvas video");
+    if (!v) return;
+    if (playing) {
+      const resumeAt = Math.min(Math.max(0, sceneElapsedSec), Math.max(0.1, durationSeconds(selected?.duration || "00:15") - 0.1));
+      if (Math.abs(v.currentTime - resumeAt) > 1.5) v.currentTime = resumeAt;
+      void v.play().catch(() => undefined);
+    } else {
+      v.pause();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, activeScene]);
+
   // Keep the pause position honest: selecting another scene while paused must
   // not show the previous scene's elapsed time.
   useEffect(() => {
@@ -640,9 +703,24 @@ export default function Home() {
         setSceneElapsedSec(ms / 1000);
         rafId = window.requestAnimationFrame(syncFromAudio);
       };
+      let playCancelled = false;
       const onEnded = () => {
         window.cancelAnimationFrame(rafId);
         endTimer = window.setTimeout(advanceToNext, 180);
+      };
+      const onAudioError = () => {
+        window.cancelAnimationFrame(rafId);
+        const sceneId = activeItem.id;
+        if ((activeItem.ttsAudioId || activeItem.ttsAudioUrl) && !voiceRegenAttemptedRef.current.has(sceneId)) {
+          voiceRegenAttemptedRef.current.add(sceneId);
+          setNotice(`Voice file for "${activeItem.title}" was not found on this server instance — regenerating it now.`);
+          void generateSceneVoice(activeItem).then((data) => {
+            if (data) { if (playingRef.current) { setPlaybackNonce((value) => value + 1); setPlaying(true); } }
+            else if (playingRef.current) advanceToNext();
+          });
+          return;
+        }
+        endTimer = window.setTimeout(advanceToNext, 600);
       };
 
       const audioLimit = Number.isFinite(player.duration) && player.duration > 0.4
@@ -666,20 +744,33 @@ export default function Home() {
         player.currentTime = 0;
       }
       pendingSeekRef.current = false;
+      if (player.error) {
+        // The src already failed during preload (e.g. voice file stored on
+        // another serverless instance): regenerate/advance now instead of
+        // spinning forever waiting for events that will never fire again.
+        onAudioError();
+        return () => { playCancelled = true; pendingSeekRef.current = false; };
+      }
+      const watchdog = window.setTimeout(() => {
+        if (player.paused && player.currentTime < 0.1) onAudioError();
+      }, (targetSec + 4) * 1000);
       player.addEventListener("ended", onEnded, { once: true });
-      player.addEventListener("error", onEnded, { once: true });
+      player.addEventListener("error", onAudioError, { once: true });
       rafId = window.requestAnimationFrame(syncFromAudio);
-      void player.play().catch(() => {
+      void player.play().catch((err) => {
+        if (playCancelled || (err instanceof Error && err.name === "AbortError")) return;
         window.cancelAnimationFrame(rafId);
         setPlaying(false);
         setNotice("Click Play again to start studio audio playback.");
       });
 
       return () => {
+        playCancelled = true;
+        window.clearTimeout(watchdog);
         window.cancelAnimationFrame(rafId);
         if (endTimer !== undefined) window.clearTimeout(endTimer);
         player.removeEventListener("ended", onEnded);
-        player.removeEventListener("error", onEnded);
+        player.removeEventListener("error", onAudioError);
         player.removeEventListener("loadedmetadata", applyStartPosition);
         if (!pendingSeekRef.current && player.currentTime > 0.25
           && (!Number.isFinite(player.duration) || player.currentTime < player.duration - 0.25)) {
@@ -753,7 +844,7 @@ export default function Home() {
     if (typeof rec.defaultVoice === "string") setSelectedVoice(rec.defaultVoice);
     if (typeof rec.defaultRate === "string") setSelectedRate(rec.defaultRate);
     if (typeof rec.defaultPitch === "string") setSelectedPitch(rec.defaultPitch);
-    setScenes(rec.scenes.length ? rec.scenes : initialScenes);
+    setScenes(normalizeScenes(rec.scenes).length ? normalizeScenes(rec.scenes) : initialScenes);
     setActiveScene((rec.scenes[0] || initialScenes[0]).id);
     setLocalMediaFiles({});
     setLocalAudioFiles({});
@@ -803,8 +894,12 @@ export default function Home() {
     }
     const needsVoice = scenes.some((s) => s.description.trim() && !s.ttsAudioUrl);
     if (needsVoice) {
-      setNotice("Generating natural neural voices for unvoiced scenes before playback…");
-      await voiceAllScenes(true);
+      // Do not gate playback on slow sequential voice generation: start
+      // playing now (silent-timer sync for unvoiced scenes) and generate
+      // voices in the background; the sync effect upgrades each scene to
+      // real audio as its voice arrives.
+      setNotice("Generating voices in the background while the preview plays…");
+      void voiceAllScenes(true);
     }
     if (activeIndex >= scenes.length - 1) setActiveScene(scenes[0].id);
     setPlaying(true);
@@ -835,7 +930,8 @@ export default function Home() {
     editGroupRef.current = false;
     setHistory((items) => [...items.slice(-29), scenes]);
     setFuture([]);
-    setScenes(next);
+    const normalized = normalizeScenes(next);
+    setScenes(normalized.length ? normalized : next);
   }
 
   function addScene(kind: SceneKind = "text") {
@@ -888,6 +984,7 @@ export default function Home() {
       ...(tpl.diagramType ? { diagramType: tpl.diagramType } : {}),
       ...(tpl.transition ? { transition: tpl.transition } : {}),
       ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {}),
+      ...(tpl.captionKaraoke ? { captionKaraoke: true } : {}),
       accentColor: tpl.accentColor
     });
     setShowTemplatesModal(false);
@@ -1343,7 +1440,7 @@ export default function Home() {
       try {
         const data = JSON.parse(String(reader.result || ""));
         if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
-        setScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
+        setScenes(normalizeScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene)));
         setLocalMediaFiles({});
         setLocalAudioFiles({});
         setProjectName(typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, ""));
@@ -1369,6 +1466,7 @@ export default function Home() {
 
   async function exportVideo() {
     if (isExporting) {
+      exportAbortRef.current?.abort();
       if (exportJobId) {
         try {
           await fetch(`/api/video/render/${exportJobId}/cancel`, { method: "POST" });
@@ -1386,7 +1484,13 @@ export default function Home() {
       return;
     }
 
-    setShowExportModal(false);
+    if (renderCapable === false) {
+      const message = "MP4 rendering cannot run on this host (Vercel serverless has no Chrome/FFmpeg workspace). Edit and download SRT/VTT/HTML here, or render the MP4 on your computer/VPS with this same app (see docs/deploy-vercel.md).";
+      setExportError(message);
+      setShowExportModal(true);
+      setNotice(message);
+      return;
+    }
     setIsExporting(true);
     setExportProgress(1);
     setExportError("");
@@ -1421,43 +1525,57 @@ export default function Home() {
         }
       }
 
-      const started = await fetch("/api/video/render", { method: "POST", body: form });
-      const initial = await started.json();
-      if (!started.ok) throw new Error(initial.error || "The MP4 render could not be started.");
+      const controller = new AbortController();
+      exportAbortRef.current = controller;
+      const started = await fetch("/api/video/render", { method: "POST", body: form, signal: controller.signal });
+      const initial = await started.json().catch(() => null) as any;
+      if (!started.ok) throw new Error(initial?.error || "The MP4 render could not be started.");
+      if (!initial?.id) throw new Error("The render service did not return a job id.");
       setExportJobId(initial.id);
+      setShowExportModal(false);
 
-      while (true) {
+      let pollFailures = 0;
+      const pollDeadline = Date.now() + 20 * 60 * 1000;
+      let completed = false;
+      while (Date.now() < pollDeadline) {
         await new Promise(resolve => window.setTimeout(resolve, 1400));
-        const statusResponse = await fetch(`/api/video/render/${initial.id}`, { cache: "no-store" });
-        const status = await statusResponse.json();
-        if (!statusResponse.ok) throw new Error(status.error || "Could not read render progress.");
+        let status: any = null;
+        try {
+          const statusResponse = await fetch(`/api/video/render/${initial.id}`, { cache: "no-store" });
+          status = await statusResponse.json().catch(() => null);
+          if (!statusResponse.ok || !status) throw new Error(status?.error || "Could not read render progress.");
+          pollFailures = 0;
+        } catch (pollError) {
+          pollFailures += 1;
+          if (pollFailures >= 6) throw pollError instanceof Error ? pollError : new Error("Lost connection to the render job.");
+          continue;
+        }
         setExportProgress(Number(status.progress) || 0);
         setNotice(status.message || "Rendering MP4…");
 
         if (status.status === "completed") {
-          const videoResponse = await fetch(status.downloadUrl);
-          if (!videoResponse.ok) throw new Error("MP4 download failed.");
-          const blob = await videoResponse.blob();
-          const url = URL.createObjectURL(blob);
+          if (!status.downloadUrl) throw new Error("Render completed but no download URL was returned.");
           const anchor = document.createElement("a");
-          anchor.href = url;
+          anchor.href = status.downloadUrl;
           anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.mp4`;
           document.body.appendChild(anchor);
           anchor.click();
           anchor.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
           setNotice("MP4 exported successfully!");
+          completed = true;
           break;
         }
         if (status.status === "failed" || status.status === "cancelled") {
           throw new Error(status.error || status.message || "The video render did not complete.");
         }
       }
+      if (!completed) throw new Error("Render is taking unusually long. It may still finish on the server — wait before starting another export.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Video export failed.";
       setExportError(message);
       setNotice(message);
     } finally {
+      exportAbortRef.current = null;
       setIsExporting(false);
       setExportProgress(0);
       setExportJobId("");
@@ -1708,7 +1826,7 @@ export default function Home() {
                 <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
               )}
               {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
-                <video src={selected.assetUrl} muted loop autoPlay playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
+                <video src={selected.assetUrl} muted loop playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
               )}
               {selected?.assetUrl && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(10,18,35,${overlayAlpha}) 0%, rgba(10,18,35,${Math.min(0.9, overlayAlpha + 0.2)}) 100%)` }} />
@@ -1729,7 +1847,7 @@ export default function Home() {
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop autoPlay playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
+                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
                   </div>
                 </div>
               ) : (
@@ -2183,16 +2301,7 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
-      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden onPlay={(event) => { event.currentTarget.volume = selected?.narrationVolume ?? 1; }} onError={(event) => {
-        const el = event.currentTarget;
-        // Serverless hosts keep generated voice files in per-instance temp
-        // storage, so a voice generated earlier can 404 on a fresh
-        // instance. Regenerate it once instead of failing playback.
-        if (el.dataset.regenDone || !selected?.ttsAudioId) return;
-        el.dataset.regenDone = "1";
-        setNotice("Stored voice file was not found on this server instance — regenerating it now.");
-        void generateSceneVoice(selected).finally(() => { delete el.dataset.regenDone; });
-      }} />
+      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="metadata" hidden onPlay={(event) => { event.currentTarget.volume = selected?.narrationVolume ?? 1; }} />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <audio ref={bgMusicRef} src={bgMusicUrl} preload="metadata" hidden onPlay={() => setBgMusicPlaying(true)} onPause={() => setBgMusicPlaying(false)} onEnded={() => setBgMusicPlaying(false)} />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />
@@ -2307,7 +2416,8 @@ export default function Home() {
               </div>
             )}
             <div className="export-hub-actions">
-              <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
+              <button className="beautify-button" style={{ width: "100%", height: 42 }} disabled={renderCapable === false} title={renderCapable === false ? "MP4 rendering needs a local/VPS host (Chrome + FFmpeg cannot run in Vercel functions)" : undefined} onClick={() => void exportVideo()}><Film size={16} /> {renderCapable === false ? "MP4 Render — use local/VPS host" : `Render & Download MP4 (${aspectRatio} · ${exportQuality})`}</button>
+              {renderCapable === false && <p className="muted-small" style={{ marginTop: 8 }}>MP4 rendering runs on your computer or a small VPS with this same app (Chrome + FFmpeg). Subtitles (SRT/VTT), YouTube pack, HTML lesson, and project backup work here.</p>}
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>

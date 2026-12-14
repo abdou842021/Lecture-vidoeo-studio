@@ -51,6 +51,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
     : 0;
   const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
+  const resolvedCaptions = captions?.length ? captions : (showCaptions && description.trim() ? [{ startMs: 0, endMs: Math.max(1200, Math.round((durationInFrames / FPS) * 1000)), text: description.trim().slice(0, 240) }] : captions);
   const mediaType = (() => {
     if (scene.kind === "audio" || !scene.assetUrl) return undefined;
     const src = String(scene.assetUrl).split(/[?#]/)[0].toLowerCase();
@@ -61,7 +62,7 @@ function toVideoScene(scene, index, showCaptions = true) {
 
   return {
     id: String(scene.id ?? index + 1),
-    title: String(scene.title ?? "Lecture section " + (index + 1)),
+    title: String(scene.title || "Lecture section " + (index + 1)),
     subtitle: String(scene.visualText ?? ""),
     bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
     narration: description,
@@ -80,7 +81,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType,
-    captions,
+    captions: resolvedCaptions,
     layers: Array.isArray(scene.layers)
       ? scene.layers
           .filter((layer) => layer && ["image", "text", "shape"].includes(String(layer.kind)))

@@ -44,6 +44,14 @@ right home for everything except the final MP4 render.
    | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | AI image generation when no stock photo matches |
    | `GROK_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` | Optional | Model overrides with sensible defaults |
 
+   **Persistent voice/image storage (recommended, free):** create a
+   **Blob** store in Vercel (Storage → Create Database → Blob) and link it
+   to this project. Vercel then injects `BLOB_READ_WRITE_TOKEN`
+   automatically and generated voiceovers/images are stored there instead
+   of instance-local temp files, so playback never hits cross-instance
+   404s. Without it, temp storage is used and the editor regenerates a
+   missing voice file on demand.
+
    Without any AI key the studio still works through deterministic local
    fallbacks (lecture → scenes → script → voice → captions), just without
    AI summarization/scriptwriting quality.

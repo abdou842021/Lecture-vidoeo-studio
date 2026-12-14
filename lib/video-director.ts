@@ -29,6 +29,7 @@ export type ProducedScene = {
   transition: ProducedTransition;
   mediaQuery?: string;
   mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
+  captionKaraoke?: boolean;
   assetName?: string;
   assetUrl?: string;
   assetSourceUrl?: string;
@@ -109,7 +110,9 @@ async function summarizeLongLecture(text: string, warnings: string[]): Promise<{
   const notes: string[] = [];
   let lastProvider = "";
   try {
+    const summarizeDeadline = Date.now() + 50_000;
     for (let i = 0; i < chunks.length; i += 1) {
+      if (Date.now() > summarizeDeadline) throw new Error("AI summarization deadline exceeded; falling back to local planning.");
       const res = await generateWithFallback({
         temperature: 0.2,
         providerOrder: lectureProviderOrder(),
@@ -194,7 +197,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const aiResult = await generateWithFallback({
     temperature: 0.3,
     json: true,
-    timeoutMs: 110_000,
+    timeoutMs: 45_000,
     providerOrder: lectureProviderOrder(),
     system: systemPrompt,
     user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
@@ -285,10 +288,16 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     warnings.push("Cloudflare Workers AI is not configured; using free stock media instead.");
   }
 
+  const mediaDeadline = Date.now() + 75_000;
+  let mediaDeadlineWarned = false;
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
     await runPool(draftScenes, 3, async (scene) => {
       try {
+        if (Date.now() > mediaDeadline) {
+          if (!mediaDeadlineWarned) { mediaDeadlineWarned = true; warnings.push("Media matching stopped at the time budget; remaining scenes keep their programmatic visuals."); }
+          return;
+        }
         const generateAiImage = async () => {
           if (!scene.imagePrompt) return;
           const generated = await generateCloudflareImage(scene.imagePrompt);
@@ -349,6 +358,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const autoVoice = options.autoVoice !== false;
   if (autoVoice) {
     let ttsFailures = 0;
+    let firstTtsError = "";
     await runPool(draftScenes, 2, async (scene) => {
       try {
         const tts = await synthesizeSpeech({
@@ -367,17 +377,17 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         scene.ttsVoice = stored.voice;
         scene.audioDurationSec = stored.durationSeconds;
         scene.captions = stored.captions;
+        scene.captionKaraoke = true;
         // Exact sync with spoken duration (TTS audio already includes natural 0.3s breathing padding).
         scene.duration = formatDuration(Math.ceil(stored.durationSeconds));
       } catch (err) {
         ttsFailures += 1;
-        if (ttsFailures === 1) {
-          warnings.push(
-            `Automatic voice synthesis failed (${err instanceof Error ? err.message : "error"}); estimated timings were kept.`
-          );
-        }
+        if (!firstTtsError) firstTtsError = err instanceof Error ? err.message : "error";
       }
     });
+    if (ttsFailures > 0) {
+      warnings.push(`Automatic voice synthesis failed for ${ttsFailures} of ${draftScenes.length} scenes (${firstTtsError}); estimated timings were kept.`);
+    }
   }
 
   const cleanScenes: ProducedScene[] = draftScenes.map(({ preferredMedia: _pm, imagePrompt: _ip, ...rest }) => rest);

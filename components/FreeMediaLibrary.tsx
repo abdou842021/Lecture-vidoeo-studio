@@ -21,6 +21,17 @@ export type FreeMediaAsset = {
   downloadLocation?: string;
 };
 
+const RENDERABLE_HOSTS = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org"];
+
+function isRenderableAssetUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && RENDERABLE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
+  } catch {
+    return false;
+  }
+}
+
 type SearchResponse = {
   results: FreeMediaAsset[];
   providers: Record<string, string>;
@@ -138,7 +149,7 @@ export default function FreeMediaLibrary({
                 <small>{asset.provider}{asset.author ? <> · {asset.authorUrl ? <a href={asset.authorUrl} target="_blank" rel="noreferrer">{asset.author}</a> : asset.author}</> : ""}</small>
                 <small>{asset.license || "Review source license"}</small>
                 <div>
-                  <button type="button" onClick={() => selectAsset(asset)}>Add to scene</button>
+                  <button type="button" disabled={!isRenderableAssetUrl(asset.mediaUrl)} title={isRenderableAssetUrl(asset.mediaUrl) ? undefined : "This host cannot be rendered into the MP4 export — preview only"} onClick={() => selectAsset(asset)}>{isRenderableAssetUrl(asset.mediaUrl) ? "Add to scene" : "Preview only"}</button>
                   <a href={asset.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Source</a>
                 </div>
               </div>

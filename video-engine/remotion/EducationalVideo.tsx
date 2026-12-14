@@ -71,7 +71,7 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   if (scene.mediaType === "video") {
     return (
       <Loop durationInFrames={scene.durationInFrames}>
-        <OffthreadVideo src={src} muted style={{ width: "100%", height: "100%", objectFit: fit }} />
+        <OffthreadVideo src={src} muted style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />
       </Loop>
     );
   }
@@ -90,6 +90,7 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
 
 const KineticTitle: React.FC<{ text: string; frame: number; accent: string }> = ({ text, frame, accent }) => {
   const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
   const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
   return (
     <>

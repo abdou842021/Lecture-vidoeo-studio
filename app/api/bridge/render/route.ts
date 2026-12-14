@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { readBridgeProject } from "@/lib/bridge-store";
-import { activeRenderExists, mayStartRender, publicJob, startRender, validateProjectPayload } from "@/lib/render-jobs";
+import { RENDER_HOST_MESSAGE, activeRenderExists, mayStartRender, publicJob, renderUnavailableOnHost, startRender, validateProjectPayload } from "@/lib/render-jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Another render job is already in progress." }, { status: 409 });
   }
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "bridge";
+  if (renderUnavailableOnHost()) return NextResponse.json({ error: RENDER_HOST_MESSAGE }, { status: 503 });
   if (!mayStartRender(ip)) {
     return NextResponse.json({ error: "Render limit reached. Try again later." }, { status: 429 });
   }
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
       {
         ...publicJob(job),
         statusUrl: `/api/bridge/render/${job.id}`,
-        downloadUrl: `/api/bridge/render/${job.id}/download`
+        downloadUrl: null
       },
       { status: 202 }
     );

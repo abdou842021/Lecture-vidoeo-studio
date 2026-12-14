@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Narration text is required." }, { status: 400 });
     }
     if (text.length > 30000) return NextResponse.json({ error: "Narration text is limited to 30,000 characters per generation. Split longer documents into sections." }, { status: 413 });
+    if (body?.preview === true && text.length > 3000) return NextResponse.json({ error: "Voice preview is limited to 3,000 characters. Generate the voice to attach longer narration to a scene." }, { status: 413 });
     const voice = typeof body?.voice === "string" ? body.voice : "auto";
     const rate = typeof body?.rate === "string" ? body.rate : "+0%";
     const pitch = typeof body?.pitch === "string" ? body.pitch : "+0Hz";

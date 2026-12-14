@@ -309,7 +309,8 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
         targetFile = cleanFile;
         normalized = true;
       }
-    } catch {
+    } catch (ffmpegError) {
+      console.warn("TTS ffmpeg normalize unavailable, using raw audio:", ffmpegError instanceof Error ? ffmpegError.message : ffmpegError);
       if (ext === "wav") {
         const wavBuffers = await Promise.all(inputFiles.map((f) => fs.readFile(f)));
         const stitched = concatWavBuffersAndMeasure(wavBuffers);
@@ -345,6 +346,7 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
       if (probeErr instanceof Error && probeErr.message.includes("integrity")) {
         throw probeErr;
       }
+      console.warn("TTS ffprobe unavailable, estimating duration from bytes:", probeErr instanceof Error ? probeErr.message : probeErr);
       durationSeconds = null;
     }
 
@@ -688,7 +690,8 @@ async function synthesizeViaLocalEspeak(
 
 async function synthesizeViaGoogleTranslate(
   text: string,
-  edgeVoice: string
+  edgeVoice: string,
+  deadlineMs: number
 ): Promise<{
   audio: Buffer;
   voice: string;
@@ -706,20 +709,25 @@ async function synthesizeViaGoogleTranslate(
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "google-tts-"));
   try {
     const files: string[] = [];
-    for (let i = 0; i < chunks.length; i += 1) {
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(chunks[i])}`;
+    const chunkBuffers = await Promise.all(chunks.map(async (chunk) => {
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs < 3000) throw new Error("Google Translate TTS timed out.");
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(chunk)}`;
       const response = await fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
           Referer: "https://translate.google.com/"
         },
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(Math.min(30_000, remainingMs))
       });
       if (!response.ok) throw new Error(`Google Translate TTS HTTP ${response.status}.`);
       const audio = Buffer.from(await response.arrayBuffer());
       if (audio.byteLength < 512 || !looksLikeMp3(audio)) throw new Error("Google Translate TTS returned empty or corrupted audio.");
+      return audio;
+    }));
+    for (let i = 0; i < chunkBuffers.length; i += 1) {
       const file = path.join(dir, `chunk-${i}.mp3`);
-      await fs.writeFile(file, audio);
+      await fs.writeFile(file, chunkBuffers[i]);
       files.push(file);
     }
     const verified = await normalizeAndProbeFiles(files, "mp3");
@@ -756,6 +764,7 @@ export async function synthesizeSpeech(options: {
   const requested = options.voice || "auto";
   const rate = normalizeRate(options.rate);
   const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch) ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`) : "+0Hz";
+  const voiceDeadlineMs = Date.now() + 50_000;
 
   const wantsGroq = requested.startsWith("groq:");
   let groqFailure = "";
@@ -791,6 +800,7 @@ export async function synthesizeSpeech(options: {
       const rawFiles: string[] = [];
       let firstChunkTimings: WordTiming[] = [];
       for (let i = 0; i < chunks.length; i += 1) {
+        if (Date.now() > voiceDeadlineMs) throw new Error("Voice generation timed out before completing all chunks.");
         const result = await synthesizeEdgeWithRetry(chunks[i], edgeVoice, rate, pitch);
         if (!looksLikeMp3(result.audio)) throw new Error("Voice synthesis returned an empty or corrupted audio stream.");
         if (i === 0) firstChunkTimings = result.timings;
@@ -809,12 +819,12 @@ export async function synthesizeSpeech(options: {
       // Edge Neural can be unavailable (HTTP 403/429 or network). Never block
       // production for that: try the local espeak-ng voice, and only surface
       // the original Edge error when no local voice is installed either.
-      const google = await synthesizeViaGoogleTranslate(text, edgeVoice).catch((googleError) => {
+      const google = await synthesizeViaGoogleTranslate(text, edgeVoice, voiceDeadlineMs).catch((googleError) => {
         googleFailure = googleError instanceof Error ? googleError.message.slice(0, 240) : "Google Translate TTS failed";
         return null;
       });
       if (google) return google;
-      const local = await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch(() => null);
+      const local = process.env.VERCEL ? null : await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch((localError) => { console.warn("Local espeak fallback unavailable:", localError instanceof Error ? localError.message : localError); return null; });
       if (local) return local;
       const edgeMessage = edgeError instanceof Error ? edgeError.message : "Edge Neural TTS failed";
       const parts = [

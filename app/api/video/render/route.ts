@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { activeRenderExists, mayStartRender, publicJob, startRender, validateProjectPayload } from "@/lib/render-jobs";
+import { RENDER_HOST_MESSAGE, activeRenderExists, mayStartRender, publicJob, renderUnavailableOnHost, startRender, validateProjectPayload } from "@/lib/render-jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +27,7 @@ export async function POST(request: NextRequest) {
   if (activeRenderExists()) return NextResponse.json({ error: "A video is already rendering. Please wait for it to finish." }, { status: 409 });
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (renderUnavailableOnHost()) return NextResponse.json({ error: RENDER_HOST_MESSAGE }, { status: 503 });
   if (!mayStartRender(ip)) return NextResponse.json({ error: "Render limit reached. Try again later." }, { status: 429 });
 
   try {

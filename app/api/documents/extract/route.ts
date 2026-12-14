@@ -300,7 +300,8 @@ export async function POST(request: NextRequest) {
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
-    if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
+    const maxUploadBytes = process.env.VERCEL ? 4_500_000 : MAX_FILE_BYTES;
+    if (file.size > maxUploadBytes) return NextResponse.json({ error: process.env.VERCEL ? "This host accepts uploads up to about 4.5 MB. Split or compress the file, or run the studio locally for larger files." : "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
     const filename = file.name || "lecture";
     const extension = filename.split(".").pop()?.toLowerCase();
@@ -350,6 +351,7 @@ export async function POST(request: NextRequest) {
       let audioMime = AUDIO_MIME_TYPES[extension || ""] || "audio/wav";
       let audioName = filename;
       if (isVideo) {
+        if (process.env.VERCEL) return NextResponse.json({ error: "Video transcription needs FFmpeg, which is not available on this serverless host. Upload the audio track (MP3/WAV) instead, or run the studio locally for video files." }, { status: 503 });
         audioBuffer = await extractAudioFromVideo(buffer, extension || "mp4");
         audioMime = "audio/wav";
         audioName = filename.replace(/\.[^.]+$/, "") + ".wav";
