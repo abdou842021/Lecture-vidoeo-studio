@@ -48,6 +48,11 @@ Implementation stages (all on `main`, pushed to GitHub):
    log (`GET /api/bridge/logs` + MCP `studio_recent_logs`). Layers
    render-verified in a real MP4 frame; audit events verified over REST
    and MCP (created/updated/deleted).
+6c. Final coverage + acceptance: new `venn` and `matrix` diagram types
+   (render-verified frames), final end-to-end Present Continuous run
+   (`scripts/verify-e2e.mjs`: 7 scenes, stock image, narration, captions,
+   76.80s video+audio MP4), MCP `studio_produce_from_lecture` runtime test
+   (local planner, quality review), and E2E artifact folders ignored in Git.
 
 ## Section coverage
 
@@ -66,7 +71,7 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §5 | Concept map / mind map | Implemented (Stage 5) | New `concept-map` type: center node + connected satellites, preview + Remotion |
 | §5 | Tables / charts (incl. math) | Implemented (Stage 5) | New `table` (`a \| b` rows) and `chart` (`Label: value` bars) types, preview + Remotion |
 | §5 | Hierarchy/tree diagrams | Working (Stage 6a, render-verified) | New `hierarchy` type: path bullets (`Root / Child / Leaf`) or leading-indent levels render as an indented tree with level badges and trails, preview + Remotion |
-| §5 | Venn/matrix, anatomy/grammar-specific diagrams | Missing | Can be added as further diagram types without breaking existing projects |
+| §5 | Venn/matrix, anatomy/grammar-specific diagrams | Working (Stage 6c, render-verified) | New `venn` (2-3 overlapping sets + shared idea) and `matrix` (2×2 quadrants) types in Remotion + editor preview + all allowlists. Frames from a real 8s MP4 confirm both. Anatomy/grammar-specific visuals remain expressible through existing diagram types, not as dedicated renderers |
 | §6 | Scene order/drag-drop, duplicate/delete/split/merge, duration edit | Working | Editor scene list + inspector actions (preserved) |
 | §6 | Timeline | Partially working (documented) | Scene-aligned tracks (Video/Captions/Audio rows iterate scenes); timeline zoom fixed in Stage 1. Independent clip start/end, trim handles, scrubbing: Missing — progressive improvement only, never faked as a full NLE |
 | §6 | Layers / freeform media positioning & resizing | Working (basic, Stage 6b) | Additive per-scene `layers[]` (image/text/shape with x/y/width %, opacity, text size/color): editor section with attach/replace, sliders and color pickers, preview + Remotion parity, bridge/director passthrough, storage blob-stripping, quality-review checks. Render-verified with all three layer kinds in one frame. Layer height follows content (image aspect / fixed shape height); rotation/crop/keyframes remain missing |
@@ -88,11 +93,11 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §11 | Lecture Beautifier | Working (preserved + connected) | Draft applies into script; workspace sends lesson/slides to editor (Stage 1); PDF via print; French added |
 | §11 | Study tools (summary/vocab/flashcards/Q&A/concept map/notes) | Partially working | All wired to study-pack; local fallback added (Stage 2/3). PDF export added (Stage 6a, print-based). Concept-map source shows as Mermaid on the study page and renders as a diagram when sent to video scenes |
 | §12 | MP4 export, ratios, resolutions, long lectures, progress, cancel, download | Working | 16:9/9:16/1:1, 720p/1080p, chunked render (≤300s default), concat, ffprobe validation, progress/cancel/download. Burned captions + SRT aligned |
-| §12 | Exported-video QA (no blank/missing scenes) | Partially working | Renderer ffprobe checks duration/streams; visual frame inspection added in Stage 5 test; full Present-Continuous E2E rerun planned in final verification |
+| §12 | Exported-video QA (no blank/missing scenes) | Working (final E2E) | Renderer ffprobe checks duration/streams; final `scripts/verify-e2e.mjs` run produced a 76.80s / 4.24 MB MP4 with video+audio for all 7 Present Continuous scenes (local espeak narration because Edge TTS is 403 on this network), with a real Wikimedia stock image attached to Scene 4; extracted frames confirm titles, diagrams, captions and media are present, not blank |
 | §13 | UI (dashboard, editor, panels, library, assistant, preview, settings) | Partially working | Existing pages/controls preserved and completed (Stage 1). No separate dashboard route — Projects modal is the substitute. Fake storage bar and dead zoom/Help controls fixed |
 | §14 | Hosting/code architecture (Lovable + GitHub, React/TS, Remotion) | Working (unchanged) | No migration; Supabase: no code or connection present, nothing altered |
 | §15 | Tests: build/types, runtime smokes, bridge ops, TTS, extract, SRT timing, MCP | Working evidence per stage | `npm run build` after every stage; keyless API smokes; diagram render test (Stage 5) |
-| §15 | Full sample-lesson E2E → real MP4 playback | In progress | Diagram-types render verified (Stage 5); Present Continuous verify-e2e rerun is the final-stage check |
+| §15 | Full sample-lesson E2E → real MP4 playback | Working (Stage 6c) | `scripts/verify-e2e.mjs` passed: 7 scenes, real Wikimedia stock image, narration + captions, 76.80s video+audio MP4 validated by ffprobe and frame inspection. MCP `studio_produce_from_lecture` also runtime-tested keyless (local planner, review 0 issues) |
 | §16 | Work on intended branch, test per stage, commit, document, merge verified work to main | Working | Stages 1-4 committed and pushed to `main` + `feature/master-development-directive`; Lovable syncs GitHub `main` |
 | §17 | Final acceptance report | Pending final stage | This file is updated per stage; final report issued at completion with commit/branch/test evidence |
 

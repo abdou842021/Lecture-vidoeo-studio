@@ -31,7 +31,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? explicitBullets
     : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
   const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
-  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))

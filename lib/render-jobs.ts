@@ -103,7 +103,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark"];
 

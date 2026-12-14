@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 
 const ALLOWED_KINDS = new Set(["title", "text", "diagram", "image", "video", "audio", "caption"]);
-const ALLOWED_DIAGRAM_TYPES = new Set(["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy"]);
+const ALLOWED_DIAGRAM_TYPES = new Set(["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"]);
 const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
 const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
 
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
         "explanation (clear summary of what you recommend changing), " +
         "scope ('scene' if only modifying/splitting the selected scene, or 'project' if reordering/improving multiple scenes), " +
         "proposedScenes (array of the COMPLETE updated scene list preserving existing IDs where unchanged, and assigning new unique numeric IDs if splitting/adding scenes). " +
-        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy), duration (mm:ss), visualText, description, background (navy|blue|light|dark), transition (fade|slide|zoom|wipe|none).",
+        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix), duration (mm:ss), visualText, description, background (navy|blue|light|dark), transition (fade|slide|zoom|wipe|none).",
       user:
         `Project: ${projectName}\nSelected scene ID: ${String(selectedSceneId ?? "")}\nUser instruction: ${instruction}\n\nCurrent scenes:\n${JSON.stringify(compactScenes)}`
     });

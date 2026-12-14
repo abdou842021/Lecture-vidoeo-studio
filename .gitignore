@@ -7,3 +7,6 @@ out
 .DS_Store
 *.log
 .vercel
+output
+public/e2e-media
+public/e2e-audio

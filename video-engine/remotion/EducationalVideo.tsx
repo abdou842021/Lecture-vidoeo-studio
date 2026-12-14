@@ -370,6 +370,86 @@ const DiagramBlock: React.FC<{
     );
   }
 
+  if (mode === "venn") {
+    const sets = items.slice(0, 3);
+    const two = sets.length <= 2;
+    const circleSize = two ? "46%" : "42%";
+    const circles = two
+      ? [
+          { label: sets[0] ?? "", left: "4%", top: "8%" },
+          { label: sets[1] ?? "", left: "38%", top: "8%" }
+        ]
+      : [
+          { label: sets[0] ?? "", left: "4%", top: "2%" },
+          { label: sets[1] ?? "", left: "40%", top: "2%" },
+          { label: sets[2] ?? "", left: "22%", top: "38%" }
+        ];
+    const shared = scene.subtitle || scene.title || "";
+    return (
+      <div style={{ position: "relative", zIndex: 2, width: "100%", height: portrait ? 360 : 420, marginTop: 34 }}>
+        {circles.map((circle, i) => (
+          <div
+            key={`${i}-${circle.label.slice(0, 20)}`}
+            style={{
+              position: "absolute",
+              left: circle.left,
+              top: circle.top,
+              width: circleSize,
+              aspectRatio: "1",
+              borderRadius: "50%",
+              background: `${accent}33`,
+              border: `3px solid ${accent}99`,
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "flex-start",
+              justifyContent: i === 0 ? "flex-start" : "flex-end",
+              padding: 24,
+              ...itemAnim(i)
+            }}
+          >
+            <span style={{ maxWidth: "62%", textAlign: i === 0 ? "start" : "end", fontSize: portrait ? 22 : 24, fontWeight: 800, lineHeight: 1.3 }}>{circle.label}</span>
+          </div>
+        ))}
+        {shared ? (
+          <div style={{ position: "absolute", left: "50%", top: two ? "46%" : "50%", transform: "translate(-50%, -50%)", width: "32%", textAlign: "center", fontSize: portrait ? 20 : 22, fontWeight: 700, lineHeight: 1.35 }}>
+            {shared}
+          </div>
+        ) : null}
+        <div style={{ position: "absolute", left: "50%", bottom: 0, transform: "translateX(-50%)", color: accent, fontSize: 17, fontWeight: 800, letterSpacing: 1 }}>SHARED SETS</div>
+      </div>
+    );
+  }
+
+  if (mode === "matrix") {
+    const cells = items.slice(0, 4);
+    return (
+      <div style={{ position: "relative", zIndex: 2, width: "100%", marginTop: 30 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              style={{
+                minHeight: portrait ? 110 : 150,
+                border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+                borderRadius: 16,
+                background: i === activeStep ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.06)",
+                padding: 16,
+                display: "grid",
+                alignContent: "center",
+                gap: 6,
+                ...itemAnim(i)
+              }}
+            >
+              <span style={{ color: accent, fontSize: 15, fontWeight: 800, letterSpacing: 1 }}>Q{i + 1}</span>
+              <span style={{ fontSize: portrait ? 21 : 23, fontWeight: 600, lineHeight: 1.35 }}>{cells[i] ?? "—"}</span>
+            </div>
+          ))}
+        </div>
+        {scene.subtitle ? <div style={{ marginTop: 12, textAlign: "center", fontSize: 18, opacity: 0.8 }}>{scene.subtitle}</div> : null}
+      </div>
+    );
+  }
+
   return (
     <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center", gap: 16, marginTop: 34 }}>
       {items.map((item, i, arr) => (

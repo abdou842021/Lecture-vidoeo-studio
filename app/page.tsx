@@ -22,7 +22,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -1593,6 +1593,19 @@ export default function Home() {
                           return <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, marginInlineStart: depth * 18, padding: "7px 10px" }}><b style={{ color: accent }}>L{depth + 1}</b><span>{parts[parts.length - 1] || b}</span></div>;
                         })}
                       </div>
+                    ) : diagramMode === "venn" ? (
+                      <div style={{ position: "relative", width: "100%", height: 150 }}>
+                        {selectedBullets.slice(0, 2).map((b, i) => (
+                          <span key={i} style={{ position: "absolute", left: i === 0 ? "3%" : "33%", top: "4%", width: "50%", height: 138, borderRadius: "50%", border: `2px solid ${accent}`, background: accent + "22", display: "flex", alignItems: "flex-start", justifyContent: i === 0 ? "flex-start" : "flex-end", padding: 12, fontSize: 12, fontWeight: 700, boxSizing: "border-box", lineHeight: 1.25 }}>{b}</span>
+                        ))}
+                        <span style={{ position: "absolute", left: "50%", top: "46%", transform: "translate(-50%,-50%)", fontSize: 12, fontWeight: 800, maxWidth: "30%", textAlign: "center", lineHeight: 1.25 }}>{selected?.title}</span>
+                      </div>
+                    ) : diagramMode === "matrix" ? (
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%" }}>
+                        {[0, 1, 2, 3].map((i) => (
+                          <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>Q{i + 1}</b><span>{selectedBullets[i] ?? "—"}</span></div>
+                        ))}
+                      </div>
                     ) : diagramMode === "cards" ? (
                       <div className="canvas-diagram-grid">
                         {selectedBullets.slice(0, 3).map((b, i) => (
@@ -1677,6 +1690,8 @@ export default function Home() {
                     <option value="table">Data Table (bullets with | separators)</option>
                     <option value="chart">Bar Chart (bullets like Label: 42)</option>
                     <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option>
+                    <option value="venn">Venn Diagram (2-3 overlapping sets)</option>
+                    <option value="matrix">2×2 Matrix (four quadrants)</option>
                   </select>
                 </>
               )}
