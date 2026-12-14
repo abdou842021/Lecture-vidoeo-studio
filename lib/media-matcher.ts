@@ -85,6 +85,10 @@ function pickCandidates(results: MediaAsset[], preferred: "image" | "video", que
     .sort((a, b) => scoreAsset(b, preferred, tokens) - scoreAsset(a, preferred, tokens));
 }
 
+const GENERIC_MEDIA_TOKENS = new Set([
+  "teacher", "classroom", "education", "lecture", "school", "student", "students", "lesson", "learning", "study", "studying", "education"
+]);
+
 export async function findBestStockMedia(options: {
   query: string;
   preferredKind?: "image" | "video";
@@ -92,6 +96,13 @@ export async function findBestStockMedia(options: {
 }): Promise<MediaAsset | null> {
   const query = options.query.replace(/\s+/g, " ").trim().slice(0, 100);
   if (query.length < 2) return null;
+
+  // A purely generic education query ("teacher classroom education") can
+  // only ever return a generic teacher-at-board clip that illustrates
+  // nothing about the scene's actual idea. Skip stock entirely and keep
+  // the programmatic visual (diagram/text) instead of a wrong photo.
+  const tokens = queryTokens(query);
+  if (tokens.length > 0 && tokens.every((token) => GENERIC_MEDIA_TOKENS.has(token))) return null;
 
   const preferred = options.preferredKind ?? "image";
   const payload = await searchFreeMedia(query);

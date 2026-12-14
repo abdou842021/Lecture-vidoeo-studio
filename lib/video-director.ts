@@ -145,12 +145,18 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   const warnings: string[] = [];
-  let requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
-  if (lectureText) {
-    // Scale scene count with lecture length so a long lecture is covered by
-    // the script instead of being compressed into a fixed handful of scenes.
+  // Scale scene count with lecture length: short lectures get fewer, fuller
+  // scenes (a 300-word lecture in 10+ scenes feels fragmented); long
+  // lectures get proportionally more so nothing is compressed away. An
+  // explicit caller choice always wins.
+  let requestedCount: number;
+  if (Number(options.sceneCount)) {
+    requestedCount = Math.max(4, Math.min(40, Number(options.sceneCount)));
+  } else if (lectureText) {
     const lectureWords = lectureText.split(/\s+/).filter(Boolean).length;
-    requestedCount = Math.max(requestedCount, Math.min(40, Math.ceil(lectureWords / 220)));
+    requestedCount = Math.max(8, Math.min(40, Math.ceil(lectureWords / 200)));
+  } else {
+    requestedCount = 7;
   }
   const produceStartedAt = Date.now();
   // English-first source priority: an English lecture always produces an

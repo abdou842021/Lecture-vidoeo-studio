@@ -957,7 +957,12 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               fontSize: (portrait ? 40 : 48) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1),
               fontWeight: 800,
               lineHeight: 1.25,
-              textShadow: "0 4px 24px rgba(0,0,0,0.55)"
+              textShadow: "0 4px 24px rgba(0,0,0,0.55)",
+              display: "inline-block",
+              maxWidth: "100%",
+              background: "rgba(5,10,20,0.45)",
+              borderRadius: 18,
+              padding: "10px 22px"
             }}
           >
             {scene.captionKaraoke
