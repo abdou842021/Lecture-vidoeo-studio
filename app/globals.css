@@ -472,3 +472,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .scene-action-grid button:nth-of-type(6){background:#e7f9ef;color:#047857}
 .document-upload-button{background:linear-gradient(135deg,#3f6212,#65a30d 60%,#9bbf4d);border-radius:999px;box-shadow:0 4px 14px rgba(101,163,13,.28);transition:transform .15s ease,box-shadow .15s ease}
 .document-upload-button:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(101,163,13,.34)}
+
+/* Beautified backdrop + topbar never hides its buttons behind each other */
+.center-panel{background:linear-gradient(180deg,#fbfcf5,#eff5e0)}
+.canvas-stage{background:radial-gradient(540px 270px at 16% 0%,rgba(132,204,22,.14),transparent 70%),radial-gradient(480px 250px at 90% 14%,rgba(101,163,13,.10),transparent 70%),radial-gradient(320px 190px at 55% 105%,rgba(14,165,233,.07),transparent 70%)}
+.brand{flex-shrink:0}
+@media(max-width:1250px){
+  .topbar{flex-wrap:wrap;height:auto;padding:10px 14px;row-gap:8px}
+  .top-actions{flex-wrap:wrap;width:auto;max-width:100%;overflow:visible}
+}
+@media(max-width:780px){
+  .top-actions{flex-wrap:wrap;overflow:visible;width:auto}
+}
