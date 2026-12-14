@@ -472,6 +472,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .scene-action-grid button:nth-of-type(6){background:#e7f9ef;color:#047857}
 .document-upload-button{background:linear-gradient(135deg,#3f6212,#65a30d 60%,#9bbf4d);border-radius:999px;box-shadow:0 4px 14px rgba(101,163,13,.28);transition:transform .15s ease,box-shadow .15s ease}
 .document-upload-button:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(101,163,13,.34)}
+.video-canvas::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 55% 45% at 12% 8%,rgba(101,163,13,.16),transparent 65%),radial-gradient(ellipse 45% 40% at 88% 92%,rgba(132,204,22,.12),transparent 65%)}
+.video-canvas::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background-image:radial-gradient(rgba(34,48,26,.14) 1px,transparent 1px);background-size:26px 26px;opacity:.5}
 
 /* Beautified backdrop + topbar never hides its buttons behind each other */
 .center-panel{background:linear-gradient(180deg,#fbfcf5,#eff5e0)}

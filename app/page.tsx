@@ -836,6 +836,15 @@ export default function Home() {
     setNotice(`Opened project "${preset?.name ?? "New educational video"}".`);
   }
 
+  function mergeProjectScenesIntoCurrent(incoming: Scene[], sourceName: string) {
+    const cleanIncoming = normalizeScenes(incoming.map(scene => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
+    if (!cleanIncoming.length) { setNotice("Nothing to merge: that project has no usable scenes."); return; }
+    const baseId = Math.max(0, ...scenes.map(s => s.id)) + 1;
+    const remapped = cleanIncoming.map((scene, i) => ({ ...scene, id: baseId + i }));
+    commit([...scenes, ...remapped]);
+    setNotice(`Merged ${remapped.length} scenes from "${sourceName}" — now ${scenes.length + remapped.length} scenes in this video.`);
+  }
+
   function openSavedProject(rec: SavedProjectRecord) {
     setCurrentProjectId(rec.id);
     setProjectName(rec.name);
@@ -1465,10 +1474,17 @@ export default function Home() {
       try {
         const data = JSON.parse(String(reader.result || ""));
         if (!Array.isArray(data?.scenes) || !data.scenes.length) throw new Error("Invalid project: no scenes found.");
-        setScenes(normalizeScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene)));
+        const incomingScenes = normalizeScenes(data.scenes.map((scene: Scene) => scene.assetUrl?.startsWith("blob:") ? { ...scene, assetUrl: undefined } : scene));
+        const importedName = typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, "");
+        const shouldMerge = scenes.length > 1 && window.confirm(`Import "${importedName}" (${incomingScenes.length} scenes)?\n\nOK = Merge into current video (append at the end)\nCancel = Replace current scenes`);
+        if (shouldMerge) {
+          mergeProjectScenesIntoCurrent(incomingScenes, importedName);
+          return;
+        }
+        setScenes(incomingScenes.length ? incomingScenes : initialScenes);
         setLocalMediaFiles({});
         setLocalAudioFiles({});
-        setProjectName(typeof data.name === "string" ? data.name : file.name.replace(/\.lecture\.json$/i, ""));
+        setProjectName(importedName);
         if (["16:9", "9:16", "1:1"].includes(data.aspectRatio)) setAspectRatio(data.aspectRatio);
         if (typeof data.showCaptions === "boolean") setShowCaptions(data.showCaptions);
         if (typeof data.musicVolume === "number" && Number.isFinite(data.musicVolume)) setMusicVolume(Math.max(0, Math.min(1, data.musicVolume)));
@@ -1478,7 +1494,7 @@ export default function Home() {
         if (typeof data.defaultVoice === "string") setSelectedVoice(data.defaultVoice);
         if (typeof data.defaultRate === "string") setSelectedRate(data.defaultRate);
         if (typeof data.defaultPitch === "string") setSelectedPitch(data.defaultPitch);
-        setActiveScene(data.scenes[0].id);
+        setActiveScene((incomingScenes[0] || initialScenes[0]).id);
         setHistory([]);
         setFuture([]);
         setNotice("Project imported.");
@@ -2477,6 +2493,7 @@ export default function Home() {
                     <small>{p.scenes.length} scenes · {p.aspectRatio || "16:9"} · updated {new Date(p.updatedAt).toLocaleString()}</small>
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
+                    <button className="beautify-button" onClick={() => mergeProjectScenesIntoCurrent(p.scenes, p.name)} title="Append this project's scenes at the end of the current video">Merge</button>
                     <button className="beautify-button" onClick={() => openSavedProject(p)}>Open</button>
                     <button className="media-library-close" onClick={() => deleteSavedProject(p)} title="Delete project"><Trash2 size={14} /></button>
                   </div>

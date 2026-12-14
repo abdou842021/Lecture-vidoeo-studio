@@ -594,6 +594,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         clipPath
       }}
     >
+      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: `radial-gradient(ellipse 55% 45% at 12% 8%, ${accent}26, transparent 65%), radial-gradient(ellipse 45% 40% at 88% 92%, ${accent}1f, transparent 65%), radial-gradient(ellipse 30% 25% at 78% 12%, rgba(255,255,255,0.10), transparent 70%)` }} />
+      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.55, backgroundImage: `radial-gradient(${theme.ink}1f 1px, transparent 1px)`, backgroundSize: "34px 34px" }} />
+      <div style={{ position: "absolute", width: "34%", aspectRatio: "1", borderRadius: "50%", right: `${6 + 10 * kbProgress}%`, top: `${-12 + 6 * kbProgress}%`, background: `radial-gradient(circle, ${accent}30, transparent 65%)`, pointerEvents: "none" }} />
       {hasMedia && resolvedLayout !== "split-media" ? (
         <>
           <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>

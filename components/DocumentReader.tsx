@@ -347,6 +347,7 @@ export default function DocumentReader({
               {autoProducing ? "Producing media & voice…" : "Auto-produce full video (Script + Media + Voice)"}
             </button>
           )}
+          <p className="document-reader-hint">Long lecture (over ~7 minutes)? Split the text into 2–3 parts, auto-produce each part, then merge them into one video with Projects → Merge or Import → Merge.</p>
         </div>
       )}
 
