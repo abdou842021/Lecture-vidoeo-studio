@@ -138,6 +138,14 @@ Implementation stages (all on `main`, pushed to GitHub):
   is unsafe by current design (single active job).
 - Several AI/media routes rely on same-origin/rate-limit guards rather
   than user accounts; there is no multi-user auth system in the app.
+- Remotion licensing: Remotion may require a paid license for automated/
+  server-side rendering products depending on usage. This free/local tool
+  renders on the user's own computer/VPS; before offering hosted rendering
+  as a commercial service, review Remotion's current license/pricing and
+  budget for it (or evaluate a MIT-licensed alternative such as
+  Motion Canvas). MP4 rendering is therefore intentionally unavailable on
+  Vercel serverless (no Chrome/FFmpeg) — the architecture is: free editor
+  + preview anywhere, render worker on the user's machine/VPS.
 - Voice quality depends on where the render runs: with host keys present
   (Lovable/GitHub deployment env) Groq Orpheus / Edge Neural produce
   natural narration; without keys — or where Edge TTS is network-blocked

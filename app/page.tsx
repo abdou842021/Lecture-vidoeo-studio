@@ -83,6 +83,7 @@ type Scene = {
   audioFadeInSec?: number;
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
+  sourceRef?: string;
   layers?: SceneLayer[];
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
@@ -293,6 +294,7 @@ function normalizeScenes(input: unknown): Scene[] {
       duration: typeof s.duration === "string" && /^\d{1,4}:\d{2}$/.test(s.duration) ? s.duration : "00:15",
       bullets,
       captions,
+      sourceRef: typeof s.sourceRef === "string" ? s.sourceRef.slice(0, 800) : undefined,
       layers: Array.isArray(s.layers) ? s.layers : undefined
     });
   }
@@ -2231,6 +2233,7 @@ export default function Home() {
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
               <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6) })} />
               <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
+              {selected.sourceRef && <div className="attached-asset" dir={hasArabicText(selected.sourceRef) ? "rtl" : "ltr"} title={selected.sourceRef}><BookOpenText size={14} /><span>Source: {selected.sourceRef.length > 140 ? `${selected.sourceRef.slice(0, 140)}…` : selected.sourceRef}</span></div>}
               <label className="field-label">Natural neural voice</label>
               <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
                 {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}

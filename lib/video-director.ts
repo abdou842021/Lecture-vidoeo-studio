@@ -44,6 +44,8 @@ export type ProducedScene = {
   ttsVoice?: string;
   audioDurationSec?: number;
   captions?: TtsCaptionCue[];
+  /** Source sentence(s) this scene teaches, for coverage review in the editor. */
+  sourceRef?: string;
 };
 
 export type AutoProduceOptions = {
@@ -421,6 +423,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         const extra = toDraftScenes(local.scenes as unknown as Array<Record<string, unknown>>)
           .slice(0, 48 - draftScenes.length - supplements.length);
         for (const scene of extra) {
+          scene.sourceRef = runText.slice(0, 600);
           if (scene.layout === "hero-title") scene.layout = scene.kind === "diagram" ? "diagram-visual" : "split-media";
           // Verbatim prose passages are narration, not flowcharts: when the
           // planner typed long source sentences as diagram bullets, present
@@ -456,6 +459,30 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   draftScenes.forEach((scene, index) => { scene.id = baseId + index; });
+
+  // Link every scene to its source sentence(s) so coverage is reviewable in
+  // the editor (which lecture lines does this scene teach?). Supplements
+  // already carry their exact run; AI/local scenes get the source sentence
+  // with the strongest content-word overlap.
+  if (lectureText) {
+    const allSentences = (lectureText.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3);
+    const sentenceWordSets = allSentences.map((sentence) =>
+      new Set((sentence.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []).filter((w) => w.length >= 5)));
+    for (const scene of draftScenes) {
+      if (scene.sourceRef) continue;
+      const haystack = `${scene.title} ${scene.visualText} ${scene.description} ${(scene.bullets || []).join(" ")}`.toLowerCase();
+      let bestIndex = -1;
+      let bestScore = 0;
+      sentenceWordSets.forEach((words, sentenceIndex) => {
+        let score = 0;
+        words.forEach((w) => { if (haystack.includes(w)) score += 1; });
+        if (score > bestScore) { bestScore = score; bestIndex = sentenceIndex; }
+      });
+      if (bestIndex >= 0 && bestScore > 0) scene.sourceRef = allSentences[bestIndex].slice(0, 400);
+    }
+  }
 
   const autoMedia = options.autoMedia !== false;
   const useAiImages = Boolean(options.useAiImages) && isCloudflareImageConfigured();
