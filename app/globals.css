@@ -428,3 +428,45 @@ button:disabled {
 .text-field:focus,.studio-select:focus{border-color:#84cc16}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #65a30d;outline-offset:2px}
 *{scrollbar-width:thin;scrollbar-color:#a9c47a transparent}
+
+/* Every button its own color: distinct hues per action group, olive stays the primary identity */
+.top-actions .beautifier-launch{color:#fff;border:0;border-radius:999px;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.top-actions .beautifier-launch:nth-child(4){background:linear-gradient(135deg,#0284c7,#38bdf8)}
+.top-actions .director-launch{background:linear-gradient(135deg,#7c3aed,#a855f7)}
+.top-actions .beautifier-launch:nth-child(6){background:linear-gradient(135deg,#0f766e,#2dd4bf)}
+.top-actions .beautifier-launch:nth-child(7){background:linear-gradient(135deg,#047857,#34d399)}
+.top-actions .beautifier-launch:nth-child(8){background:linear-gradient(135deg,#b45309,#f59e0b)}
+.top-actions .settings-launch{background:linear-gradient(135deg,#475569,#64748b)}
+.top-actions .beautifier-launch:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.top-actions .icon-button:nth-child(1):hover{background:#e0f2fe;color:#0284c7}
+.top-actions .icon-button:nth-child(2):hover{background:#f3e8ff;color:#7c3aed}
+.top-actions .icon-button:nth-child(3):hover{background:#fef3c7;color:#b45309}
+.top-actions .icon-button:nth-child(10):hover{background:#dcfce7;color:#047857}
+.left-panel>.nav-item:nth-of-type(1){background:#f3efff;color:#6d28d9}
+.left-panel>.nav-item:nth-of-type(2){background:#e8f6ff;color:#0369a1}
+.left-panel>.nav-item:nth-of-type(3){background:#e7f9ef;color:#047857}
+.left-panel>.nav-item:nth-of-type(4){background:#fff1f2;color:#be123c}
+.left-panel>.nav-item:hover{filter:brightness(1.04)}
+.tool-dock .dock-tool:nth-of-type(1){color:#4d7c0f}
+.tool-dock .dock-tool:nth-of-type(2){color:#7c3aed}
+.tool-dock .dock-tool:nth-of-type(3){color:#0284c7}
+.tool-dock .dock-tool:nth-of-type(4){color:#059669}
+.tool-dock .dock-tool:nth-of-type(5){color:#d97706}
+.tool-dock .dock-tool:nth-of-type(6){color:#e11d48}
+.tool-dock .dock-tool:nth-of-type(7){color:#4f46e5}
+.tool-dock .dock-tool:nth-of-type(1).active{background:linear-gradient(135deg,#3f6212,#65a30d);color:#fff}
+.tool-dock .dock-tool:nth-of-type(2).active{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff}
+.tool-dock .dock-tool:nth-of-type(3).active{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#fff}
+.tool-dock .dock-tool:nth-of-type(4).active{background:linear-gradient(135deg,#047857,#34d399);color:#fff}
+.tool-dock .dock-tool:nth-of-type(5).active{background:linear-gradient(135deg,#b45309,#f59e0b);color:#fff}
+.tool-dock .dock-tool:nth-of-type(6).active{background:linear-gradient(135deg,#be123c,#fb7185);color:#fff}
+.tool-dock .dock-tool:nth-of-type(7).active{background:linear-gradient(135deg,#4338ca,#6366f1);color:#fff}
+.media-kind-tabs button:nth-child(2).active{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#fff;border-color:transparent}
+.media-kind-tabs button:nth-child(3).active{background:linear-gradient(135deg,#be123c,#fb7185);color:#fff;border-color:transparent}
+.scene-action-grid button{border-radius:999px;font-weight:700}
+.scene-action-grid button:nth-of-type(1){background:#eef6df;color:#3f6212}
+.scene-action-grid button:nth-of-type(2){background:#e8f6ff;color:#0369a1}
+.scene-action-grid button:nth-of-type(3){background:#f3efff;color:#6d28d9}
+.scene-action-grid button:nth-of-type(4){background:#fff1f2;color:#be123c}
+.scene-action-grid button:nth-of-type(5){background:#fff7e6;color:#b45309}
+.scene-action-grid button:nth-of-type(6){background:#e7f9ef;color:#047857}
