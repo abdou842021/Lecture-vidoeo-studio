@@ -1876,7 +1876,7 @@ export default function Home() {
               <label className="field-label">Scene title</label><input className="text-field" value={selected.title} onChange={(event) => updateSelected({ title: event.target.value })} />
               <label className="field-label">Canva layout</label>
               <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
-                {[...new Map(CANVA_TEMPLATES.map(t => [t.layout, t])).values()].map(t => <option key={t.layout} value={t.layout}>{t.name}</option>)}
+                {CANVA_TEMPLATES.filter((t, i, arr) => arr.findIndex(x => x.layout === t.layout) === i).map(t => <option key={t.layout} value={t.layout}>{t.name}</option>)}
               </select>
               <label className="field-label">Scene type</label>
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
