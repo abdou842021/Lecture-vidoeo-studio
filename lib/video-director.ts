@@ -432,6 +432,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           .slice(0, 48 - draftScenes.length - supplements.length);
         for (const scene of extra) {
           scene.sourceRef = runText.slice(0, 600);
+          // Completion scenes are verbatim source text: their planner
+          // mediaQuery is built from title words ("classified" -> detective
+          // stock) and rarely serves the idea. Keep programmatic visuals.
+          scene.mediaQuery = undefined;
           if (scene.layout === "hero-title") scene.layout = scene.kind === "diagram" ? "diagram-visual" : "split-media";
           // Verbatim prose passages are narration, not flowcharts: when the
           // planner typed long source sentences as diagram bullets, present

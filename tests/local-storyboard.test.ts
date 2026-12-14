@@ -272,6 +272,20 @@ Most modern economies are mixed economies combining markets with regulation and 
   assert.ok(["cards", "matrix"].includes(first.diagramType ?? ""), `first scene diagramType=${first.diagramType}`);
 });
 
+test("a giant table-like sentence is split across scenes instead of one minutes-long scene", () => {
+  const clauses: string[] = [];
+  for (let i = 1; i <= 24; i += 1) clauses.push(`item ${i} explains concept number ${i} in clear simple words today`);
+  const giant = clauses.join(", ") + ".";
+  const storyboard = buildLocalStoryboard(giant);
+  assert.ok(storyboard.scenes.length >= 2, `expected split, got ${storyboard.scenes.length} scene(s)`);
+  for (const scene of storyboard.scenes) {
+    const words = scene.description.split(/\s+/).filter(Boolean).length;
+    assert.ok(words <= 75, `scene narration too long (${words} words)`);
+  }
+  const narration = storyboard.scenes.map((s) => s.description).join(" ");
+  assert.ok(narration.includes("item 1") && narration.includes("item 24"), "tail items dropped");
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);

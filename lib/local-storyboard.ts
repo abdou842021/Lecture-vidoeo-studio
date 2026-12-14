@@ -115,10 +115,34 @@ function mergeSmall(segments: Segment[]): Segment[] {
   return merged.length ? merged : segments;
 }
 
+function splitLongSentences(sentences: string[], limit: number): string[] {
+  const out: string[] = [];
+  for (const sentence of sentences) {
+    if (wordCount(sentence) <= limit) { out.push(sentence); continue; }
+    // Table-like source text often arrives as one giant "sentence" with
+    // almost no periods. Split at clause boundaries, then hard-split any
+    // remaining over-long clause by words, so no scene narrates for minutes.
+    let chunk: string[] = [];
+    const flush = () => { if (chunk.length) out.push(chunk.join(" ")); chunk = []; };
+    for (const clause of sentence.split(/(?<=[,;:])\s+/)) {
+      const clauseWords = clause.split(/\s+/).filter(Boolean);
+      if (clauseWords.length > limit) {
+        flush();
+        for (let i = 0; i < clauseWords.length; i += limit) out.push(clauseWords.slice(i, i + limit).join(" "));
+        continue;
+      }
+      if (chunk.length && wordCount(chunk.join(" ")) + clauseWords.length > limit) flush();
+      chunk.push(clause);
+    }
+    flush();
+  }
+  return out;
+}
+
 function fitSegmentCount(segments: Segment[], target: number, narrationLimit = 65): Segment[] {
   // Preserve real headings when the lecture already has the right number of
   // sections; only merge fragments when we genuinely have too many segments.
-  let result: Segment[] = segments.map((segment) => ({ heading: segment.heading, sentences: [...segment.sentences] }));
+  let result: Segment[] = segments.map((segment) => ({ heading: segment.heading, sentences: splitLongSentences(segment.sentences, narrationLimit) }));
 
   if (result.length > target) {
     result = mergeSmall(result);
