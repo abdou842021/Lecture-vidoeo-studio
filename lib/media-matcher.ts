@@ -12,15 +12,37 @@ function isSafeRenderableAsset(asset: MediaAsset): boolean {
   return true;
 }
 
+const QUERY_STOPWORDS = new Set([
+  "use", "using", "used", "uses", "without", "another", "instead", "via", "per", "say", "says", "said",
+  "one", "two", "three", "first", "second", "also", "very", "really", "thing", "things", "something"
+]);
+
 function queryTokens(query: string): string[] {
   const words = query.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
-  return [...new Set(words.filter((w) => w.length > 2))];
+  return [...new Set(words.filter((w) => w.length > 2 && !QUERY_STOPWORDS.has(w)))];
 }
 
+// Weighted relevance: matches in the opening title/tag words count double
+// (buried tag matches are how junk assets used to pass), and one long,
+// highly specific token (e.g. "photosynthesis") can carry a match alone.
 function relevanceScore(asset: MediaAsset, tokens: string[]): number {
   if (!tokens.length) return 0;
+  const titleWords: string[] = asset.title.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+  let score = 0;
+  for (const token of tokens) {
+    const index = titleWords.indexOf(token);
+    if (index >= 0) score += index < 6 ? 2 : 1;
+    else if (token.length >= 9 && titleWords.some((w) => w.startsWith(token.slice(0, 8)))) score += 2;
+  }
+  return score;
+}
+
+function isRelevant(asset: MediaAsset, tokens: string[]): boolean {
+  if (!tokens.length) return true;
+  const weighted = relevanceScore(asset, tokens);
+  if (weighted >= 3) return true;
   const titleWords = new Set(asset.title.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []);
-  return tokens.filter((token) => titleWords.has(token)).length;
+  return tokens.some((token) => token.length >= 9 && titleWords.has(token)) && weighted >= 2;
 }
 
 // Some providers expose only placeholder titles ("Pexels photo"); those
@@ -52,10 +74,9 @@ function pickCandidates(results: MediaAsset[], preferred: "image" | "video", que
     .filter((asset) => !usedUrls?.has(asset.mediaUrl))
     // Reject confidently-irrelevant assets instead of returning whatever
     // happens to rank first — e.g. a "fire border" clip for a speaking-tutor
-    // scene, or DJ gear for a greenhouse-lighting query. One shared generic
-    // token ("use", "lighting") is not relevance: longer queries need at
-    // least two distinct matching tokens in the asset title/tags.
-    .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || relevanceScore(asset, tokens) >= (tokens.length >= 3 ? 2 : 1))
+    // scene, DJ gear for a greenhouse query, or a smartphone clip for
+    // "use already positive sentences" (instructional stopwords removed).
+    .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || isRelevant(asset, tokens))
     .sort((a, b) => scoreAsset(b, preferred, tokens) - scoreAsset(a, preferred, tokens));
 }
 

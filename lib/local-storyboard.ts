@@ -216,9 +216,13 @@ function bulletsFor(sentences: string[], fallbackTitle: string): string[] {
   return bullets;
 }
 
+const QUERY_INSTRUCTION_WORDS = new Set([
+  "use", "uses", "another", "instead", "say", "says", "said", "without", "via", "per", "example", "following"
+]);
+
 function mediaQueryFor(title: string, visualText: string): string {
   const words = `${title} ${visualText}`.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
-  const keywords = words.filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+  const keywords = words.filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !QUERY_INSTRUCTION_WORDS.has(w));
   const unique = [...new Set(keywords)].slice(0, 4);
   // Stock search needs English keywords. For an Arabic-dominant lecture the
   // Arabic fragments match nothing (or worse, something random), so use a
@@ -284,20 +288,32 @@ export function buildLocalStoryboard(
     const isCauseEffect = /\b(because|therefore|consequently|as a result|leads to|causes?|caused by|due to)\b/i.test(segmentText) || /بسبب|نتيجة|يؤدي إلى|لذلك/u.test(segmentText);
     const classificationRe = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/gi;
     const classificationHits = (segmentText.match(classificationRe) || []).length;
+    // Strong hierarchy vocabulary in the opening sentences is deliberate
+    // structure, not a passing mention — surface it even when it appears
+    // once, while a late single mention (bullet 3+) must not trigger.
+    const firstTwoSentences = segment.sentences.slice(0, 2).join(" ");
+    const isHierarchyStrong = /\b(hierarchy|levels of|highest formal|formal level|tiers?)\b/i.test(firstTwoSentences)
+      || /هرمية|مستويات|المستوى الأعلى/u.test(firstTwoSentences);
     const isClassification = classificationHits >= 2
+      || isHierarchyStrong
       || /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/i.test(firstSentence)
       || /أنواع|تصنيف|أقسام|هرمية|مستويات/u.test(segmentText);
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
     const isExample = /\b(for example|such as|for instance)\b/i.test(segmentText) || /على سبيل المثال|مثال على/u.test(segmentText);
     const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess;
+    const avgBulletWords = bullets.length
+      ? bullets.reduce((sum, b) => sum + b.split(/\s+/).filter(Boolean).length, 0) / bullets.length
+      : 0;
     const diagramTypeFor: LocalStoryboardScene["diagramType"] = isComparison
       ? "comparison"
       : isTimeline
         ? "timeline"
-        : isClassification
-          ? (bullets.length >= 4 ? "matrix" : "hierarchy")
-          : "flowchart";
+        : isHierarchyStrong
+          ? (bullets.filter((b) => b.includes("/")).length >= 2 ? "hierarchy" : "cards")
+          : isClassification
+            ? (bullets.length >= 4 && avgBulletWords <= 8 ? "matrix" : "cards")
+            : "flowchart";
 
     const kind: LocalStoryboardScene["kind"] = isFirst ? "title" : isLast ? "text" : isDiagram ? "diagram" : isDefinition ? "caption" : isExample ? "image" : "text";
     const layout: LocalStoryboardScene["layout"] = isFirst

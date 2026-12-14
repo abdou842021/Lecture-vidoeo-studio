@@ -186,7 +186,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
     "diagramType (optional if diagram: flowchart, comparison, timeline, cards, concept-map, table (bullets as rows with | cell separators), chart (bullets as 'Label: value'), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets)), " +
-    "visualText (short impactful on-screen headline, max 10 words), " +
+    "visualText (short impactful on-screen headline, max 10 words — written in " + languageHint + ", never in English when the narration language is Arabic), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
     "mediaQuery (2 to 4 concise ENGLISH keywords naming CONCRETE VISUAL SUBJECTS — people, places, objects, activities — for searching stock photos or video clips; ALWAYS in English even if narration is Arabic; never instructional phrases like 'using already' or 'negative sentence'), " +
@@ -378,57 +378,64 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       .map((s) => `${s.title} ${s.visualText} ${s.description} ${(s.bullets || []).join(" ")}`)
       .join(" ")
       .toLowerCase();
+    const wordPresent = (w: string) =>
+      haystack.includes(w) || haystack.includes(`${w}s`) || (w.endsWith("s") && haystack.includes(w.slice(0, -1)));
     const uncoveredIndexes: number[] = [];
     sentenceWords.forEach((words, sentenceIndex) => {
       if (words.length < 3) return;
       const keyWords = words.filter((w) => (documentFrequency.get(w) || 0) <= 2);
       const uncovered = keyWords.length >= 2
-        ? keyWords.filter((w) => haystack.includes(w)).length < Math.ceil(keyWords.length * 0.6)
-        : words.filter((w) => haystack.includes(w)).length < Math.max(3, Math.ceil(words.length * 0.5));
+        ? keyWords.filter(wordPresent).length < Math.ceil(keyWords.length * 0.5)
+        : words.filter(wordPresent).length < Math.max(3, Math.ceil(words.length * 0.5));
       if (uncovered) uncoveredIndexes.push(sentenceIndex);
     });
     coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: uncoveredIndexes.length, supplementedScenes: 0 };
     if (uncoveredIndexes.length >= 1 && draftScenes.length < 48) {
-      // Group uncovered sentences into contiguous runs and insert each
-      // run's scenes near its original position instead of appending one
-      // block at the end (keeps the taught order recognizable).
+      // Group uncovered sentences into contiguous runs (source order kept
+      // within the supplement block appended below).
       const runs: number[][] = [];
       for (const idx of uncoveredIndexes) {
         const lastRun = runs[runs.length - 1];
         if (lastRun && idx - lastRun[lastRun.length - 1] <= 2) lastRun.push(idx);
         else runs.push([idx]);
       }
-      const baseSceneCount = draftScenes.length;
       let inserted = 0;
+      const supplements: DraftScene[] = [];
       for (const run of runs) {
-        if (draftScenes.length >= 48) break;
+        if (draftScenes.length + supplements.length >= 48) break;
         const runText = run.map((i) => lectureSentences[i]).join(" ");
         const local = buildLocalStoryboard(runText, {
           targetScenes: Math.min(12, Math.max(1, Math.ceil(run.length / 3)))
         });
         const extra = toDraftScenes(local.scenes as unknown as Array<Record<string, unknown>>)
-          .slice(0, 48 - draftScenes.length);
+          .slice(0, 48 - draftScenes.length - supplements.length);
         for (const scene of extra) {
           if (scene.layout === "hero-title") scene.layout = scene.kind === "diagram" ? "diagram-visual" : "split-media";
           // Verbatim prose passages are narration, not flowcharts: when the
           // planner typed long source sentences as diagram bullets, present
           // them as a normal text scene instead.
-          const longestBullet = Math.max(0, ...(scene.bullets || []).map((b) => b.split(/\s+/).filter(Boolean).length));
-          if (scene.kind === "diagram" && longestBullet > 12) {
+          const bulletWordCounts = (scene.bullets || []).map((b) => b.split(/\s+/).filter(Boolean).length);
+          const longestBullet = Math.max(0, ...bulletWordCounts);
+          const avgBulletWords = bulletWordCounts.length
+            ? bulletWordCounts.reduce((a, b) => a + b, 0) / bulletWordCounts.length
+            : 0;
+          if (scene.kind === "diagram" && (longestBullet > 10 || avgBulletWords > 7)) {
             scene.kind = "text";
             scene.layout = "split-media";
             delete scene.diagramType;
           }
         }
-        if (!extra.length) continue;
-        const fraction = lectureSentences.length ? run[0] / lectureSentences.length : 0;
+        supplements.push(...extra);
+      }
+      if (supplements.length) {
+        // Keep the AI narrative's own order intact: supplements (in source
+        // order) go after it, just before a closing recap when one exists.
+        // Interleaving them mid-flow taught topics before their explanation
+        // and stranded the summary before the main content.
         const hasRecapTail = draftScenes[draftScenes.length - 1]?.layout === "recap-checklist";
-        const insertAt = Math.max(0, Math.min(
-          draftScenes.length - (hasRecapTail ? 1 : 0),
-          Math.round(fraction * baseSceneCount) + inserted
-        ));
-        draftScenes.splice(insertAt, 0, ...extra);
-        inserted += extra.length;
+        const insertAt = hasRecapTail ? draftScenes.length - 1 : draftScenes.length;
+        draftScenes.splice(insertAt, 0, ...supplements);
+        inserted = supplements.length;
       }
       if (inserted > 0) {
         coverageInfo.supplementedScenes = inserted;
@@ -445,7 +452,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     warnings.push("Cloudflare Workers AI is not configured; using free stock media instead.");
   }
 
-  const mediaDeadline = produceStartedAt + 80_000;
+  // Deadlines are anchored to production start but extend when the AI phase
+  // legitimately consumed the early budget (provider retries/timeouts), so
+  // media matching is not starved to zero on slow-but-successful runs.
+  const mediaDeadline = Math.min(produceStartedAt + 100_000, Math.max(produceStartedAt + 80_000, Date.now() + 25_000));
   let mediaDeadlineWarned = false;
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
@@ -513,7 +523,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   const autoVoice = options.autoVoice !== false;
-  const voiceDeadline = produceStartedAt + 105_000;
+  const voiceDeadline = Math.min(produceStartedAt + 112_000, Math.max(produceStartedAt + 105_000, Date.now() + 35_000));
   let voiceBudgetSkipped = 0;
   if (autoVoice) {
     let ttsFailures = 0;

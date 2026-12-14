@@ -237,6 +237,27 @@ test("long-sentence titles are word-capped and bullets never end dangling", () =
   }
 });
 
+test("strong hierarchy vocabulary in opening sentences yields a cards diagram", () => {
+  const text = `# Opening
+This lesson maps how economic activity is organised from households up to governments today.
+We begin with the overall structure before examining each level in detail below.
+
+# Structure of the Economy
+Evaluation therefore depends on explicit criteria rather than on raw output totals alone.
+The hierarchy of economic activity can be visualised as nested levels of decision making.
+Households and firms occupy the base level where most daily exchanges take place.
+Markets and institutions form the intermediate level that coordinates those exchanges.
+Governments occupy the highest formal level because they set the rules for everyone.
+
+# Closing
+Understanding this structure helps us place every later topic in its proper context today.`;
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const hierarchyScene = storyboard.scenes.find((scene) => scene.title.includes("Structure"));
+  assert.ok(hierarchyScene, storyboard.scenes.map((s) => s.title).join(" | "));
+  assert.equal(hierarchyScene.diagramType, "cards");
+  assert.equal(hierarchyScene.kind, "diagram");
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);
