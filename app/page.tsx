@@ -585,6 +585,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated) return;
+    const saveTimer = window.setTimeout(() => {
     setSaveStatus("saving");
     try {
       const clean = sanitizeScenesForStorage(scenes);
@@ -614,6 +615,8 @@ export default function Home() {
       setSaveStatus("error");
       setNotice("Local autosave failed or storage is full. Download a project backup.");
     }
+    }, 800);
+    return () => window.clearTimeout(saveTimer);
   }, [hydrated, currentProjectId, projectName, aspectRatio, showCaptions, musicVolume, musicFadeInSec, musicFadeOutSec, exportQuality, selectedVoice, selectedRate, selectedPitch, scenes]);
 
   useEffect(() => {
@@ -717,10 +720,15 @@ export default function Home() {
     if (hasAudio && player) {
       let rafId = 0;
       let endTimer: number | undefined;
+      let lastBucket = -1;
       const syncFromAudio = () => {
         const ms = (player.currentTime || 0) * 1000;
-        setLiveAudioMs(ms);
-        setSceneElapsedSec(ms / 1000);
+        const bucket = Math.floor(ms / 100);
+        if (bucket !== lastBucket) {
+          lastBucket = bucket;
+          setLiveAudioMs(ms);
+          setSceneElapsedSec(ms / 1000);
+        }
         rafId = window.requestAnimationFrame(syncFromAudio);
       };
       let playCancelled = false;
@@ -1126,6 +1134,31 @@ export default function Home() {
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
     setActiveScene(id);
+  }
+
+  function clearCurrentVideo() {
+    if (!window.confirm("Clear all scenes and start a new blank video? Your other saved projects stay untouched. You can undo right after.")) return;
+    const id = Math.max(0, ...scenes.map(s => s.id)) + 1;
+    commit([{
+      id,
+      title: "Introduction",
+      duration: "00:15",
+      kind: "title",
+      layout: "hero-title",
+      description: "Introduce the central question and learning objective.",
+      visualText: "Your lesson headline here",
+      background: "navy",
+      transition: "fade",
+      accentColor: "#82aaff"
+    }]);
+    setLocalMediaFiles({});
+    setLocalAudioFiles({});
+    setProjectName("Untitled educational video");
+    setActiveScene(id);
+    setPlaying(false);
+    resumePositionRef.current = null;
+    voiceRegenAttemptedRef.current.clear();
+    setNotice("Cleared — new blank video ready. Upload a lecture or paste a script to begin.");
   }
 
   function deleteScene() {
@@ -1850,7 +1883,7 @@ export default function Home() {
           <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
           <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Natural TTS)"}</button>
           <div className="panel-separator" />
-          <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></div>
+          <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><span style={{ display: "flex", gap: 4 }}><button className="tiny-icon" title="Clear video and start a new one" aria-label="Clear video and start a new one" onClick={clearCurrentVideo}><Trash2 size={16} /></button><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></span></div>
           <div className="scene-list">
             {scenes.map((scene, index) => (
               <button key={scene.id} draggable onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(scene.id)); event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); reorderScene(Number(event.dataTransfer.getData("text/plain")), scene.id); }} className={activeScene === scene.id ? "scene-card active" : "scene-card"} onClick={() => setActiveScene(scene.id)}>
@@ -2049,7 +2082,7 @@ export default function Home() {
           </div>
           <div className="playback-bar">
             <div className="playback-left">
-              <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy} aria-label={playing ? "Pause preview" : "Play synced preview"}>
+              <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy && !playing} aria-label={playing ? "Pause preview" : "Play synced preview"}>
                 {ttsBusy ? <LoaderCircle size={13} className="reader-spin" /> : playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
               </button>
               <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatPlayhead(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
