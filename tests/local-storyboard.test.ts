@@ -207,6 +207,36 @@ test("mid-lecture plain scenes do not default to recap-checklist layout", () => 
   assert.equal(storyboard.scenes[storyboard.scenes.length - 1].layout, "recap-checklist");
 });
 
+test("a single passing comparison mention does not force a comparison diagram", () => {
+  const text = `# Opening
+This lesson explains how economists measure prices and employment in modern economies today.
+We will define three key indicators that governments publish every single month.
+
+# Price Indicators
+Economists track the consumer price index every month in every country around the world.
+Comparing inflation across decades requires careful adjustment for basket changes over time.
+Unemployment figures are published separately by the national statistics office each quarter.
+Fiscal budgets are debated in parliament before the final vote is taken in spring.
+
+# Closing
+These indicators together guide decisions about interest rates and public spending today.`;
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const indicators = storyboard.scenes.find((scene) => scene.title.includes("Price Indicators"));
+  assert.ok(indicators);
+  assert.notEqual(indicators.diagramType, "comparison");
+});
+
+test("long-sentence titles are word-capped and bullets never end dangling", () => {
+  const text = "Digital platforms, climate policy, ageing populations, and housing costs are reshaping every modern economy in deep and lasting ways today. Sustainable growth must also respect ecological limits because resources are finite across generations everywhere on earth.";
+  const storyboard = buildLocalStoryboard(text);
+  for (const scene of storyboard.scenes) {
+    assert.ok(scene.title.split(/\s+/).filter(Boolean).length <= 10, `title too long: ${scene.title}`);
+    for (const bullet of scene.bullets) {
+      assert.ok(!/\b(and|or|the|a|an|to|of|in|on|for|with|by|at|as|because|when|while|which|that)$/i.test(bullet.trim()), `dangling bullet: ${bullet}`);
+    }
+  }
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);

@@ -69,6 +69,7 @@ export type AutoProduceResult = {
   warnings: string[];
   language: "ar" | "en";
   rtl: boolean;
+  coverage?: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number };
 };
 
 const CHUNK_SIZE = 18_000;
@@ -188,7 +189,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "visualText (short impactful on-screen headline, max 10 words), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
-    "mediaQuery (2 to 4 concise ENGLISH keywords for searching stock photos or video clips — ALWAYS in English even if narration is Arabic), " +
+    "mediaQuery (2 to 4 concise ENGLISH keywords naming CONCRETE VISUAL SUBJECTS — people, places, objects, activities — for searching stock photos or video clips; ALWAYS in English even if narration is Arabic; never instructional phrases like 'using already' or 'negative sentence'), " +
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('image' or 'video'), " +
     "background (one of: navy, blue, light, dark), " +
@@ -199,24 +200,53 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   let providerName = "";
   let modelName = "";
   let parsed: { projectName?: string; summary?: string; scenes?: Array<Record<string, unknown>> };
-  try {
-    const aiResult = await generateWithFallback({
-    temperature: 0.3,
-    json: true,
-    timeoutMs: 30_000,
-    providerOrder: lectureProviderOrder(),
-    system: systemPrompt,
-    user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
-  });
-
-    providerName = aiResult.provider;
-    modelName = aiResult.model;
-    const cleanedJson = aiResult.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-    parsed = JSON.parse(cleanedJson) as {
+  const parseDirectorJson = (text: string) => {
+    const cleanedJson = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    // Tolerate prose wrapped around the JSON object.
+    const start = cleanedJson.indexOf("{");
+    const end = cleanedJson.lastIndexOf("}");
+    const candidate = start >= 0 && end > start ? cleanedJson.slice(start, end + 1) : cleanedJson;
+    return JSON.parse(candidate) as {
       projectName?: string;
       summary?: string;
       scenes?: Array<Record<string, unknown>>;
     };
+  };
+
+  try {
+    const directUser = `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`;
+    let aiResult = await generateWithFallback({
+      temperature: 0.3,
+      json: true,
+      timeoutMs: 30_000,
+      maxTokens: 10_000,
+      providerOrder: lectureProviderOrder(),
+      system: systemPrompt,
+      user: directUser
+    });
+    providerName = aiResult.provider;
+    modelName = aiResult.model;
+    try {
+      parsed = parseDirectorJson(aiResult.text);
+    } catch (parseError) {
+      // Strict provider JSON mode occasionally rejects a long multi-scene
+      // payload ("Failed to validate JSON") even though the same model
+      // answers shorter prompts fine. Retry once in plain mode (still well
+      // inside the production budget) before degrading locally.
+      if (Date.now() - produceStartedAt > 50_000) throw parseError;
+      aiResult = await generateWithFallback({
+        temperature: 0.3,
+        json: false,
+        timeoutMs: 30_000,
+        maxTokens: 10_000,
+        providerOrder: lectureProviderOrder(),
+        system: systemPrompt,
+        user: directUser
+      });
+      providerName = aiResult.provider;
+      modelName = aiResult.model;
+      parsed = parseDirectorJson(aiResult.text);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "AI provider unavailable";
     // Prompt-as-script: a long written explanation/script plans locally from
@@ -322,37 +352,87 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   // Coverage completion: an AI script can silently compress or truncate a
   // lecture (fewer scenes than requested, final sections missing). Audit
   // source-sentence coverage and plan any uncovered sentences locally so a
-  // "complete" video never quietly drops part of the lecture.
+  // "complete" video never quietly drops part of the lecture. Judgement uses
+  // each sentence's RARE words (low document frequency): generic science
+  // vocabulary appearing in other scenes must not mark a unique sentence
+  // (e.g. the drought/stomata one) as covered.
+  let coverageInfo: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number } | undefined;
+  const lectureSentences = lectureText
+    ? (lectureText.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3)
+    : [];
+  if (lectureText && providerName === "Local deterministic planner") {
+    coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: 0, supplementedScenes: 0 };
+  }
   if (lectureText && providerName !== "Local deterministic planner") {
     const coverageStopWords = new Set([
-      "the", "and", "that", "with", "from", "this", "that", "which", "where", "when", "while", "about", "after", "before", "because", "through", "between", "other", "more", "most", "some", "such", "only", "also", "very", "just", "into", "over", "under", "than", "then", "them", "they", "their", "there", "these", "those", "have", "has", "had", "been", "being", "will", "would", "could", "should",
+      "the", "and", "that", "with", "from", "this", "which", "where", "when", "while", "about", "after", "before", "because", "through", "between", "other", "more", "most", "some", "such", "only", "also", "very", "just", "into", "over", "under", "than", "then", "them", "they", "their", "there", "these", "those", "have", "has", "had", "been", "being", "will", "would", "could", "should",
       "في", "من", "إلى", "على", "أن", "إن", "ما", "لا", "لم", "لن", "هو", "هي", "كان", "يكون", "هذا", "هذه", "ذلك", "التي", "الذي", "مع", "عند", "بعد", "قبل", "عن", "بين", "غير", "أو", "ثم"
     ]);
-    const sourceSentences = (lectureText.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
-      .map((s) => s.replace(/\s+/g, " ").trim())
-      .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3);
+    const sentenceWords = lectureSentences.map((sentence) =>
+      [...new Set((sentence.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []).filter((w) => w.length >= 5 && !coverageStopWords.has(w)))]);
+    const documentFrequency = new Map<string, number>();
+    for (const words of sentenceWords) for (const word of words) documentFrequency.set(word, (documentFrequency.get(word) || 0) + 1);
     const haystack = draftScenes
       .map((s) => `${s.title} ${s.visualText} ${s.description} ${(s.bullets || []).join(" ")}`)
       .join(" ")
       .toLowerCase();
-    const uncovered = sourceSentences.filter((sentence) => {
-      const words = [...new Set((sentence.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []).filter((w) => w.length >= 5 && !coverageStopWords.has(w)))];
-      if (words.length < 3) return false;
-      const hits = words.filter((w) => haystack.includes(w)).length;
-      return hits < Math.max(3, Math.ceil(words.length * 0.5));
+    const uncoveredIndexes: number[] = [];
+    sentenceWords.forEach((words, sentenceIndex) => {
+      if (words.length < 3) return;
+      const keyWords = words.filter((w) => (documentFrequency.get(w) || 0) <= 2);
+      const uncovered = keyWords.length >= 2
+        ? keyWords.filter((w) => haystack.includes(w)).length < Math.ceil(keyWords.length * 0.6)
+        : words.filter((w) => haystack.includes(w)).length < Math.max(3, Math.ceil(words.length * 0.5));
+      if (uncovered) uncoveredIndexes.push(sentenceIndex);
     });
-    if (uncovered.length >= 2 && draftScenes.length < 48) {
-      const local = buildLocalStoryboard(uncovered.join(" "), {
-        targetScenes: Math.min(12, Math.max(2, Math.ceil(uncovered.length / 3)))
-      });
-      const extra = toDraftScenes(local.scenes as unknown as Array<Record<string, unknown>>)
-        .slice(0, 48 - draftScenes.length);
-      if (extra.length) {
-        if (extra[0].layout === "hero-title") extra[0].layout = extra[0].kind === "diagram" ? "diagram-visual" : "split-media";
-        const lastIndex = draftScenes.length - 1;
-        if (draftScenes[lastIndex]?.layout === "recap-checklist") draftScenes.splice(lastIndex, 0, ...extra);
-        else draftScenes.push(...extra);
-        warnings.push(`Coverage completion: ${uncovered.length} source sentence(s) were not covered by the AI script, so ${extra.length} additional scene(s) were planned directly from those sentences to avoid dropping lecture content.`);
+    coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: uncoveredIndexes.length, supplementedScenes: 0 };
+    if (uncoveredIndexes.length >= 1 && draftScenes.length < 48) {
+      // Group uncovered sentences into contiguous runs and insert each
+      // run's scenes near its original position instead of appending one
+      // block at the end (keeps the taught order recognizable).
+      const runs: number[][] = [];
+      for (const idx of uncoveredIndexes) {
+        const lastRun = runs[runs.length - 1];
+        if (lastRun && idx - lastRun[lastRun.length - 1] <= 2) lastRun.push(idx);
+        else runs.push([idx]);
+      }
+      const baseSceneCount = draftScenes.length;
+      let inserted = 0;
+      for (const run of runs) {
+        if (draftScenes.length >= 48) break;
+        const runText = run.map((i) => lectureSentences[i]).join(" ");
+        const local = buildLocalStoryboard(runText, {
+          targetScenes: Math.min(12, Math.max(1, Math.ceil(run.length / 3)))
+        });
+        const extra = toDraftScenes(local.scenes as unknown as Array<Record<string, unknown>>)
+          .slice(0, 48 - draftScenes.length);
+        for (const scene of extra) {
+          if (scene.layout === "hero-title") scene.layout = scene.kind === "diagram" ? "diagram-visual" : "split-media";
+          // Verbatim prose passages are narration, not flowcharts: when the
+          // planner typed long source sentences as diagram bullets, present
+          // them as a normal text scene instead.
+          const longestBullet = Math.max(0, ...(scene.bullets || []).map((b) => b.split(/\s+/).filter(Boolean).length));
+          if (scene.kind === "diagram" && longestBullet > 12) {
+            scene.kind = "text";
+            scene.layout = "split-media";
+            delete scene.diagramType;
+          }
+        }
+        if (!extra.length) continue;
+        const fraction = lectureSentences.length ? run[0] / lectureSentences.length : 0;
+        const hasRecapTail = draftScenes[draftScenes.length - 1]?.layout === "recap-checklist";
+        const insertAt = Math.max(0, Math.min(
+          draftScenes.length - (hasRecapTail ? 1 : 0),
+          Math.round(fraction * baseSceneCount) + inserted
+        ));
+        draftScenes.splice(insertAt, 0, ...extra);
+        inserted += extra.length;
+      }
+      if (inserted > 0) {
+        coverageInfo.supplementedScenes = inserted;
+        warnings.push(`Coverage completion: ${uncoveredIndexes.length} source sentence(s) were not covered by the AI script, so ${inserted} additional scene(s) were planned directly from those sentences to avoid dropping lecture content.`);
       }
     }
   }
@@ -509,6 +589,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     totalSeconds,
     warnings,
     language: languageHint === "Arabic" ? "ar" : "en",
-    rtl: languageHint === "Arabic"
+    rtl: languageHint === "Arabic",
+    ...(coverageInfo ? { coverage: coverageInfo } : {})
   };
 }

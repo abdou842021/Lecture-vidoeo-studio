@@ -50,10 +50,12 @@ function pickCandidates(results: MediaAsset[], preferred: "image" | "video", que
   return results
     .filter((asset) => isSafeRenderableAsset(asset))
     .filter((asset) => !usedUrls?.has(asset.mediaUrl))
-    // Reject confidently-irrelevant assets (descriptive title sharing no
-    // token with the query) instead of returning whatever happens to rank
-    // first — e.g. a "fire border" clip for a speaking-tutor scene.
-    .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || relevanceScore(asset, tokens) > 0)
+    // Reject confidently-irrelevant assets instead of returning whatever
+    // happens to rank first — e.g. a "fire border" clip for a speaking-tutor
+    // scene, or DJ gear for a greenhouse-lighting query. One shared generic
+    // token ("use", "lighting") is not relevance: longer queries need at
+    // least two distinct matching tokens in the asset title/tags.
+    .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || relevanceScore(asset, tokens) >= (tokens.length >= 3 ? 2 : 1))
     .sort((a, b) => scoreAsset(b, preferred, tokens) - scoreAsset(a, preferred, tokens));
 }
 

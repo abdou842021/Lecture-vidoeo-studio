@@ -8,6 +8,7 @@ type GenerateOptions = {
   temperature?: number;
   json?: boolean;
   timeoutMs?: number;
+  maxTokens?: number;
   providerOrder?: ProviderName[];
 };
 
@@ -60,6 +61,7 @@ async function callOpenAICompatible(provider: ProviderConfig, options: GenerateO
       model: provider.model,
       temperature: options.temperature ?? 0.2,
       ...(options.json ? { response_format: { type: "json_object" } } : {}),
+      ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
       messages: [
         { role: "system", content: options.system },
         { role: "user", content: options.user }
@@ -86,7 +88,7 @@ async function callGemini(provider: ProviderConfig, options: GenerateOptions): P
       contents: [{ role: "user", parts: [{ text: options.user }] }],
       generationConfig: {
         temperature: options.temperature ?? 0.2,
-        maxOutputTokens: 8192,
+        maxOutputTokens: Math.min(options.maxTokens ?? 8192, 8192),
         ...(options.json ? { responseMimeType: "application/json" } : {})
       }
     }),

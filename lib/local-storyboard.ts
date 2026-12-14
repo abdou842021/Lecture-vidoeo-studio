@@ -190,11 +190,25 @@ function narrationFor(sentences: string[], maxWords = 65): string {
   return joined.length > maxChars ? clip(joined, maxChars) : joined;
 }
 
+const DANGLING_TITLE_ENDINGS = new Set([
+  "and", "or", "the", "a", "an", "to", "of", "in", "on", "for", "with", "by", "at", "as", "is", "are",
+  "because", "when", "while", "which", "that", "if", "but", "so", "using", "via", "per", "than", "then",
+  "و", "أو", "في", "من", "إلى", "على", "أن", "إن", "ما", "عن", "مع", "لدى", "مثل", "لأن", "عندما", "بينما", "الذي", "التي", "باستخدام"
+]);
+
+// Visible on-screen text must never end mid-thought on a connector,
+// preposition, or trailing punctuation ("...meets the needs and").
+function trimDanglingWords(text: string): string {
+  const words = text.replace(/[,;:،؛:]+$/, "").trim().split(/\s+/).filter(Boolean);
+  while (words.length > 3 && DANGLING_TITLE_ENDINGS.has(words[words.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ""))) words.pop();
+  return words.join(" ").replace(/[,;:،؛:]+$/, "").trim();
+}
+
 function bulletsFor(sentences: string[], fallbackTitle: string): string[] {
   const bullets: string[] = [];
   for (const sentence of sentences) {
     const clause = sentence.split(/[,;،؛:]/)[0]?.trim() ?? "";
-    const candidate = clip(clause.length >= 12 ? clause : sentence, 72);
+    const candidate = trimDanglingWords(clip(clause.length >= 12 ? clause : sentence, 64));
     if (candidate && !bullets.includes(candidate)) bullets.push(candidate);
     if (bullets.length >= 4) break;
   }
@@ -214,21 +228,19 @@ function mediaQueryFor(title: string, visualText: string): string {
   return unique.length ? unique.join(" ") : clip(title || visualText, 60);
 }
 
-const DANGLING_TITLE_ENDINGS = new Set([
-  "and", "or", "the", "a", "an", "to", "of", "in", "on", "for", "with", "by", "at", "as", "is", "are",
-  "و", "أو", "في", "من", "إلى", "على", "أن", "إن", "ما", "عن", "مع", "لدى"
-]);
-
 function titleFromSentence(sentence: string, fallback: string): string {
-  const clean = sentence.replace(/[.!?؟؛。]+$/, "").trim();
-  // Prefer the first clause when it already reads as a complete label.
+  const clean = sentence
+    .replace(/[.!?؟؛。]+$/, "")
+    .replace(/^["'“”‘’`•\-\s]+/, "")
+    .trim();
+  // Prefer the first clause when it already reads as a complete label;
+  // otherwise a short word-capped opening reads better than a long
+  // mid-sentence cut.
   const clause = clean.split(/[,;،؛:—-]{1,2}\s+/)[0]?.trim() ?? "";
-  let title = clause.length >= 28 && clause.length <= 80 ? clause : clip(clean, 64);
-  // Never end a visible title on a dangling connector/preposition
-  // ("...to meet the needs and") — trim back to the last solid word.
+  let title = clause.length >= 20 && clause.length <= 72 ? clause : clip(clean, 56);
   const words = title.split(/\s+/).filter(Boolean);
-  while (words.length > 3 && DANGLING_TITLE_ENDINGS.has(words[words.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ""))) words.pop();
-  title = words.join(" ").trim();
+  if (words.length > 10) title = words.slice(0, 10).join(" ");
+  title = trimDanglingWords(title);
   return title || fallback;
 }
 
@@ -261,11 +273,20 @@ export function buildLocalStoryboard(
     const isFirst = index === 0;
     const isLast = index === segments.length - 1;
     const segmentText = segment.sentences.join(" ");
-    const isComparison = /\b(vs\.?|versus|compar\w+|contrast\w*|differ\w+|unlike|whereas|difference between)\b/i.test(segmentText) || /مقارنة|بينما|على عكس|الفرق بين|يختلف عن/u.test(segmentText);
+    // A single passing mention ("comparing X requires...") must not turn a
+    // whole segment into a comparison diagram: require the marker in the
+    // opening sentence or at least twice in the segment.
+    const comparisonRe = /\b(vs\.?|versus|compar\w+|contrast\w*|differ\w+|unlike|whereas|difference between)\b/gi;
+    const comparisonHits = (segmentText.match(comparisonRe) || []).length;
+    const isComparison = comparisonHits >= 2 || /\b(vs\.?|versus|compar\w+|contrast\w*|differ\w+|unlike|whereas|difference between)\b/i.test(firstSentence) || /مقارنة|بينما|على عكس|الفرق بين|يختلف عن/u.test(segmentText);
     const yearCount = (segmentText.match(/\b(?:1[0-9]{3}|20[0-9]{2})s?\b/g) || []).length;
     const isTimeline = yearCount >= 2;
     const isCauseEffect = /\b(because|therefore|consequently|as a result|leads to|causes?|caused by|due to)\b/i.test(segmentText) || /بسبب|نتيجة|يؤدي إلى|لذلك/u.test(segmentText);
-    const isClassification = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/i.test(segmentText) || /أنواع|تصنيف|أقسام|هرمية|مستويات/u.test(segmentText);
+    const classificationRe = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/gi;
+    const classificationHits = (segmentText.match(classificationRe) || []).length;
+    const isClassification = classificationHits >= 2
+      || /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/i.test(firstSentence)
+      || /أنواع|تصنيف|أقسام|هرمية|مستويات/u.test(segmentText);
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
     const isExample = /\b(for example|such as|for instance)\b/i.test(segmentText) || /على سبيل المثال|مثال على/u.test(segmentText);
