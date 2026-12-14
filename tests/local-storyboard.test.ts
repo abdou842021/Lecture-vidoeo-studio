@@ -230,7 +230,7 @@ test("long-sentence titles are word-capped and bullets never end dangling", () =
   const text = "Digital platforms, climate policy, ageing populations, and housing costs are reshaping every modern economy in deep and lasting ways today. Sustainable growth must also respect ecological limits because resources are finite across generations everywhere on earth.";
   const storyboard = buildLocalStoryboard(text);
   for (const scene of storyboard.scenes) {
-    assert.ok(scene.title.split(/\s+/).filter(Boolean).length <= 10, `title too long: ${scene.title}`);
+    assert.ok(scene.title.split(/\s+/).filter(Boolean).length <= 8, `title too long: ${scene.title}`);
     for (const bullet of scene.bullets) {
       assert.ok(!/\b(and|or|the|a|an|to|of|in|on|for|with|by|at|as|because|when|while|which|that)$/i.test(bullet.trim()), `dangling bullet: ${bullet}`);
     }

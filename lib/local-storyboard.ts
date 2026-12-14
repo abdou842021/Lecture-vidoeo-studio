@@ -243,7 +243,7 @@ function titleFromSentence(sentence: string, fallback: string): string {
   const clause = clean.split(/[,;،؛:—-]{1,2}\s+/)[0]?.trim() ?? "";
   let title = clause.length >= 20 && clause.length <= 72 ? clause : clip(clean, 56);
   const words = title.split(/\s+/).filter(Boolean);
-  if (words.length > 10) title = words.slice(0, 10).join(" ");
+  if (words.length > 8) title = words.slice(0, 8).join(" ");
   title = trimDanglingWords(title);
   return title || fallback;
 }

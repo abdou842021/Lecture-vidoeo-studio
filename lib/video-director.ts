@@ -385,7 +385,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       if (words.length < 3) return;
       const keyWords = words.filter((w) => (documentFrequency.get(w) || 0) <= 2);
       const uncovered = keyWords.length >= 2
-        ? keyWords.filter(wordPresent).length < Math.ceil(keyWords.length * 0.5)
+        ? keyWords.filter(wordPresent).length < Math.ceil(keyWords.length * 0.4)
         : words.filter(wordPresent).length < Math.max(3, Math.ceil(words.length * 0.5));
       if (uncovered) uncoveredIndexes.push(sentenceIndex);
     });

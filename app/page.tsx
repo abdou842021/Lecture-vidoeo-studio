@@ -1950,7 +1950,7 @@ export default function Home() {
                     <img src={scene.assetUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 6 }} />
                   ) : scene.kind === "diagram" ? <Grid2X2 size={21} /> : scene.kind === "image" ? <FileImage size={21} /> : scene.kind === "audio" ? <FileAudio size={21} /> : scene.kind === "title" || scene.kind === "text" ? <Type size={21} /> : <Captions size={21} />}
                 </div>
-                <div className="scene-meta"><strong>{scene.title}</strong><span>{scene.duration} · {scene.layout || scene.kind}{scene.ttsAudioId || scene.ttsAudioUrl ? " · voiced" : ""}</span></div>
+                <div className="scene-meta" title={scene.title}><strong style={{ maxWidth: "100%" }}>{scene.title}</strong><span>{scene.duration} · {scene.layout || scene.kind}{scene.ttsAudioId || scene.ttsAudioUrl ? " · voiced" : ""}</span></div>
                 <GripVertical size={15} className="scene-more" aria-hidden="true" />
               </button>
             ))}
@@ -1961,7 +1961,7 @@ export default function Home() {
 
         <section className="center-panel">
           <div className="canvas-toolbar">
-            <div className="breadcrumb"><span>Scenes</span><ChevronRight size={14} /><strong>{selected?.title}</strong></div>
+            <div className="breadcrumb"><span>Scenes</span><ChevronRight size={14} /><strong title={selected?.title} style={{ maxWidth: 340, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selected?.title}</strong></div>
             <div className="canvas-tools">
               <label className="caption-toggle"><input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions</label>
               <select className="ratio-select" aria-label="Aspect ratio" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}>
