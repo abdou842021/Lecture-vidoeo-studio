@@ -2183,7 +2183,16 @@ export default function Home() {
       </section>
 
       <div className="tool-dock">{toolItems.map(({ label, icon: Icon, hint }) => <button key={label} title={hint} className={activeTool === label ? "dock-tool active" : "dock-tool"} onClick={() => chooseTool(label)}><Icon size={17} /><span>{label}</span></button>)}</div>
-      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden onPlay={(event) => { event.currentTarget.volume = selected?.narrationVolume ?? 1; }} />
+      <audio ref={previewAudioRef} src={selectedAudioSrc} preload="auto" hidden onPlay={(event) => { event.currentTarget.volume = selected?.narrationVolume ?? 1; }} onError={(event) => {
+        const el = event.currentTarget;
+        // Serverless hosts keep generated voice files in per-instance temp
+        // storage, so a voice generated earlier can 404 on a fresh
+        // instance. Regenerate it once instead of failing playback.
+        if (el.dataset.regenDone || !selected?.ttsAudioId) return;
+        el.dataset.regenDone = "1";
+        setNotice("Stored voice file was not found on this server instance — regenerating it now.");
+        void generateSceneVoice(selected).finally(() => { delete el.dataset.regenDone; });
+      }} />
       <audio ref={preloadAudioRef} src={nextAudioSrc} preload="auto" hidden />
       <audio ref={bgMusicRef} src={bgMusicUrl} preload="metadata" hidden onPlay={() => setBgMusicPlaying(true)} onPause={() => setBgMusicPlaying(false)} onEnded={() => setBgMusicPlaying(false)} />
       <input ref={projectInputRef} type="file" accept=".json,.lecture.json,application/json" hidden onChange={event => { importProject(event.target.files?.[0]); event.currentTarget.value = ""; }} />

@@ -316,7 +316,11 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
         return { buffer: stitched.buffer, durationSeconds: stitched.durationSeconds, normalized: false, mimeType: "audio/wav" };
       }
       if (inputFiles.length > 1) {
-        throw new Error("FFmpeg is required on the server to merge multi-part MP3 audio.");
+        // No FFmpeg on this host (e.g. serverless): chunks from a single
+        // provider share encoder settings, so byte-concatenation yields a
+        // playable MP3 stream. Duration is estimated by the caller.
+        const parts = await Promise.all(inputFiles.map((f) => fs.readFile(f)));
+        return { buffer: Buffer.concat(parts), durationSeconds: null, normalized: false, mimeType: "audio/mpeg" };
       }
     }
 
