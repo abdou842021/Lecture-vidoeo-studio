@@ -77,6 +77,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     textAlign: ["start", "center"].includes(String(scene.textAlign)) ? String(scene.textAlign) : undefined,
     mediaFit: ["cover", "contain"].includes(String(scene.mediaFit)) ? String(scene.mediaFit) : undefined,
     mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"].includes(String(scene.mediaMotion)) ? String(scene.mediaMotion) : undefined,
+    badge: typeof scene.badge === "string" && scene.badge.trim() ? scene.badge.trim().slice(0, 40) : undefined,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
@@ -99,7 +100,8 @@ function toVideoScene(scene, index, showCaptions = true) {
             opacity: Number.isFinite(Number(layer.opacity)) ? Math.max(0.1, Math.min(1, Number(layer.opacity))) : undefined,
             animation: ["none", "fade", "slide", "zoom"].includes(String(layer.animation)) ? String(layer.animation) : undefined,
             animationDelayMs: Number.isFinite(Number(layer.animationDelayMs)) ? Math.max(0, Math.min(10000, Number(layer.animationDelayMs))) : undefined,
-            animationDurationMs: Number.isFinite(Number(layer.animationDurationMs)) ? Math.max(100, Math.min(5000, Number(layer.animationDurationMs))) : undefined
+            animationDurationMs: Number.isFinite(Number(layer.animationDurationMs)) ? Math.max(100, Math.min(5000, Number(layer.animationDurationMs))) : undefined,
+            blobMask: layer.blobMask === true ? true : undefined
           }))
       : undefined,
     captionPosition: ["bottom", "top"].includes(String(scene.captionPosition)) ? String(scene.captionPosition) : undefined,

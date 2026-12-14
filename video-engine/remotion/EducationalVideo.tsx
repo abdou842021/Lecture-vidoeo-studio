@@ -586,10 +586,14 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const mediaFit = scene.mediaFit ?? "cover";
 
   const bulletCount = Math.max(1, Math.min(4, scene.bullets.length));
-  const activeStep = Math.min(
-    bulletCount - 1,
-    Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount)
-  );
+  const activeStep = (() => {
+    if (scene.captions && scene.captions.length >= bulletCount) {
+      let cueIndex = 0;
+      scene.captions.forEach((cue, i) => { if (frameMs >= cue.startMs) cueIndex = i; });
+      return Math.min(bulletCount - 1, Math.floor((cueIndex * bulletCount) / scene.captions.length));
+    }
+    return Math.min(bulletCount - 1, Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount));
+  })();
 
   return (
     <AbsoluteFill
@@ -608,6 +612,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: `radial-gradient(ellipse 55% 45% at 12% 8%, ${accent}26, transparent 65%), radial-gradient(ellipse 45% 40% at 88% 92%, ${accent}1f, transparent 65%), radial-gradient(ellipse 30% 25% at 78% 12%, rgba(255,255,255,0.10), transparent 70%)` }} />
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.55, backgroundImage: `radial-gradient(${theme.ink}1f 1px, transparent 1px)`, backgroundSize: "34px 34px" }} />
       <div style={{ position: "absolute", width: "34%", aspectRatio: "1", borderRadius: "50%", right: `${6 + 10 * kbProgress}%`, top: `${-12 + 6 * kbProgress}%`, background: `radial-gradient(circle, ${accent}30, transparent 65%)`, pointerEvents: "none" }} />
+      {scene.badge ? (
+        <div style={{ position: "absolute", top: portrait ? 92 : 76, insetInlineStart: "7%", zIndex: 5, transform: "rotate(-3deg)", background: accent, color: "#0b1730", fontWeight: 800, fontSize: portrait ? 20 : 22, letterSpacing: 1, padding: "8px 20px", borderRadius: 999, boxShadow: "0 10px 24px rgba(0,0,0,0.35)", pointerEvents: "none" }}>{scene.badge.toUpperCase()}</div>
+      ) : null}
       {totalScenes >= 3 ? (
         totalScenes <= 12 ? (
           <div style={{ position: "absolute", top: portrait ? 34 : 28, left: "7%", right: "7%", display: "flex", alignItems: "center", zIndex: 3, pointerEvents: "none" }}>
@@ -858,7 +865,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             <div key={layer.id} style={layerStyle}>
               {src ? (isVideo
                 ? <OffthreadVideo src={src} muted style={{ width: "100%", borderRadius: 12 }} />
-                : <Img src={src} style={{ width: "100%", borderRadius: 12 }} />) : null}
+                : <Img src={src} style={{ width: "100%", borderRadius: layer.blobMask ? "58% 42% 55% 45% / 55% 48% 52% 45%" : 12 }} />) : null}
             </div>
           );
         }

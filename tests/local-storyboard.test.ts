@@ -127,3 +127,36 @@ test("long Arabic lecture keeps every sentence in the narration", () => {
     assert.ok(narration.includes(sentence), `dropped Arabic sentence: ${sentence}`);
   }
 });
+
+test("classifies segments into comparison, timeline, cause-effect, classification and example templates", () => {
+  const text = `# Getting Started
+Welcome to this lesson about choosing the right tense for every sentence today.
+
+# Comparing Two Forms
+The present perfect differs from the past simple whereas the past simple shows a finished time. Unlike the present perfect, it mentions exactly when the action happened yesterday.
+
+# A Short History
+The library opened in 1998 with one small room. It moved to a bigger building in 2005. Volunteers catalogued the first books in 2010 during the summer.
+
+# Cause and Effect
+Heavy rain causes flooding because the river rises quickly. Therefore farmers must move animals to higher ground.
+
+# Types of Sentences
+There are four types of sentences in English grammar today. Declarative sentences make statements clearly. Interrogative sentences ask questions clearly. Imperative sentences give commands clearly. Exclamatory sentences show strong feeling.
+
+# A Helpful Example
+For example, learners practice speaking in short daily conversations with a partner.
+
+# Putting It Together
+Review the forms and choose the right tense for each sentence practice.`;
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 7 });
+  const byTitlePart = (part: string) => storyboard.scenes.find((scene) => scene.title.includes(part));
+  assert.equal(byTitlePart("Comparing")?.diagramType, "comparison");
+  assert.equal(byTitlePart("Comparing")?.kind, "diagram");
+  assert.equal(byTitlePart("Short History")?.diagramType, "timeline");
+  assert.equal(byTitlePart("Cause and Effect")?.diagramType, "flowchart");
+  assert.ok(["matrix", "hierarchy"].includes(byTitlePart("Types of Sentences")?.diagramType ?? ""));
+  const example = byTitlePart("Helpful Example");
+  assert.equal(example?.kind, "image");
+  assert.equal(example?.layout, "split-media");
+});

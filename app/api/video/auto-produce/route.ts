@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
       sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
       autoMedia: body?.autoMedia !== false,
       useAiImages: Boolean(body?.useAiImages),
+      motionStyle: (body?.motionStyle === "calm" || body?.motionStyle === "bold" ? body.motionStyle : undefined),
       autoVoice: body?.autoVoice !== false
     });
 

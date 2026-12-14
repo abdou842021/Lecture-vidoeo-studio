@@ -29,6 +29,7 @@ export type SceneLayer = {
   animation?: "none" | "fade" | "slide" | "zoom";
   animationDelayMs?: number;
   animationDurationMs?: number;
+  blobMask?: boolean;
 };
 
 export type VideoScene = {
@@ -49,6 +50,7 @@ export type VideoScene = {
   mediaFit?: "cover" | "contain";
   mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
   chapterId?: string;
+  badge?: string;
   audioSrc?: string;
   mediaSrc?: string;
   mediaType?: "image" | "video";

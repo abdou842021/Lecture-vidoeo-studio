@@ -10,8 +10,8 @@
 export type LocalStoryboardScene = {
   title: string;
   duration: string;
-  kind: "title" | "text" | "diagram" | "caption";
-  layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist";
+  kind: "title" | "text" | "diagram" | "caption" | "image";
+  layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist" | "split-media";
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
   visualText: string;
   description: string;
@@ -238,26 +238,42 @@ export function buildLocalStoryboard(
     const isFirst = index === 0;
     const isLast = index === segments.length - 1;
     const segmentText = segment.sentences.join(" ");
+    const isComparison = /\b(vs\.?|versus|compared|whereas|unlike|difference between)\b/i.test(segmentText) || /مقارنة|بينما|على عكس|الفرق بين/u.test(segmentText);
+    const yearCount = (segmentText.match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/g) || []).length;
+    const isTimeline = yearCount >= 2;
+    const isCauseEffect = /\b(because|therefore|consequently|as a result|leads to|causes?|caused by|due to)\b/i.test(segmentText) || /بسبب|نتيجة|يؤدي إلى|لذلك/u.test(segmentText);
+    const isClassification = /\b(types? of|kinds? of|categories|classified|classification)\b/i.test(segmentText) || /أنواع|تصنيف|أقسام/u.test(segmentText);
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
+    const isExample = /\b(for example|such as|for instance)\b/i.test(segmentText) || /على سبيل المثال|مثال على/u.test(segmentText);
+    const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess;
+    const diagramTypeFor: LocalStoryboardScene["diagramType"] = isComparison
+      ? "comparison"
+      : isTimeline
+        ? "timeline"
+        : isClassification
+          ? (bullets.length >= 4 ? "matrix" : "hierarchy")
+          : "flowchart";
 
-    const kind: LocalStoryboardScene["kind"] = isFirst ? "title" : isLast ? "text" : isProcess ? "diagram" : isDefinition ? "caption" : "text";
+    const kind: LocalStoryboardScene["kind"] = isFirst ? "title" : isLast ? "text" : isDiagram ? "diagram" : isDefinition ? "caption" : isExample ? "image" : "text";
     const layout: LocalStoryboardScene["layout"] = isFirst
       ? "hero-title"
       : isLast
         ? "recap-checklist"
-        : isProcess
+        : isDiagram
           ? "diagram-visual"
           : isDefinition
             ? "quote-spotlight"
-            : "recap-checklist";
+            : isExample
+              ? "split-media"
+              : "recap-checklist";
 
     return {
       title,
       duration: formatDuration(wordCount(description) / 2.2 + 1),
       kind,
       layout,
-      ...(kind === "diagram" ? { diagramType: "flowchart" as const } : {}),
+      ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
       visualText: clip(segment.heading || firstSentence, 160),
       description,
       bullets,

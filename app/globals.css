@@ -472,6 +472,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .scene-action-grid button:nth-of-type(6){background:#e7f9ef;color:#047857}
 .document-upload-button{background:linear-gradient(135deg,#3f6212,#65a30d 60%,#9bbf4d);border-radius:999px;box-shadow:0 4px 14px rgba(101,163,13,.28);transition:transform .15s ease,box-shadow .15s ease}
 .document-upload-button:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(101,163,13,.34)}
+.scene-badge{position:absolute;top:12%;inset-inline-start:7%;z-index:5;transform:rotate(-3deg);color:#0b1730;font-weight:800;font-size:13px;letter-spacing:1px;padding:7px 16px;border-radius:999px;box-shadow:0 10px 24px rgba(0,0,0,.35);pointer-events:none;text-transform:uppercase}
 .canvas-paper{background:linear-gradient(135deg,#f8f3e6,#f3ecd9 58%,#ead9bd);color:#1c2430}
 .canvas-paper .canvas-content h1,.canvas-paper .canvas-content p,.canvas-paper .eyebrow,.canvas-paper .canvas-bottom,.canvas-paper .canvas-bullets,.canvas-paper .canvas-split-copy h1{color:#1c2430}
 .canvas-paper .eyebrow span{background:#b91c1c}

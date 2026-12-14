@@ -179,6 +179,7 @@ export function validateProjectPayload(project: Record<string, any>) {
           ...(Number.isFinite(Number(layer.fontSize)) ? { fontSize: Math.max(10, Math.min(120, Number(layer.fontSize))) } : {}),
           ...(typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? { color: layer.color } : {}),
           ...(Number.isFinite(Number(layer.opacity)) ? { opacity: Math.max(0.1, Math.min(1, Number(layer.opacity))) } : {}),
+          ...(layer.blobMask === true ? { blobMask: true } : {}),
           ...(["none", "fade", "slide", "zoom"].includes(String(layer.animation)) ? { animation: String(layer.animation) } : {}),
           ...(Number.isFinite(Number(layer.animationDelayMs)) ? { animationDelayMs: Math.max(0, Math.min(10000, Number(layer.animationDelayMs))) } : {}),
           ...(Number.isFinite(Number(layer.animationDurationMs)) ? { animationDurationMs: Math.max(100, Math.min(5000, Number(layer.animationDurationMs))) } : {})

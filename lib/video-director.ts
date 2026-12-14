@@ -55,6 +55,7 @@ export type AutoProduceOptions = {
   autoMedia?: boolean;
   useAiImages?: boolean;
   autoVoice?: boolean;
+  motionStyle?: "calm" | "dynamic" | "bold";
 };
 
 export type AutoProduceResult = {
@@ -189,7 +190,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "preferredMedia ('image' or 'video'), " +
     "background (one of: navy, blue, light, dark), " +
     "transition (one of: fade, slide, zoom, wipe). " +
-    "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist.";
+    "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
+    " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media.";
 
   let providerName = "";
   let modelName = "";
@@ -250,6 +252,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const tr = ALLOWED_TRANSITIONS.has(String(raw.transition) as ProducedTransition)
       ? (String(raw.transition) as ProducedTransition)
       : "fade";
+    const motionStyle = options.motionStyle || "dynamic";
+    const styledTransition: ProducedTransition = motionStyle === "calm" ? "fade" : motionStyle === "bold" ? (tr === "fade" ? "zoom" : tr) : tr;
+    const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" ? (motionStyle === "calm" ? "none" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in") : undefined;
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
     const bullets = Array.isArray(raw.bullets)
@@ -271,9 +276,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       ...(bullets?.length ? { bullets } : {}),
       description,
       background: bg,
-      transition: tr,
+      transition: styledTransition,
       mediaQuery,
-      mediaMotion: kind === "image" ? "zoom-in" as const : undefined,
+      mediaMotion: styledMediaMotion,
       preferredMedia,
       imagePrompt
     };

@@ -44,6 +44,7 @@ type SceneLayer = {
   animation?: SceneLayerAnimation;
   animationDelayMs?: number;
   animationDurationMs?: number;
+  blobMask?: boolean;
 };
 
 type Scene = {
@@ -87,6 +88,7 @@ type Scene = {
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
   showCaptions?: boolean;
+  badge?: string;
   background: string;
   transition: TransitionKind;
 };
@@ -124,6 +126,7 @@ const CANVA_TEMPLATES: Array<{
   visualText?: string;
   bullets?: string[];
   captionKaraoke?: boolean;
+  badge?: string;
 }> = [
   { key: "hero-title", layout: "hero-title", name: "Cover / Hero Title", hint: "Opening hook with centered headline & badge", kind: "title", background: "navy", accentColor: "#82aaff" },
   { key: "split-media", layout: "split-media", name: "Canva 50/50 Split", hint: "Sharp photo/video on one side + key bullets", kind: "image", background: "navy", accentColor: "#38bdf8" },
@@ -135,7 +138,7 @@ const CANVA_TEMPLATES: Array<{
   { key: "youtube-lesson", layout: "split-media", name: "YouTube Lesson Scene", hint: "Photo with slow zoom + bullets — classic explainer scene", kind: "image", background: "navy", accentColor: "#38bdf8", transition: "slide", mediaMotion: "zoom-in" },
   { key: "process-story", layout: "diagram-visual", name: "Process Story", hint: "Step-by-step flowchart revealed with the narration", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad", transition: "slide", duration: "00:20" },
   { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" },
-  { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", background: "paper", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
+  { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", badge: "KEY TERM", background: "paper", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
   { key: "term-vs-example", layout: "diagram-visual", name: "Term vs Example", hint: "Comparison diagram: the term beside a real-life example", kind: "diagram", diagramType: "comparison", background: "blue", accentColor: "#38bdf8", transition: "slide", visualText: "Term vs Example", bullets: ["Term: write the word", "Meaning: one simple definition", "Example: a real-life case", "Example: another quick case"], duration: "00:18" },
   { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" }
 ];
@@ -347,6 +350,7 @@ export default function Home() {
   const [aiImageBusy, setAiImageBusy] = useState(false);
   const [directorPrompt, setDirectorPrompt] = useState("");
   const [directorLanguage, setDirectorLanguage] = useState("auto");
+  const [directorMotionStyle, setDirectorMotionStyle] = useState("dynamic");
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
   const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
@@ -1038,7 +1042,8 @@ export default function Home() {
         background: tpl.background,
         accentColor: tpl.accentColor,
         transition: tpl.transition || "fade",
-        ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {})
+        ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {}),
+        ...(tpl.badge ? { badge: tpl.badge } : {})
       };
       commit([...scenes, newScene]);
       setActiveScene(id);
@@ -1054,6 +1059,7 @@ export default function Home() {
       ...(tpl.transition ? { transition: tpl.transition } : {}),
       ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {}),
       ...(tpl.captionKaraoke ? { captionKaraoke: true } : {}),
+      ...(tpl.badge ? { badge: tpl.badge } : {}),
       accentColor: tpl.accentColor
     });
     setShowTemplatesModal(false);
@@ -1386,6 +1392,7 @@ export default function Home() {
         body: JSON.stringify({
           prompt: directorPrompt,
           language: directorLanguage,
+          motionStyle: directorMotionStyle,
           voice: selectedVoice,
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
@@ -1769,6 +1776,16 @@ export default function Home() {
     };
   }
 
+  function moveSceneLayer(layerId: number, direction: -1 | 1) {
+    if (!selected?.layers) return;
+    const layers = [...selected.layers];
+    const index = layers.findIndex((l) => l.id === layerId);
+    const swapIndex = index + direction;
+    if (index < 0 || swapIndex < 0 || swapIndex >= layers.length) return;
+    [layers[index], layers[swapIndex]] = [layers[swapIndex], layers[index]];
+    updateSelected({ layers });
+  }
+
   function updateSceneLayer(layerId: number, patch: Partial<SceneLayer>) {
     if (!selected) return;
     updateSelected({ layers: (selected.layers ?? []).map((layer) => layer.id === layerId ? { ...layer, ...patch } : layer) });
@@ -1953,6 +1970,7 @@ export default function Home() {
               ) : (
                 <div className="progress-bar" aria-hidden="true"><div style={{ width: `${((activeIndex + 1) / scenes.length) * 100}%`, background: accent }} /></div>
               ))}
+              {selected.badge && <div className="scene-badge" style={{ background: accent }}>{selected.badge.toUpperCase()}</div>}
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
               )}
@@ -2095,7 +2113,7 @@ export default function Home() {
               )}
               {selected?.layers?.map((layer) => (
                 layer.kind === "image" && layer.assetUrl ? (
-                  <img key={`${selected?.id}-${layer.id}`} src={layer.assetUrl} alt={layer.assetName || ""} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, opacity: layer.opacity ?? 1, borderRadius: 8, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }} />
+                  <img key={`${selected?.id}-${layer.id}`} src={layer.assetUrl} alt={layer.assetName || ""} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, opacity: layer.opacity ?? 1, borderRadius: layer.blobMask ? "58% 42% 55% 45% / 55% 48% 52% 45%" : 8, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }} />
                 ) : layer.kind === "text" ? (
                   <div key={`${selected?.id}-${layer.id}`} dir={hasArabicText(layer.text || "") ? "rtl" : "ltr"} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, color: layer.color || "#ffffff", fontSize: layer.fontSize ?? 22, fontWeight: 700, background: "rgba(9,15,29,.45)", borderRadius: 8, padding: "6px 10px", opacity: layer.opacity ?? 1, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }}>{layer.text}</div>
                 ) : (
@@ -2123,6 +2141,7 @@ export default function Home() {
             <div className="inspector-section">
               <div className="section-label">LAYOUT & STYLE</div>
               <label className="field-label">Scene title</label><input className="text-field" value={selected.title} onChange={(event) => updateSelected({ title: event.target.value })} />
+              <label className="field-label">Badge (optional pill label)<input className="text-field" value={selected.badge || ""} placeholder="e.g. KEY TERM" onChange={(event) => updateSelected({ badge: event.target.value || undefined })} /></label>
               <label className="field-label">Canva layout</label>
               <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
                 {CANVA_TEMPLATES.filter((t, i, arr) => arr.findIndex(x => x.layout === t.layout) === i).map(t => <option key={t.layout} value={t.layout}>{t.name}</option>)}
@@ -2330,6 +2349,8 @@ export default function Home() {
                 <button onClick={() => addSceneLayer("text")}><Type size={14} />Text layer</button>
                 <button onClick={() => addSceneLayer("shape")}><Grid2X2 size={14} />Shape layer</button>
                 <button onClick={() => { setEditingLayerId(null); layerImageInputRef.current?.click(); }}><ImagePlus size={14} />Image layer…</button>
+                <button onClick={() => activeLayer && moveSceneLayer(activeLayer.id, 1)} disabled={!activeLayer}><ArrowUp size={14} />Bring front</button>
+                <button onClick={() => activeLayer && moveSceneLayer(activeLayer.id, -1)} disabled={!activeLayer}><ArrowDown size={14} />Send back</button>
                 <button onClick={() => activeLayer && removeSceneLayer(activeLayer.id)} disabled={!activeLayer}><X size={14} />Remove layer</button>
               </div>
               {activeLayer ? (
@@ -2353,6 +2374,12 @@ export default function Home() {
                   <label className="field-label">Width ({activeLayer.width}%)
                     <input type="range" min={10} max={100} value={activeLayer.width} onChange={(e) => updateSceneLayer(activeLayer.id, { width: Number(e.target.value) })} />
                   </label>
+                  {activeLayer.kind === "image" && (
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                      <input type="checkbox" checked={Boolean(activeLayer.blobMask)} onChange={(e) => updateSceneLayer(activeLayer.id, { blobMask: e.target.checked })} />
+                      Blob mask shape
+                    </label>
+                  )}
                   <label className="field-label">Opacity ({Math.round((activeLayer.opacity ?? 1) * 100)}%)
                     <input type="range" min={10} max={100} value={Math.round((activeLayer.opacity ?? 1) * 100)} onChange={(e) => updateSceneLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })} />
                   </label>
@@ -2643,6 +2670,11 @@ export default function Home() {
               <label>Language
                 <select className="studio-select" value={directorLanguage} onChange={(e) => setDirectorLanguage(e.target.value)}>
                   <option value="auto">Auto-detect</option><option value="ar">Arabic (العربية)</option><option value="en">English</option><option value="fr">Français</option>
+                </select>
+              </label>
+              <label>Motion style
+                <select className="studio-select" value={directorMotionStyle} onChange={(e) => setDirectorMotionStyle(e.target.value)}>
+                  <option value="calm">Calm (gentle fades)</option><option value="dynamic">Dynamic (mixed)</option><option value="bold">Bold (zooms & pans)</option>
                 </select>
               </label>
               <label>Voice
