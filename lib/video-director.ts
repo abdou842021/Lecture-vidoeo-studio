@@ -24,7 +24,7 @@ export type ProducedScene = {
   visualText: string;
   bullets?: string[];
   description: string;
-  background: "navy" | "blue" | "light" | "dark";
+  background: "navy" | "blue" | "light" | "dark" | "paper" | "teal" | "purple" | "board";
   accentColor?: string;
   transition: ProducedTransition;
   mediaQuery?: string;
@@ -67,6 +67,8 @@ export type AutoProduceResult = {
   model: string;
   totalSeconds: number;
   warnings: string[];
+  language: "ar" | "en";
+  rtl: boolean;
 };
 
 const CHUNK_SIZE = 18_000;
@@ -175,7 +177,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const systemPrompt =
     "You are an expert AI Video Director (Canva-style educational video creator). " +
     "Turn the user's command or lecture into a tightly synchronized, engaging educational video project where every scene's visual, bullet steps, and spoken narration match closely. " +
-    "Preserve facts accurately when lecture material is provided. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
+    "Preserve facts accurately when lecture material is provided. Never invent facts, numbers, factors, examples, or quotations that are not in the source; if unsure, omit instead of guessing. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
     "Return ONLY valid JSON with keys: " +
     "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
     "Each scene MUST have: " +
@@ -201,7 +203,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const aiResult = await generateWithFallback({
     temperature: 0.3,
     json: true,
-    timeoutMs: 45_000,
+    timeoutMs: 30_000,
     providerOrder: lectureProviderOrder(),
     system: systemPrompt,
     user: `Target language for on-screen text & spoken narration: ${languageHint}.\nTarget scene count: ${requestedCount}.\n\n${sourceBlock}`
@@ -233,13 +235,26 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   if (!Array.isArray(parsed.scenes) || parsed.scenes.length < 2) {
-    throw new Error("The AI did not produce enough usable scenes.");
+    // Same degradation contract as a provider exception: whenever source
+    // text exists, plan locally from its sentences instead of failing the
+    // whole production because the AI returned too few usable scenes.
+    const fallbackText = lectureText || (prompt.length >= 250 ? prompt : "");
+    if (!fallbackText) throw new Error("The AI did not produce enough usable scenes.");
+    warnings.push("AI directing returned too few usable scenes; scenes were planned with the local deterministic planner from the source sentences instead (media matching and free neural voiceover still apply).");
+    const local = buildLocalStoryboard(fallbackText, { targetScenes: requestedCount });
+    parsed = {
+      projectName: local.projectName,
+      summary: local.summary,
+      scenes: local.scenes as unknown as Array<Record<string, unknown>>
+    };
+    providerName = "Local deterministic planner";
+    modelName = "local-storyboard-v1";
   }
 
   const baseId = Date.now();
   type DraftScene = ProducedScene & { preferredMedia: "image" | "video"; imagePrompt?: string };
 
-  const draftScenes: DraftScene[] = parsed.scenes.slice(0, 48).map((raw, idx) => {
+  const toDraftScenes = (list: Array<Record<string, unknown>>): DraftScene[] => list.slice(0, 48).map((raw, idx) => {
     const rawKind = String(raw.kind || "image") as ProducedSceneKind;
     const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : "image";
     const rawLayout = String(raw.layout || "") as ProducedSceneLayout;
@@ -286,9 +301,63 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     };
   }).filter((s) => s.visualText.length > 0 && s.description.length > 0);
 
+  let draftScenes: DraftScene[] = toDraftScenes(parsed.scenes ?? []);
+
   if (draftScenes.length < 2) {
-    throw new Error("Generated scenes were empty after validation.");
+    const fallbackText = lectureText || (prompt.length >= 250 ? prompt : "");
+    if (!fallbackText) throw new Error("Generated scenes were empty after validation.");
+    warnings.push("AI directing produced too few usable scenes after validation; scenes were planned with the local deterministic planner from the source sentences instead (media matching and free neural voiceover still apply).");
+    const local = buildLocalStoryboard(fallbackText, { targetScenes: requestedCount });
+    parsed = {
+      projectName: local.projectName,
+      summary: local.summary,
+      scenes: local.scenes as unknown as Array<Record<string, unknown>>
+    };
+    providerName = "Local deterministic planner";
+    modelName = "local-storyboard-v1";
+    draftScenes = toDraftScenes(parsed.scenes ?? []);
+    if (draftScenes.length < 2) throw new Error("Generated scenes were empty after validation.");
   }
+
+  // Coverage completion: an AI script can silently compress or truncate a
+  // lecture (fewer scenes than requested, final sections missing). Audit
+  // source-sentence coverage and plan any uncovered sentences locally so a
+  // "complete" video never quietly drops part of the lecture.
+  if (lectureText && providerName !== "Local deterministic planner") {
+    const coverageStopWords = new Set([
+      "the", "and", "that", "with", "from", "this", "that", "which", "where", "when", "while", "about", "after", "before", "because", "through", "between", "other", "more", "most", "some", "such", "only", "also", "very", "just", "into", "over", "under", "than", "then", "them", "they", "their", "there", "these", "those", "have", "has", "had", "been", "being", "will", "would", "could", "should",
+      "في", "من", "إلى", "على", "أن", "إن", "ما", "لا", "لم", "لن", "هو", "هي", "كان", "يكون", "هذا", "هذه", "ذلك", "التي", "الذي", "مع", "عند", "بعد", "قبل", "عن", "بين", "غير", "أو", "ثم"
+    ]);
+    const sourceSentences = (lectureText.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3);
+    const haystack = draftScenes
+      .map((s) => `${s.title} ${s.visualText} ${s.description} ${(s.bullets || []).join(" ")}`)
+      .join(" ")
+      .toLowerCase();
+    const uncovered = sourceSentences.filter((sentence) => {
+      const words = [...new Set((sentence.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []).filter((w) => w.length >= 5 && !coverageStopWords.has(w)))];
+      if (words.length < 3) return false;
+      const hits = words.filter((w) => haystack.includes(w)).length;
+      return hits < Math.max(3, Math.ceil(words.length * 0.5));
+    });
+    if (uncovered.length >= 2 && draftScenes.length < 48) {
+      const local = buildLocalStoryboard(uncovered.join(" "), {
+        targetScenes: Math.min(12, Math.max(2, Math.ceil(uncovered.length / 3)))
+      });
+      const extra = toDraftScenes(local.scenes as unknown as Array<Record<string, unknown>>)
+        .slice(0, 48 - draftScenes.length);
+      if (extra.length) {
+        if (extra[0].layout === "hero-title") extra[0].layout = extra[0].kind === "diagram" ? "diagram-visual" : "split-media";
+        const lastIndex = draftScenes.length - 1;
+        if (draftScenes[lastIndex]?.layout === "recap-checklist") draftScenes.splice(lastIndex, 0, ...extra);
+        else draftScenes.push(...extra);
+        warnings.push(`Coverage completion: ${uncovered.length} source sentence(s) were not covered by the AI script, so ${extra.length} additional scene(s) were planned directly from those sentences to avoid dropping lecture content.`);
+      }
+    }
+  }
+
+  draftScenes.forEach((scene, index) => { scene.id = baseId + index; });
 
   const autoMedia = options.autoMedia !== false;
   const useAiImages = Boolean(options.useAiImages) && isCloudflareImageConfigured();
@@ -370,6 +439,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     let ttsFailures = 0;
     let firstTtsError = "";
     let embeddedAudioChars = 0;
+    let fileUrlScenes = 0;
     await runPool(draftScenes, 2, async (scene) => {
       try {
         if (Date.now() > voiceDeadline) { voiceBudgetSkipped += 1; return; }
@@ -386,8 +456,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         });
         scene.ttsAudioId = stored.id;
         const dataUrl = `data:${tts.mimeType};base64,${tts.audio.toString("base64")}`;
-        if (embeddedAudioChars + dataUrl.length <= 1_200_000) { embeddedAudioChars += dataUrl.length; scene.ttsAudioUrl = dataUrl; }
-        else scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;
+        if (embeddedAudioChars + dataUrl.length <= 2_000_000) { embeddedAudioChars += dataUrl.length; scene.ttsAudioUrl = dataUrl; }
+        else { scene.ttsAudioUrl = `/api/video/tts/${stored.id}`; fileUrlScenes += 1; }
         scene.ttsVoice = stored.voice;
         scene.audioDurationSec = stored.durationSeconds;
         scene.captions = stored.captions;
@@ -405,6 +475,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     if (voiceBudgetSkipped > 0) {
       warnings.push(`Voice generation stopped at the time budget for ${voiceBudgetSkipped} of ${draftScenes.length} scenes; use "Voice all scenes" in the editor to finish them.`);
     }
+    if (fileUrlScenes > 0) {
+      warnings.push(`${fileUrlScenes} scene(s) reference server-side narration files that expire quickly and may not load outside this session. Import the project into the editor promptly (it regenerates missing voice automatically), or set BLOB_READ_WRITE_TOKEN for persistent narration storage.`);
+    }
   }
 
   const cleanScenes: ProducedScene[] = draftScenes.map(({ preferredMedia: _pm, imagePrompt: _ip, ...rest }) => rest);
@@ -413,13 +486,29 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     return sum + m * 60 + sec;
   }, 0);
 
+  // The AI summary often states its own intended scene count ("10-scene
+  // video") even when fewer scenes survived; reconcile it with reality.
+  const actualSceneCount = cleanScenes.length;
+  let summary = String(parsed.summary || "").trim().slice(0, 500);
+  if (summary) {
+    summary = summary
+      .replace(/\b\d{1,3}\s*[-–—]\s*scene\b/gi, `${actualSceneCount}-scene`)
+      .replace(/\b\d{1,3}\s+scenes\b/gi, `${actualSceneCount} scenes`);
+  } else {
+    summary = languageHint === "Arabic"
+      ? `فيديو تعليمي من ${actualSceneCount} مشاهد.`
+      : `A ${actualSceneCount}-scene educational video.`;
+  }
+
   return {
     projectName: String(parsed.projectName || "AI Lecture Video").trim().slice(0, 140),
-    summary: String(parsed.summary || "").trim().slice(0, 500),
+    summary,
     scenes: cleanScenes,
     provider: providerName,
     model: modelName,
     totalSeconds,
-    warnings
+    warnings,
+    language: languageHint === "Arabic" ? "ar" : "en",
+    rtl: languageHint === "Arabic"
   };
 }

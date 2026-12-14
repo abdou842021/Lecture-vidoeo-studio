@@ -160,3 +160,57 @@ Review the forms and choose the right tense for each sentence practice.`;
   assert.equal(example?.kind, "image");
   assert.equal(example?.layout, "split-media");
 });
+
+test("classifies 'comparing/contrasts' wording and decade sequences", () => {
+  const text = `# Opening Frame
+This lesson studies how different economic systems organize production and exchange in modern societies today.
+We begin by framing the basic problem of scarcity that every society must solve somehow.
+
+# Market Systems
+Comparing a command economy with a market economy contrasts who decides what gets produced in each system today.
+In a command system planners set output targets for every factory across the whole country.
+In a market system prices emerge from countless voluntary exchanges between buyers and sellers everywhere.
+
+# Decades of Change
+During the 1970s oil shocks doubled energy prices in many industrial countries around the world.
+By the 1980s deregulation reshaped banking, airlines, and telecommunications across several economies.
+The 1990s then brought rapid growth in computer networks and global supply chains everywhere.
+
+# Closing Thoughts
+These systems keep evolving as technology and politics reshape incentives for firms and households.`;
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const byTitlePart = (part: string) => storyboard.scenes.find((scene) => scene.title.includes(part));
+  assert.equal(byTitlePart("Market Systems")?.diagramType, "comparison");
+  assert.equal(byTitlePart("Decades of Change")?.diagramType, "timeline");
+});
+
+test("scene titles never end on a dangling connector or preposition", () => {
+  const text = "An economy is a system that distributes scarce resources to meet the needs and wants of a society with limited means. Markets coordinate millions of decisions by firms and households across the whole system every day. Governments set rules and provide public goods that private markets tend to underproduce over time.";
+  const storyboard = buildLocalStoryboard(text);
+  for (const scene of storyboard.scenes) {
+    assert.ok(!/\b(and|or|the|a|an|to|of|in|on|for|with|by|at|as)$/i.test(scene.title.trim()), `dangling title: ${scene.title}`);
+    assert.ok(!/\b(and|or|the|a|an|to|of|in|on|for|with|by|at|as)$/i.test(scene.visualText.trim()), `dangling visualText: ${scene.visualText}`);
+  }
+});
+
+test("mid-lecture plain scenes do not default to recap-checklist layout", () => {
+  const sections: string[] = [];
+  for (let h = 1; h <= 5; h += 1) {
+    sections.push(`# Topic ${h}\nFact ${h} one explains an important idea in clear simple words today. Fact ${h} two adds supporting detail with a concrete everyday example here.`);
+  }
+  const storyboard = buildLocalStoryboard(sections.join("\n\n"));
+  const midScenes = storyboard.scenes.slice(1, -1);
+  assert.ok(midScenes.length >= 2);
+  for (const scene of midScenes) {
+    assert.notEqual(scene.layout, "recap-checklist", `mid-lecture recap layout on: ${scene.title}`);
+  }
+  assert.equal(storyboard.scenes[storyboard.scenes.length - 1].layout, "recap-checklist");
+});
+
+test("Arabic lectures get English stock-search queries", () => {
+  const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
+  const storyboard = buildLocalStoryboard(arabic);
+  for (const scene of storyboard.scenes) {
+    assert.ok(!/[\u0600-\u06FF]/.test(scene.mediaQuery), `Arabic mediaQuery: ${scene.mediaQuery}`);
+  }
+});

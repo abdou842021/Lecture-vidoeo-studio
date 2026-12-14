@@ -112,15 +112,35 @@ export async function generateWithFallback(options: GenerateOptions): Promise<AI
   }
 
   const failures: string[] = [];
+  const cleanMessage = (message: string) => message.replace(/\borg_[A-Za-z0-9]+/g, "org").replace(/\s+/g, " ").trim().slice(0, 240);
   for (const provider of configured) {
+    const attempt = () => provider.name === "Gemini"
+      ? callGemini(provider, options)
+      : callOpenAICompatible(provider, options);
     try {
-      const text = provider.name === "Gemini"
-        ? await callGemini(provider, options)
-        : await callOpenAICompatible(provider, options);
+      const text = await attempt();
       return { text, provider: provider.name, model: provider.model };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown provider error";
-      failures.push(`${provider.name}: ${message.slice(0, 240)}`);
+      // Rate limits (Groq TPM bursts, Gemini demand spikes) are often
+      // transient: the provider usually states its own retry delay. Honour
+      // it once (capped) before moving on, instead of abandoning the
+      // provider on the first 429.
+      const waitMatch = /try again in ([\d.]+)\s*s/i.exec(message);
+      const retryable = waitMatch || (/rate limit|too many requests|high demand|resource_exhausted/i.test(message) ? null : undefined);
+      if (retryable !== undefined) {
+        const waitMs = Math.min(12, waitMatch ? Number.parseFloat(waitMatch[1]) || 3 : 3) * 1000 + 400;
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        try {
+          const text = await attempt();
+          return { text, provider: provider.name, model: provider.model };
+        } catch (retryError) {
+          const retryMessage = retryError instanceof Error ? retryError.message : "Unknown provider error";
+          failures.push(`${provider.name}: ${cleanMessage(retryMessage)}`);
+          continue;
+        }
+      }
+      failures.push(`${provider.name}: ${cleanMessage(message)}`);
     }
   }
   throw new Error("All configured AI providers failed. " + failures.join(" | "));

@@ -12,7 +12,26 @@ function isSafeRenderableAsset(asset: MediaAsset): boolean {
   return true;
 }
 
-function scoreAsset(asset: MediaAsset, preferredKind: "image" | "video"): number {
+function queryTokens(query: string): string[] {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+  return [...new Set(words.filter((w) => w.length > 2))];
+}
+
+function relevanceScore(asset: MediaAsset, tokens: string[]): number {
+  if (!tokens.length) return 0;
+  const titleWords = new Set(asset.title.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []);
+  return tokens.filter((token) => titleWords.has(token)).length;
+}
+
+// Some providers expose only placeholder titles ("Pexels photo"); those
+// carry no relevance signal either way and must not be filtered out.
+function hasDescriptiveTitle(asset: MediaAsset): boolean {
+  const title = asset.title.trim();
+  if (/^(pexels|pixabay|unsplash|wikimedia commons|openverse)(\s+(photo|video|image|file))?$/i.test(title)) return false;
+  return (title.match(/[\p{L}\p{N}-]+/gu) ?? []).length >= 3;
+}
+
+function scoreAsset(asset: MediaAsset, preferredKind: "image" | "video", tokens: string[] = []): number {
   let score = 0;
   if (asset.kind === preferredKind) score += 40;
   if (asset.provider === "Pexels") score += 25;
@@ -22,7 +41,20 @@ function scoreAsset(asset: MediaAsset, preferredKind: "image" | "video"): number
 
   if (asset.width && asset.height && asset.width >= asset.height) score += 12;
   if (asset.width && asset.width >= 1000) score += 8;
+  score += relevanceScore(asset, tokens) * 30;
   return score;
+}
+
+function pickCandidates(results: MediaAsset[], preferred: "image" | "video", query: string, usedUrls?: Set<string>): MediaAsset[] {
+  const tokens = queryTokens(query);
+  return results
+    .filter((asset) => isSafeRenderableAsset(asset))
+    .filter((asset) => !usedUrls?.has(asset.mediaUrl))
+    // Reject confidently-irrelevant assets (descriptive title sharing no
+    // token with the query) instead of returning whatever happens to rank
+    // first — e.g. a "fire border" clip for a speaking-tutor scene.
+    .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || relevanceScore(asset, tokens) > 0)
+    .sort((a, b) => scoreAsset(b, preferred, tokens) - scoreAsset(a, preferred, tokens));
 }
 
 export async function findBestStockMedia(options: {
@@ -35,10 +67,7 @@ export async function findBestStockMedia(options: {
 
   const preferred = options.preferredKind ?? "image";
   const payload = await searchFreeMedia(query);
-  const candidates = payload.results
-    .filter((asset) => isSafeRenderableAsset(asset))
-    .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
-    .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
+  const candidates = pickCandidates(payload.results, preferred, query, options.usedUrls);
 
   if (candidates.length > 0) {
     const picked = candidates[0];
@@ -51,10 +80,7 @@ export async function findBestStockMedia(options: {
   if (words.length > 2) {
     const fallbackQuery = words.slice(0, 2).join(" ");
     const retry = await searchFreeMedia(fallbackQuery);
-    const retryCandidates = retry.results
-      .filter((asset) => isSafeRenderableAsset(asset))
-      .filter((asset) => !options.usedUrls?.has(asset.mediaUrl))
-      .sort((a, b) => scoreAsset(b, preferred) - scoreAsset(a, preferred));
+    const retryCandidates = pickCandidates(retry.results, preferred, fallbackQuery, options.usedUrls);
     if (retryCandidates.length > 0) {
       const picked = retryCandidates[0];
       options.usedUrls?.add(picked.mediaUrl);

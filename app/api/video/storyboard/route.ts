@@ -19,19 +19,31 @@ export async function POST(request: NextRequest) {
     const wordTotal = text.split(/\s+/).filter(Boolean).length;
     const targetScenes = Math.max(6, Math.min(24, Math.ceil(wordTotal / 220) || 6));
 
-    let result: Awaited<ReturnType<typeof generateWithFallback>>;
-    try {
-      result = await generateWithFallback({
-      temperature: 0.25,
-      timeoutMs: 25_000,
-      json: true,
-      providerOrder: lectureProviderOrder(),
-      system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of exactly " + targetScenes + " scenes covering the whole lecture (do not compress it into fewer scenes). Every scene must have: title (short), duration (mm:ss, 8 to 60 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
-      user: "Create a storyboard from this lecture. Source language: " + String(body.language || "same as source") + "\n\nLECTURE:\n" + text
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "AI provider unavailable";
-      const local = buildLocalStoryboard(text);
+    // Resolve the output language from the source itself: "auto" must never
+    // be passed to the model literally (that silently produced English
+    // storyboards for Arabic lectures).
+    const requestedLanguage = String(body.language || "auto").trim().toLowerCase();
+    const detectArabic = (value: string) => {
+      const arabic = (value.match(/[\u0600-\u06FF]/g) || []).length;
+      const latin = (value.match(/[A-Za-z]/g) || []).length;
+      return arabic >= 20 && arabic >= latin * 0.5;
+    };
+    const sourceIsArabic = requestedLanguage === "ar" || requestedLanguage === "arabic"
+      ? true
+      : requestedLanguage === "auto" || !requestedLanguage || requestedLanguage === "same"
+        ? detectArabic(text)
+        : false;
+    const outputLanguage = requestedLanguage === "en" || requestedLanguage === "english"
+      ? "English"
+      : sourceIsArabic
+        ? "Arabic"
+        : requestedLanguage && requestedLanguage !== "auto" && requestedLanguage !== "same"
+          ? String(body.language)
+          : "the same language as the source lecture";
+    const languageMeta = { language: sourceIsArabic ? "ar" : "en", rtl: sourceIsArabic };
+
+    const localFallback = (message: string) => {
+      const local = buildLocalStoryboard(text, { targetScenes });
       const localScenes = local.scenes.map((scene) => ({
         title: scene.title,
         duration: scene.duration,
@@ -41,19 +53,35 @@ export async function POST(request: NextRequest) {
         background: scene.background,
         transition: scene.transition
       })).filter((scene) => scene.description.trim() && scene.visualText.trim());
-      if (localScenes.length < 3) throw error;
+      if (localScenes.length < 3) throw new Error(message);
       return NextResponse.json({
         scenes: localScenes,
         provider: "Local deterministic planner",
         model: "local-storyboard-v1",
+        ...languageMeta,
         warnings: [`AI storyboard planning was unavailable (${message}); scenes were planned locally from the source sentences instead. Add or restore GROQ_API_KEY/GEMINI_API_KEY for AI-planned storyboards.`]
       });
+    };
+
+    let result: Awaited<ReturnType<typeof generateWithFallback>>;
+    try {
+      result = await generateWithFallback({
+      temperature: 0.25,
+      timeoutMs: 25_000,
+      json: true,
+      providerOrder: lectureProviderOrder(),
+      system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Write EVERY title, visualText and description in " + outputLanguage + " — never translate the lecture into a different language. Return a JSON object with a scenes array of exactly " + targetScenes + " scenes covering the whole lecture (do not compress it into fewer scenes). Every scene must have: title (short), duration (mm:ss, 8 to 60 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark,paper,teal,purple,board), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
+      user: "Create a storyboard from this lecture. Output language: " + outputLanguage + "\n\nLECTURE:\n" + text
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "AI provider unavailable";
+      return localFallback(message);
     }
     const parsed = JSON.parse(result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
     if (!Array.isArray(parsed.scenes)) throw new Error("The AI response did not contain a scenes array.");
     const scenes = parsed.scenes.slice(0, 28).map((scene: any, index: number) => {
       const duration = typeof scene.duration === "string" && /^\d{1,2}:\d{2}$/.test(scene.duration) && Number(scene.duration.split(":")[1]) < 60 ? scene.duration : "00:18";
-      const background = ["navy", "blue", "light", "dark"].includes(scene.background) ? scene.background : "navy";
+      const background = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(scene.background) ? scene.background : "navy";
       const transition = ["fade", "slide", "zoom", "wipe", "none"].includes(scene.transition) ? scene.transition : "fade";
       const kind = allowedKinds.has(scene.kind) ? scene.kind : "text";
       return {
@@ -66,8 +94,8 @@ export async function POST(request: NextRequest) {
         transition
       };
     }).filter((scene: any) => scene.description.trim() && scene.visualText.trim());
-    if (scenes.length < 3) throw new Error("The AI generated too few usable scenes. Try again with a clearer or longer lecture.");
-    return NextResponse.json({ scenes, provider: result.provider, model: result.model });
+    if (scenes.length < 3) return localFallback("The AI generated too few usable scenes.");
+    return NextResponse.json({ scenes, provider: result.provider, model: result.model, ...languageMeta });
   } catch (error) {
     console.error("Storyboard generation failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Storyboard generation failed." }, { status: 502 });

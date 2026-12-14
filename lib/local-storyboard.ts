@@ -38,7 +38,7 @@ const STOP_WORDS = new Set([
   "ذلك", "التي", "الذي", "مع", "عند", "بعد", "قبل", "عن", "بين", "غير", "أو", "ثم", "لقد", "قد"
 ]);
 
-const PROCESS_MARKERS = /\b(first|then|next|finally|step|steps|process|sequence|before|after|because|result|cause|effect)\b|أولاً|أولا|ثم|بعد ذلك|خطوة|خطوات|تسلسل|لأن|نتيجة|سبب|تؤدي/i;
+const PROCESS_MARKERS = /\b(first|second|third|then|next|finally|steps?|process|sequence|stage|phase|workflow|pipeline)\b|أولاً|أولا|ثم|بعد ذلك|خطوة|خطوات|تسلسل|مرحلة|خطوات/i;
 const DEFINITION_MARKERS = /\b(means|defined as|definition|refers to|is called|known as)\b|يعني|يعرّف|يُعرَّف|تُعرّف|يقصد بـ|المقصود/i;
 
 function clip(text: string, max: number): string {
@@ -206,7 +206,30 @@ function mediaQueryFor(title: string, visualText: string): string {
   const words = `${title} ${visualText}`.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
   const keywords = words.filter((w) => w.length > 2 && !STOP_WORDS.has(w));
   const unique = [...new Set(keywords)].slice(0, 4);
+  // Stock search needs English keywords. For an Arabic-dominant lecture the
+  // Arabic fragments match nothing (or worse, something random), so use a
+  // neutral classroom query the relevance filter can still judge.
+  const arabicWords = unique.filter((w) => /[\u0600-\u06FF]/.test(w)).length;
+  if (unique.length && arabicWords > unique.length / 2) return "teacher classroom education";
   return unique.length ? unique.join(" ") : clip(title || visualText, 60);
+}
+
+const DANGLING_TITLE_ENDINGS = new Set([
+  "and", "or", "the", "a", "an", "to", "of", "in", "on", "for", "with", "by", "at", "as", "is", "are",
+  "و", "أو", "في", "من", "إلى", "على", "أن", "إن", "ما", "عن", "مع", "لدى"
+]);
+
+function titleFromSentence(sentence: string, fallback: string): string {
+  const clean = sentence.replace(/[.!?؟؛。]+$/, "").trim();
+  // Prefer the first clause when it already reads as a complete label.
+  const clause = clean.split(/[,;،؛:—-]{1,2}\s+/)[0]?.trim() ?? "";
+  let title = clause.length >= 28 && clause.length <= 80 ? clause : clip(clean, 64);
+  // Never end a visible title on a dangling connector/preposition
+  // ("...to meet the needs and") — trim back to the last solid word.
+  const words = title.split(/\s+/).filter(Boolean);
+  while (words.length > 3 && DANGLING_TITLE_ENDINGS.has(words[words.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ""))) words.pop();
+  title = words.join(" ").trim();
+  return title || fallback;
 }
 
 export function buildLocalStoryboard(
@@ -232,17 +255,17 @@ export function buildLocalStoryboard(
 
   const scenes: LocalStoryboardScene[] = segments.map((segment, index) => {
     const firstSentence = segment.sentences[0] ?? segment.heading ?? "Key concept";
-    const title = clip(segment.heading || firstSentence.replace(/[.!?؟؛。]+$/, ""), 80) || `Section ${index + 1}`;
+    const title = segment.heading ? clip(segment.heading, 80) : titleFromSentence(firstSentence, `Section ${index + 1}`);
     const description = narrationFor(segment.sentences, narrationLimit) || firstSentence;
     const bullets = bulletsFor(segment.sentences, title);
     const isFirst = index === 0;
     const isLast = index === segments.length - 1;
     const segmentText = segment.sentences.join(" ");
-    const isComparison = /\b(vs\.?|versus|compared|whereas|unlike|difference between)\b/i.test(segmentText) || /مقارنة|بينما|على عكس|الفرق بين/u.test(segmentText);
-    const yearCount = (segmentText.match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/g) || []).length;
+    const isComparison = /\b(vs\.?|versus|compar\w+|contrast\w*|differ\w+|unlike|whereas|difference between)\b/i.test(segmentText) || /مقارنة|بينما|على عكس|الفرق بين|يختلف عن/u.test(segmentText);
+    const yearCount = (segmentText.match(/\b(?:1[0-9]{3}|20[0-9]{2})s?\b/g) || []).length;
     const isTimeline = yearCount >= 2;
     const isCauseEffect = /\b(because|therefore|consequently|as a result|leads to|causes?|caused by|due to)\b/i.test(segmentText) || /بسبب|نتيجة|يؤدي إلى|لذلك/u.test(segmentText);
-    const isClassification = /\b(types? of|kinds? of|categories|classified|classification)\b/i.test(segmentText) || /أنواع|تصنيف|أقسام/u.test(segmentText);
+    const isClassification = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/i.test(segmentText) || /أنواع|تصنيف|أقسام|هرمية|مستويات/u.test(segmentText);
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
     const isExample = /\b(for example|such as|for instance)\b/i.test(segmentText) || /على سبيل المثال|مثال على/u.test(segmentText);
@@ -264,9 +287,7 @@ export function buildLocalStoryboard(
           ? "diagram-visual"
           : isDefinition
             ? "quote-spotlight"
-            : isExample
-              ? "split-media"
-              : "recap-checklist";
+            : "split-media";
 
     const backgroundFor = isFirst ? "navy" : isComparison ? "purple" : isTimeline ? "teal" : isDefinition ? "paper" : isExample ? "teal" : isDiagram ? backgrounds[index % 3] : isLast ? "dark" : backgrounds[index % backgrounds.length];
 
@@ -276,7 +297,7 @@ export function buildLocalStoryboard(
       kind,
       layout,
       ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
-      visualText: clip(segment.heading || firstSentence, 160),
+      visualText: segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
       description,
       bullets,
       background: backgroundFor,
