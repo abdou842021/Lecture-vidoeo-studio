@@ -1843,7 +1843,7 @@ export default function Home() {
           <div className="canvas-stage">
             <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
-                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
+                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
               )}
               {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
                 <video src={selected.assetUrl} muted loop playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
@@ -1867,7 +1867,7 @@ export default function Home() {
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
+                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
                   </div>
                 </div>
               ) : (
