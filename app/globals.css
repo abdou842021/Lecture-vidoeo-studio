@@ -470,3 +470,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .scene-action-grid button:nth-of-type(4){background:#fff1f2;color:#be123c}
 .scene-action-grid button:nth-of-type(5){background:#fff7e6;color:#b45309}
 .scene-action-grid button:nth-of-type(6){background:#e7f9ef;color:#047857}
+.document-upload-button{background:linear-gradient(135deg,#3f6212,#65a30d 60%,#9bbf4d);border-radius:999px;box-shadow:0 4px 14px rgba(101,163,13,.28);transition:transform .15s ease,box-shadow .15s ease}
+.document-upload-button:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(101,163,13,.34)}
