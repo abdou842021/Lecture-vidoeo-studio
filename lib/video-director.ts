@@ -389,13 +389,21 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const wordPresent = (w: string) =>
       haystack.includes(w) || haystack.includes(`${w}s`) || (w.endsWith("s") && haystack.includes(w.slice(0, -1)));
     const uncoveredIndexes: number[] = [];
+    const seenUncoveredSentences = new Set<string>();
     sentenceWords.forEach((words, sentenceIndex) => {
       if (words.length < 3) return;
+      // A sentence repeated verbatim in the source (merged lectures often
+      // repeat sections) must be supplemented once, not once per copy.
+      const sentenceKey = (lectureSentences[sentenceIndex] || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (sentenceKey && seenUncoveredSentences.has(sentenceKey)) return;
       const keyWords = words.filter((w) => (documentFrequency.get(w) || 0) <= 2);
       const uncovered = keyWords.length >= 2
         ? keyWords.filter(wordPresent).length < Math.ceil(keyWords.length * 0.4)
         : words.filter(wordPresent).length < Math.max(3, Math.ceil(words.length * 0.5));
-      if (uncovered) uncoveredIndexes.push(sentenceIndex);
+      if (uncovered) {
+        uncoveredIndexes.push(sentenceIndex);
+        if (sentenceKey) seenUncoveredSentences.add(sentenceKey);
+      }
     });
     coverageInfo = {
       sentencesTotal: lectureSentences.length,
@@ -626,7 +634,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   if (summary) {
     summary = summary
       .replace(/\b\d{1,3}\s*[-‐-―]\s*scene\b/gi, `${actualSceneCount}-scene`)
-      .replace(/\b\d{1,3}\s+scenes\b/gi, `${actualSceneCount} scenes`);
+      .replace(/\b\d{1,3}\s+scenes\b/gi, `${actualSceneCount} scenes`)
+      .replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)[-‐-― ]scenes?\b/gi, `${actualSceneCount}-scene`);
   } else {
     summary = languageHint === "Arabic"
       ? `فيديو تعليمي من ${actualSceneCount} مشاهد.`
