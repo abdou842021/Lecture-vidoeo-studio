@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireBridgeAuth, safeTokenEqual } from "@/lib/bridge-auth";
+import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { deleteBridgeProject, readBridgeProject, updateBridgeProject } from "@/lib/bridge-store";
 import { validateProjectPayload } from "@/lib/render-jobs";
 
@@ -64,6 +65,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return NextResponse.json({ error: "Bridge project not found." }, { status: 404 });
     }
 
+    await recordBridgeEvent("project.updated", { projectId: id });
     return NextResponse.json({
       id: updated.id,
       createdAt: updated.createdAt,
@@ -88,5 +90,6 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   if (!deleted) {
     return NextResponse.json({ error: "Bridge project not found." }, { status: 404 });
   }
+  await recordBridgeEvent("project.deleted", { projectId: id });
   return NextResponse.json({ deleted: true, id });
 }

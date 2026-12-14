@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { saveTtsAudio } from "@/lib/asset-store";
+import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { synthesizeSpeech } from "@/lib/tts";
 
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
       mimeType: synthesized.mimeType
     });
 
+    await recordBridgeEvent("tts.generated", { detail: `${stored.voice} ${stored.durationSeconds}s` });
     return NextResponse.json({
       ttsAudioId: stored.id,
       audioUrl: `/api/video/tts/${stored.id}`,

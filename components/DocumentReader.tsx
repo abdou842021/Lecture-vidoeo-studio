@@ -31,6 +31,19 @@ export type GeneratedScene = {
   ttsVoice?: string;
   audioDurationSec?: number;
   captions?: { startMs: number; endMs: number; text: string }[];
+  layers?: Array<{
+    id: number;
+    kind: "image" | "text" | "shape";
+    x: number;
+    y: number;
+    width: number;
+    text?: string;
+    assetUrl?: string;
+    assetName?: string;
+    fontSize?: number;
+    color?: string;
+    opacity?: number;
+  }>;
 };
 
 type ExtractResult = {

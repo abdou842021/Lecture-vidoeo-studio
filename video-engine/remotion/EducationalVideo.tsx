@@ -668,6 +668,49 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         </>
       )}
 
+      {scene.layers?.map((layer) => {
+        const layerStyle: React.CSSProperties = {
+          position: "absolute",
+          left: `${layer.x}%`,
+          top: `${layer.y}%`,
+          width: `${layer.width}%`,
+          opacity: layer.opacity ?? 1,
+          zIndex: 6
+        };
+        if (layer.kind === "image" && layer.mediaSrc) {
+          const src = resolveRemotionSrc(layer.mediaSrc);
+          const isVideo = /\.(mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(layer.mediaSrc);
+          return (
+            <div key={layer.id} style={layerStyle}>
+              {src ? (isVideo
+                ? <OffthreadVideo src={src} muted style={{ width: "100%", borderRadius: 12 }} />
+                : <Img src={src} style={{ width: "100%", borderRadius: 12 }} />) : null}
+            </div>
+          );
+        }
+        if (layer.kind === "text") {
+          return (
+            <div
+              key={layer.id}
+              dir={hasArabic(layer.text ?? "") ? "rtl" : "ltr"}
+              style={{
+                ...layerStyle,
+                color: layer.color ?? "#ffffff",
+                fontSize: layer.fontSize ?? 30,
+                fontWeight: 700,
+                lineHeight: 1.4,
+                background: "rgba(9,15,29,0.5)",
+                borderRadius: 10,
+                padding: "10px 14px"
+              }}
+            >
+              {layer.text}
+            </div>
+          );
+        }
+        return <div key={layer.id} style={{ ...layerStyle, height: 90, borderRadius: 18, background: layer.color ?? accent }} />;
+      })}
+
       {caption ? (
         <div
           dir={hasArabic(caption) ? "rtl" : "ltr"}

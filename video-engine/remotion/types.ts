@@ -15,6 +15,19 @@ export type CaptionCue = {
   text: string;
 };
 
+export type SceneLayer = {
+  id: string;
+  kind: "image" | "text" | "shape";
+  x: number;
+  y: number;
+  width: number;
+  text?: string;
+  mediaSrc?: string;
+  fontSize?: number;
+  color?: string;
+  opacity?: number;
+};
+
 export type VideoScene = {
   id: string;
   title: string;
@@ -36,6 +49,7 @@ export type VideoScene = {
   mediaSrc?: string;
   mediaType?: "image" | "video";
   captions?: CaptionCue[];
+  layers?: SceneLayer[];
   showCaptions?: boolean;
   narrationVolume?: number;
   audioFadeInSec?: number;

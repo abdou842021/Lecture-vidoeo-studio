@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { generateCloudflareImage } from "@/lib/media-matcher";
 
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Provide an image prompt between 8 and 1,800 characters." }, { status: 400 });
     }
     const { imageId } = await generateCloudflareImage(prompt);
+    await recordBridgeEvent("image.generated", { detail: imageId });
     return NextResponse.json({
       imageId,
       imageUrl: `/api/media/generated/${imageId}`,

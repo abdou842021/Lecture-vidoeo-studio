@@ -127,6 +127,17 @@ export function reviewProject(scenesInput: unknown): ProjectQualityReport {
       issues.push({ severity: "warning", code: "missing-attribution", ...where, message: `Scene "${sceneTitle}" media from ${String(scene.assetProvider)} has no recorded license.`, suggestion: "Record the license/attribution for this asset before publishing." });
     }
 
+    if (Array.isArray(scene.layers)) {
+      for (const layer of scene.layers as Array<Record<string, any>>) {
+        if (layer?.kind === "image" && !layer.assetUrl && !layer.generatedImageId) {
+          issues.push({ severity: "warning", code: "layer-missing-media", ...where, message: `Image layer on "${sceneTitle}" has no attached image.`, suggestion: "Attach an image to the layer or remove it." });
+        }
+        if (layer?.kind === "text" && !(typeof layer.text === "string" && layer.text.trim())) {
+          issues.push({ severity: "warning", code: "layer-empty-text", ...where, message: `Text layer on "${sceneTitle}" is empty.`, suggestion: "Write the layer text or remove the layer." });
+        }
+      }
+    }
+
     if (seconds !== null && !hasVoice && !Number.isFinite(Number(scene.audioDurationSec))) {
       const words = wordCount(scene.description);
       if (words > seconds * 3) {

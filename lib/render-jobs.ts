@@ -157,6 +157,27 @@ export function validateProjectPayload(project: Record<string, any>) {
       delete scene.captions;
     }
 
+    if (Array.isArray(scene.layers)) {
+      scene.layers = scene.layers
+        .filter((layer: any) => layer && ["image", "text", "shape"].includes(String(layer.kind)))
+        .slice(0, 12)
+        .map((layer: any, layerIndex: number) => ({
+          id: Number.isSafeInteger(Number(layer.id)) ? Number(layer.id) : layerIndex + 1,
+          kind: String(layer.kind),
+          x: Number.isFinite(Number(layer.x)) ? Math.max(0, Math.min(95, Number(layer.x))) : 10,
+          y: Number.isFinite(Number(layer.y)) ? Math.max(0, Math.min(95, Number(layer.y))) : 10,
+          width: Number.isFinite(Number(layer.width)) ? Math.max(5, Math.min(100, Number(layer.width))) : 40,
+          ...(typeof layer.text === "string" ? { text: layer.text.slice(0, 500) } : {}),
+          ...(typeof layer.assetUrl === "string" ? { assetUrl: layer.assetUrl.slice(0, 2000) } : {}),
+          ...(typeof layer.assetName === "string" ? { assetName: layer.assetName.slice(0, 300) } : {}),
+          ...(Number.isFinite(Number(layer.fontSize)) ? { fontSize: Math.max(10, Math.min(120, Number(layer.fontSize))) } : {}),
+          ...(typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? { color: layer.color } : {}),
+          ...(Number.isFinite(Number(layer.opacity)) ? { opacity: Math.max(0.1, Math.min(1, Number(layer.opacity))) } : {})
+        }));
+    } else {
+      delete scene.layers;
+    }
+
     if (scene.assetUrl && !String(scene.assetUrl).startsWith("blob:") && !String(scene.assetUrl).startsWith("/api/media/generated/")) {
       if (!isRenderableMediaUrl(String(scene.assetUrl))) {
         throw new Error("This media host cannot be rendered directly. Upload the media file to the scene instead.");

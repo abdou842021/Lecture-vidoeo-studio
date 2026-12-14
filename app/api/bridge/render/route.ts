@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { readBridgeProject } from "@/lib/bridge-store";
 import { activeRenderExists, mayStartRender, publicJob, startRender, validateProjectPayload } from "@/lib/render-jobs";
@@ -35,6 +36,10 @@ export async function POST(request: NextRequest) {
 
     validateProjectPayload(project);
     const job = await startRender(project, new Map());
+    await recordBridgeEvent("render.started", {
+      renderId: job.id,
+      ...(typeof body?.projectId === "string" ? { projectId: body.projectId } : {})
+    });
     return NextResponse.json(
       {
         ...publicJob(job),

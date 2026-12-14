@@ -258,6 +258,15 @@ server.registerTool(
 );
 
 server.registerTool(
+  "studio_recent_logs",
+  {
+    description: "Read recent AI Bridge audit events (project created/updated/deleted, renders started/cancelled, voiceovers and images generated). Secrets are never logged.",
+    inputSchema: { limit: z.number().int().min(1).max(500).optional().default(100) }
+  },
+  async ({ limit = 100 }) => textResult(await bridgeFetch(`/api/bridge/logs?limit=${limit}`))
+);
+
+server.registerTool(
   "studio_produce_from_lecture",
   {
     description: "Autonomous workflow: create a video project from lecture text (analysis/segmentation: Grok first when configured, local deterministic planning otherwise; free stock media and neural voiceover), run the deterministic quality review, and optionally render and wait for the MP4. Returns projectId, studioUrl, review report and render status.",

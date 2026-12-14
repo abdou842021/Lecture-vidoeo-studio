@@ -42,6 +42,12 @@ Implementation stages (all on `main`, pushed to GitHub):
    study-tools PDF export, and click-to-seek scene-accurate playback
    progress. Render-verified hierarchy frames; keyless 503 paths tested
    for both generated speech audio and a generated video file.
+6b. Additive scene `layers[]` (image/text/shape positioned by x/y/width %)
+   end-to-end (editor section, preview, Remotion render, bridge passthrough,
+   quality checks), per-cue caption editor, and an append-only bridge audit
+   log (`GET /api/bridge/logs` + MCP `studio_recent_logs`). Layers
+   render-verified in a real MP4 frame; audit events verified over REST
+   and MCP (created/updated/deleted).
 
 ## Section coverage
 
@@ -63,14 +69,14 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §5 | Venn/matrix, anatomy/grammar-specific diagrams | Missing | Can be added as further diagram types without breaking existing projects |
 | §6 | Scene order/drag-drop, duplicate/delete/split/merge, duration edit | Working | Editor scene list + inspector actions (preserved) |
 | §6 | Timeline | Partially working (documented) | Scene-aligned tracks (Video/Captions/Audio rows iterate scenes); timeline zoom fixed in Stage 1. Independent clip start/end, trim handles, scrubbing: Missing — progressive improvement only, never faked as a full NLE |
-| §6 | Layers / freeform media positioning & resizing | Missing | Media is layout-driven (one slot per scene). Planned additive `layers[]` schema stage |
-| §6 | Text/subtitle editing | Partially working | Title/visual/bullets/narration editable; captions auto-generated with preview + SRT. Per-cue caption editor: Missing (planned) |
+| §6 | Layers / freeform media positioning & resizing | Working (basic, Stage 6b) | Additive per-scene `layers[]` (image/text/shape with x/y/width %, opacity, text size/color): editor section with attach/replace, sliders and color pickers, preview + Remotion parity, bridge/director passthrough, storage blob-stripping, quality-review checks. Render-verified with all three layer kinds in one frame. Layer height follows content (image aspect / fixed shape height); rotation/crop/keyframes remain missing |
+| §6 | Text/subtitle editing | Working (Stage 6b) | Title/visual/bullets/narration editable; auto-generated cues plus a per-cue editor (times shown, text editable, add/delete cues) feeding preview, SRT export, and render |
 | §6 | Audio tracks, music volume, fades | Working (Stage 5) | Per-scene narration + background music; narration volume/fades and music fades implemented (render); music preview in editor (Stage 1) |
 | §6 | Transitions / motion | Partially working | Entrance fade/slide/zoom/wipe; fade transitions now also fade out (Stage 6a). True crossfades/overlaps: Missing |
 | §6 | Keyframes | Missing | Only scene-level transitions + narration-synced step highlights exist |
 | §6 | Zoom, preview/playback | Partially working | Canvas zoom + timeline zoom (Stage 1); progress track now seeks scene-accurately on click (Stage 6a). Within-scene audio-offset resume on pause still restarts the scene |
 | §6 | Undo/redo, save/restore | Working | 30-step history + Ctrl/Cmd shortcuts (Stage 1); localStorage autosave (blob media stripped), JSON backup/import (defaults restored, Stage 1) |
-| §7 | Secure bridge auth, permissions, validation, logs | Working | Bearer `BRIDGE_API_KEY` (timing-safe, fail-closed), rate limit, render validation; render progress/error surfacing exists. Full audit-log endpoint: Missing |
+| §7 | Secure bridge auth, permissions, validation, logs | Working | Bearer `BRIDGE_API_KEY` (timing-safe, fail-closed), rate limit, render validation; append-only audit log for mutating operations at `GET /api/bridge/logs` (+ MCP `studio_recent_logs`), runtime-verified; secrets are never logged |
 | §7 | Bridge inspect/create/edit scenes | Working (Stage 3) | GET/PATCH/DELETE projects, list, review; create preserves all scene fields + attribution |
 | §7 | Bridge media/TTS/image/render/reporting | Working (Stage 3) | Search, generate-image (Cloudflare, 503 when unconfigured), standalone TTS, render/status/cancel/download |
 | §7 | MCP server | Working (Stage 4) | 14 stdio tools incl. autonomous produce workflow; JSON-RPC smoke-tested against the real bridge |

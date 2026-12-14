@@ -80,6 +80,23 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType,
     captions,
+    layers: Array.isArray(scene.layers)
+      ? scene.layers
+          .filter((layer) => layer && ["image", "text", "shape"].includes(String(layer.kind)))
+          .slice(0, 12)
+          .map((layer, layerIndex) => ({
+            id: String(layer.id ?? layerIndex + 1),
+            kind: String(layer.kind),
+            x: Number.isFinite(Number(layer.x)) ? Math.max(0, Math.min(95, Number(layer.x))) : 10,
+            y: Number.isFinite(Number(layer.y)) ? Math.max(0, Math.min(95, Number(layer.y))) : 10,
+            width: Number.isFinite(Number(layer.width)) ? Math.max(5, Math.min(100, Number(layer.width))) : 40,
+            text: typeof layer.text === "string" ? layer.text.slice(0, 500) : undefined,
+            mediaSrc: layer.kind === "image" && typeof layer.assetUrl === "string" ? String(layer.assetUrl) : undefined,
+            fontSize: Number.isFinite(Number(layer.fontSize)) ? Math.max(10, Math.min(120, Number(layer.fontSize))) : undefined,
+            color: typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : undefined,
+            opacity: Number.isFinite(Number(layer.opacity)) ? Math.max(0.1, Math.min(1, Number(layer.opacity))) : undefined
+          }))
+      : undefined,
     showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
     audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,

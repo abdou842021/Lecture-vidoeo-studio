@@ -234,6 +234,14 @@ export async function GET(request: NextRequest) {
           responses: { "200": { description: "Generated image id and URL" }, "503": { description: "Cloudflare image generation is not configured" } }
         }
       },
+      "/api/bridge/logs": {
+        get: {
+          operationId: "getBridgeLogs",
+          summary: "Recent AI Bridge audit events (mutating operations; secrets are never logged)",
+          parameters: [{ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } }],
+          responses: { "200": { description: "Audit events, oldest first" } }
+        }
+      },
       "/api/bridge/render/{id}/cancel": {
         post: {
           operationId: "cancelRender",

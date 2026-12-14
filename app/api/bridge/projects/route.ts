@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { saveTtsAudio } from "@/lib/asset-store";
+import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { listBridgeProjects, saveBridgeProject } from "@/lib/bridge-store";
 import { findBestStockMedia } from "@/lib/media-matcher";
@@ -69,6 +70,7 @@ export async function POST(request: NextRequest) {
         narrationRate: typeof raw?.narrationRate === "string" ? raw.narrationRate.slice(0, 20) : undefined,
         narrationPitch: typeof raw?.narrationPitch === "string" ? raw.narrationPitch.slice(0, 20) : undefined,
         audioDurationSec: raw?.audioDurationSec !== undefined && Number.isFinite(Number(raw.audioDurationSec)) ? Number(raw.audioDurationSec) : undefined,
+        layers: Array.isArray(raw?.layers) ? raw.layers.filter((l: any) => l && typeof l === "object").slice(0, 12) : undefined,
         captions: Array.isArray(raw?.captions)
           ? raw.captions.filter((c: any) => Number.isFinite(Number(c?.startMs)) && Number.isFinite(Number(c?.endMs)) && typeof c?.text === "string")
               .map((c: any) => ({ startMs: Math.max(0, Number(c.startMs)), endMs: Math.max(0, Number(c.endMs)), text: String(c.text).slice(0, 240) }))
@@ -148,6 +150,7 @@ export async function POST(request: NextRequest) {
     validateProjectPayload(projectPayload);
 
     const saved = await saveBridgeProject(projectPayload);
+    await recordBridgeEvent("project.created", { projectId: saved.id, detail: provider });
     const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || "localhost:3000";
     const proto = request.headers.get("x-forwarded-proto") || new URL(request.url).protocol.replace(":", "");
     const studioUrl = `${proto}://${host}/?bridgeProject=${saved.id}&token=${saved.viewToken}`;

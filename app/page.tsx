@@ -27,6 +27,20 @@ type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
 
+type SceneLayer = {
+  id: number;
+  kind: "image" | "text" | "shape";
+  x: number;
+  y: number;
+  width: number;
+  text?: string;
+  assetUrl?: string;
+  assetName?: string;
+  fontSize?: number;
+  color?: string;
+  opacity?: number;
+};
+
 type Scene = {
   id: number;
   title: string;
@@ -62,6 +76,7 @@ type Scene = {
   audioFadeInSec?: number;
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
+  layers?: SceneLayer[];
   background: string;
   transition: TransitionKind;
 };
@@ -157,6 +172,11 @@ function formatDuration(total: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
+function formatCueTime(ms: number) {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  return `${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`;
+}
+
 function hasArabicText(value: string) {
   return /[\u0600-\u06FF]/.test(value);
 }
@@ -226,6 +246,8 @@ export default function Home() {
   const [bridgeInput, setBridgeInput] = useState("");
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [localOrigin, setLocalOrigin] = useState("");
+  const [activeLayerId, setActiveLayerId] = useState<number | null>(null);
+  const [editingLayerId, setEditingLayerId] = useState<number | null>(null);
   const [localMediaFiles, setLocalMediaFiles] = useState<Record<number, File>>({});
   const [localAudioFiles, setLocalAudioFiles] = useState<Record<number, File>>({});
   const projectInputRef = useRef<HTMLInputElement>(null);
@@ -234,6 +256,7 @@ export default function Home() {
   const [history, setHistory] = useState<Scene[][]>([]);
   const [future, setFuture] = useState<Scene[][]>([]);
   const mediaRef = useRef<HTMLInputElement>(null);
+  const layerImageInputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
@@ -262,6 +285,7 @@ export default function Home() {
   const chartMax = Math.max(1, ...chartData.map((entry) => entry.value));
   const tableRows = selectedBullets.slice(0, 4).map((item) => item.split("|").map((cell) => cell.trim()));
   const tableCols = Math.max(1, ...tableRows.map((row) => row.length));
+  const activeLayer = selected?.layers?.find((layer) => layer.id === activeLayerId) ?? selected?.layers?.[0];
   const resolvedLayout: SceneLayout =
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
@@ -343,7 +367,11 @@ export default function Home() {
     return list.map(s => ({
       ...s,
       assetUrl: s.assetUrl?.startsWith("blob:") ? undefined : s.assetUrl,
-      ttsAudioUrl: s.ttsAudioUrl?.startsWith("blob:") ? undefined : s.ttsAudioUrl
+      ttsAudioUrl: s.ttsAudioUrl?.startsWith("blob:") ? undefined : s.ttsAudioUrl,
+      layers: s.layers?.map(layer => ({
+        ...layer,
+        assetUrl: layer.assetUrl?.startsWith("blob:") ? undefined : layer.assetUrl
+      }))
     }));
   }
 
@@ -1320,6 +1348,41 @@ export default function Home() {
     }
   }
 
+  function updateSceneLayer(layerId: number, patch: Partial<SceneLayer>) {
+    if (!selected) return;
+    updateSelected({ layers: (selected.layers ?? []).map((layer) => layer.id === layerId ? { ...layer, ...patch } : layer) });
+  }
+
+  function addSceneLayer(kind: "text" | "shape") {
+    if (!selected) return;
+    const id = Math.max(0, ...(selected.layers ?? []).map((layer) => layer.id)) + 1;
+    const layer: SceneLayer = kind === "text"
+      ? { id, kind, x: 15, y: 18, width: 50, text: "New text layer", fontSize: 30, color: "#ffffff", opacity: 1 }
+      : { id, kind, x: 15, y: 18, width: 45, color: selected.accentColor || "#82aaff", opacity: 0.9 };
+    updateSelected({ layers: [...(selected.layers ?? []), layer] });
+    setActiveLayerId(id);
+  }
+
+  function removeSceneLayer(layerId: number) {
+    if (!selected) return;
+    const remaining = (selected.layers ?? []).filter((layer) => layer.id !== layerId);
+    updateSelected({ layers: remaining });
+    setActiveLayerId(remaining[0]?.id ?? null);
+  }
+
+  function handleLayerImage(file?: File) {
+    if (!file || !selected) return;
+    const url = URL.createObjectURL(file);
+    if (editingLayerId !== null) {
+      updateSceneLayer(editingLayerId, { kind: "image", assetUrl: url, assetName: file.name });
+    } else {
+      const id = Math.max(0, ...(selected.layers ?? []).map((layer) => layer.id)) + 1;
+      updateSelected({ layers: [...(selected.layers ?? []), { id, kind: "image", x: 55, y: 12, width: 35, assetUrl: url, assetName: file.name, opacity: 1 }] });
+      setActiveLayerId(id);
+    }
+    setEditingLayerId(null);
+  }
+
   function attachStockAsset(asset: FreeMediaAsset) {
     if (!selected) return;
     const previousUrl = selected.assetUrl;
@@ -1564,6 +1627,15 @@ export default function Home() {
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div className="canvas-caption-split">{activeCaptionText}</div>
               )}
+              {selected?.layers?.map((layer) => (
+                layer.kind === "image" && layer.assetUrl ? (
+                  <img key={layer.id} src={layer.assetUrl} alt={layer.assetName || ""} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, opacity: layer.opacity ?? 1, borderRadius: 8, zIndex: 6, pointerEvents: "none" }} />
+                ) : layer.kind === "text" ? (
+                  <div key={layer.id} dir={hasArabicText(layer.text || "") ? "rtl" : "ltr"} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, color: layer.color || "#ffffff", fontSize: layer.fontSize ?? 22, fontWeight: 700, background: "rgba(9,15,29,.45)", borderRadius: 8, padding: "6px 10px", opacity: layer.opacity ?? 1, zIndex: 6, pointerEvents: "none" }}>{layer.text}</div>
+                ) : (
+                  <div key={layer.id} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, height: 56, borderRadius: 14, background: layer.color || accent, opacity: layer.opacity ?? 0.9, zIndex: 6, pointerEvents: "none" }} />
+                )
+              ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
@@ -1705,6 +1777,27 @@ export default function Home() {
                   </div>
                 </div>
               )}
+              {selected.ttsAudioUrl && (
+                <div>
+                  <div className="field-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span>Captions — edit cues</span>
+                    <button type="button" className="tiny-icon" title="Add caption cue" aria-label="Add caption cue" onClick={() => { const cues = selected.captions ?? []; const start = cues.length ? cues[cues.length - 1].endMs : 0; updateSelected({ captions: [...cues, { startMs: start, endMs: start + 2000, text: "" }] }); }}><Plus size={13} /></button>
+                  </div>
+                  {selected.captions?.length ? (
+                    <div style={{ display: "grid", gap: 6, maxHeight: 190, overflow: "auto" }}>
+                      {selected.captions.map((cue, idx) => (
+                        <div key={idx} style={{ display: "grid", gridTemplateColumns: "76px 1fr 28px", gap: 6, alignItems: "center" }}>
+                          <span className="muted-small">{formatCueTime(cue.startMs)}–{formatCueTime(cue.endMs)}</span>
+                          <textarea className="notes-field" rows={1} value={cue.text} aria-label={`Caption cue ${idx + 1}`} onChange={(e) => updateSelected({ captions: selected.captions?.map((c, ci) => ci === idx ? { ...c, text: e.target.value } : c) })} />
+                          <button type="button" className="tiny-icon" aria-label="Delete caption cue" onClick={() => updateSelected({ captions: selected.captions?.filter((_, ci) => ci !== idx) })}><X size={13} /></button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted-small">No timed captions yet — use + to add a cue manually, or regenerate the voice.</p>
+                  )}
+                </div>
+              )}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
 
@@ -1734,6 +1827,66 @@ export default function Home() {
                   </div>
                 </>
               )}
+            </div>
+
+            <div className="inspector-section">
+              <div className="section-label">LAYERS</div>
+              <div className="scene-action-grid">
+                <button onClick={() => addSceneLayer("text")}><Type size={14} />Text layer</button>
+                <button onClick={() => addSceneLayer("shape")}><Grid2X2 size={14} />Shape layer</button>
+                <button onClick={() => { setEditingLayerId(null); layerImageInputRef.current?.click(); }}><ImagePlus size={14} />Image layer…</button>
+                <button onClick={() => activeLayer && removeSceneLayer(activeLayer.id)} disabled={!activeLayer}><X size={14} />Remove layer</button>
+              </div>
+              {activeLayer ? (
+                <>
+                  <label className="field-label">Active layer</label>
+                  <select className="studio-select" value={activeLayer.id} onChange={(e) => setActiveLayerId(Number(e.target.value))}>
+                    {(selected.layers ?? []).map((layer, index) => (
+                      <option key={layer.id} value={layer.id}>{layer.kind} {index + 1}{layer.text ? ` — ${layer.text.slice(0, 24)}` : layer.assetName ? ` — ${layer.assetName}` : ""}</option>
+                    ))}
+                  </select>
+                  <label className="field-label">Layer type</label>
+                  <select className="studio-select" value={activeLayer.kind} onChange={(e) => updateSceneLayer(activeLayer.id, { kind: e.target.value as SceneLayer["kind"] })}>
+                    <option value="image">Image</option><option value="text">Text</option><option value="shape">Shape</option>
+                  </select>
+                  <label className="field-label">Position X ({activeLayer.x}%)
+                    <input type="range" min={0} max={90} value={activeLayer.x} onChange={(e) => updateSceneLayer(activeLayer.id, { x: Number(e.target.value) })} />
+                  </label>
+                  <label className="field-label">Position Y ({activeLayer.y}%)
+                    <input type="range" min={0} max={90} value={activeLayer.y} onChange={(e) => updateSceneLayer(activeLayer.id, { y: Number(e.target.value) })} />
+                  </label>
+                  <label className="field-label">Width ({activeLayer.width}%)
+                    <input type="range" min={10} max={100} value={activeLayer.width} onChange={(e) => updateSceneLayer(activeLayer.id, { width: Number(e.target.value) })} />
+                  </label>
+                  <label className="field-label">Opacity ({Math.round((activeLayer.opacity ?? 1) * 100)}%)
+                    <input type="range" min={10} max={100} value={Math.round((activeLayer.opacity ?? 1) * 100)} onChange={(e) => updateSceneLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })} />
+                  </label>
+                  {activeLayer.kind === "text" && (
+                    <>
+                      <label className="field-label">Layer text</label>
+                      <textarea dir={hasArabicText(activeLayer.text || "") ? "rtl" : "ltr"} className="notes-field" rows={2} value={activeLayer.text ?? ""} onChange={(e) => updateSceneLayer(activeLayer.id, { text: e.target.value })} />
+                      <label className="field-label">Font size ({activeLayer.fontSize ?? 30}px)
+                        <input type="range" min={12} max={72} value={activeLayer.fontSize ?? 30} onChange={(e) => updateSceneLayer(activeLayer.id, { fontSize: Number(e.target.value) })} />
+                      </label>
+                      <label className="field-label">Text color<input type="color" value={activeLayer.color || "#ffffff"} onChange={(e) => updateSceneLayer(activeLayer.id, { color: e.target.value })} /></label>
+                    </>
+                  )}
+                  {activeLayer.kind === "shape" && (
+                    <label className="field-label">Shape color<input type="color" value={activeLayer.color || "#82aaff"} onChange={(e) => updateSceneLayer(activeLayer.id, { color: e.target.value })} /></label>
+                  )}
+                  {activeLayer.kind === "image" && (
+                    <>
+                      <div className="attached-asset"><FileImage size={14} /><span>{activeLayer.assetName || "No image attached yet"}</span></div>
+                      <div className="scene-action-grid" style={{ marginTop: 8 }}>
+                        <button onClick={() => { setEditingLayerId(activeLayer.id); layerImageInputRef.current?.click(); }}><ImagePlus size={14} />Attach / replace image</button>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="muted-small">No layers yet. Add a text, shape, or image layer above the scene layout; the layout media remains the primary visual.</p>
+              )}
+              <input ref={layerImageInputRef} type="file" accept="image/*" hidden onChange={(event) => { handleLayerImage(event.target.files?.[0]); event.currentTarget.value = ""; }} />
             </div>
 
             <div className="inspector-section">
