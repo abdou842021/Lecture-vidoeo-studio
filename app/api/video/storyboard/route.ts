@@ -40,7 +40,10 @@ export async function POST(request: NextRequest) {
         : requestedLanguage && requestedLanguage !== "auto" && requestedLanguage !== "same"
           ? String(body.language)
           : "the same language as the source lecture";
-    const languageMeta = { language: sourceIsArabic ? "ar" : "en", rtl: sourceIsArabic };
+    const sentencesTotal = ((text.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? []) as string[])
+      .map((s: string) => s.replace(/\s+/g, " ").trim())
+      .filter((s: string) => s.split(/\s+/).filter(Boolean).length >= 3).length;
+    const languageMeta = { language: sourceIsArabic ? "ar" : "en", rtl: sourceIsArabic, coverage: { sentencesTotal } };
 
     const localFallback = (message: string) => {
       const local = buildLocalStoryboard(text, { targetScenes });

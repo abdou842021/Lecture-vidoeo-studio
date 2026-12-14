@@ -39,10 +39,15 @@ function relevanceScore(asset: MediaAsset, tokens: string[]): number {
 
 function isRelevant(asset: MediaAsset, tokens: string[]): boolean {
   if (!tokens.length) return true;
-  const weighted = relevanceScore(asset, tokens);
-  if (weighted >= 3) return true;
-  const titleWords = new Set(asset.title.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []);
-  return tokens.some((token) => token.length >= 9 && titleWords.has(token)) && weighted >= 2;
+  const titleWords: string[] = asset.title.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+  const titleSet = new Set(titleWords);
+  // Long specific token carried alone (e.g. "photosynthesis").
+  if (tokens.some((token) => token.length >= 9 && titleSet.has(token)) && relevanceScore(asset, tokens) >= 2) return true;
+  // Otherwise require at least one match among the opening title/tag words:
+  // assets whose only matches are buried late tags (the returning
+  // neon-heart "speech bubble" clip) are relevance gaming, not relevance.
+  const earlyHit = tokens.some((token) => titleWords.slice(0, 6).includes(token));
+  return earlyHit && relevanceScore(asset, tokens) >= 3;
 }
 
 // Some providers expose only placeholder titles ("Pexels photo"); those
@@ -97,6 +102,14 @@ export async function findBestStockMedia(options: {
     options.usedUrls?.add(picked.mediaUrl);
     return picked;
   }
+
+  // If renderable assets existed but every one failed relevance, a shorter
+  // query would only loosen the gate that just rejected them (and costs a
+  // second multi-provider search). Accept the programmatic visual instead.
+  const hadSafeCandidates = payload.results.some(
+    (asset) => isSafeRenderableAsset(asset) && !options.usedUrls?.has(asset.mediaUrl)
+  );
+  if (hadSafeCandidates) return null;
 
   // Fallback: try shorter 2-word query if specific query returned no renderable asset.
   const words = query.split(" ").filter((w) => w.length > 2);

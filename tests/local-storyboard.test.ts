@@ -258,6 +258,20 @@ Understanding this structure helps us place every later topic in its proper cont
   assert.equal(hierarchyScene.kind, "diagram");
 });
 
+test("a classification opening segment is visualized as cards even when first", () => {
+  const text = `# Economies
+An economy is a system that distributes scarce resources to meet the needs of a society today.
+Economies are traditionally classified into four types: traditional, command, market, and mixed economies in every textbook.
+In a traditional economy decisions follow customs passed down through many generations of families everywhere.
+A command economy is centrally planned by the government for the whole country and its industries.
+A market economy relies on supply and demand between voluntary buyers and sellers in open exchange.
+Most modern economies are mixed economies combining markets with regulation and public services today.`;
+  const storyboard = buildLocalStoryboard(text);
+  const first = storyboard.scenes[0];
+  assert.equal(first.kind, "diagram", `first scene kind=${first.kind} title=${first.title}`);
+  assert.ok(["cards", "matrix"].includes(first.diagramType ?? ""), `first scene diagramType=${first.diagramType}`);
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);

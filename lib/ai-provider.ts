@@ -114,7 +114,12 @@ export async function generateWithFallback(options: GenerateOptions): Promise<AI
   }
 
   const failures: string[] = [];
-  const cleanMessage = (message: string) => message.replace(/\borg_[A-Za-z0-9]+/g, "org").replace(/\s+/g, " ").trim().slice(0, 240);
+  const cleanMessage = (message: string) => {
+    const cleaned = message.replace(/\borg_[A-Za-z0-9]+/g, "org").replace(/\s+/g, " ").trim();
+    if (cleaned.length <= 240) return cleaned;
+    const cut = cleaned.slice(0, 240);
+    return cut.slice(0, Math.max(0, cut.lastIndexOf(" "))).trim();
+  };
   for (const provider of configured) {
     const attempt = () => provider.name === "Gemini"
       ? callGemini(provider, options)

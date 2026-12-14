@@ -286,7 +286,7 @@ export function buildLocalStoryboard(
     const yearCount = (segmentText.match(/\b(?:1[0-9]{3}|20[0-9]{2})s?\b/g) || []).length;
     const isTimeline = yearCount >= 2;
     const isCauseEffect = /\b(because|therefore|consequently|as a result|leads to|causes?|caused by|due to)\b/i.test(segmentText) || /بسبب|نتيجة|يؤدي إلى|لذلك/u.test(segmentText);
-    const classificationRe = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/gi;
+    const classificationRe = /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b|\btypes?\s*:|\b(?:two|three|four|five|six|\d+)\s+types?\b/gi;
     const classificationHits = (segmentText.match(classificationRe) || []).length;
     // Strong hierarchy vocabulary in the opening sentences is deliberate
     // structure, not a passing mention — surface it even when it appears
@@ -297,6 +297,7 @@ export function buildLocalStoryboard(
     const isClassification = classificationHits >= 2
       || isHierarchyStrong
       || /\b(types? of|kinds? of|categories|classified|classification|hierarchy|levels? of|tiers?)\b/i.test(firstSentence)
+      || /\btypes?\s*:/i.test(firstSentence)
       || /أنواع|تصنيف|أقسام|هرمية|مستويات/u.test(segmentText);
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
@@ -315,12 +316,16 @@ export function buildLocalStoryboard(
             ? (bullets.length >= 4 && avgBulletWords <= 8 ? "matrix" : "cards")
             : "flowchart";
 
-    const kind: LocalStoryboardScene["kind"] = isFirst ? "title" : isLast ? "text" : isDiagram ? "diagram" : isDefinition ? "caption" : isExample ? "image" : "text";
-    const layout: LocalStoryboardScene["layout"] = isFirst
+    // A classification opening (e.g. "economies are classified into four
+    // types...") is shown as its diagram even in first position; other
+    // openings keep the hero-title treatment.
+    const firstAsDiagram = isFirst && isClassification && !isComparison;
+    const kind: LocalStoryboardScene["kind"] = isFirst && !firstAsDiagram ? "title" : isLast ? "text" : isDiagram ? "diagram" : isDefinition ? "caption" : isExample ? "image" : "text";
+    const layout: LocalStoryboardScene["layout"] = isFirst && !firstAsDiagram
       ? "hero-title"
-      : isLast
+      : isLast && !isFirst
         ? "recap-checklist"
-        : isDiagram
+        : isDiagram || firstAsDiagram
           ? "diagram-visual"
           : isDefinition
             ? "quote-spotlight"

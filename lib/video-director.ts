@@ -455,11 +455,11 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   // Deadlines are anchored to production start but extend when the AI phase
   // legitimately consumed the early budget (provider retries/timeouts), so
   // media matching is not starved to zero on slow-but-successful runs.
-  const mediaDeadline = Math.min(produceStartedAt + 100_000, Math.max(produceStartedAt + 80_000, Date.now() + 25_000));
+  const mediaDeadline = Math.min(produceStartedAt + 105_000, Math.max(produceStartedAt + 85_000, Date.now() + 40_000));
   let mediaDeadlineWarned = false;
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
-    await runPool(draftScenes, 3, async (scene) => {
+    await runPool(draftScenes, 4, async (scene) => {
       try {
         if (Date.now() > mediaDeadline) {
           if (!mediaDeadlineWarned) { mediaDeadlineWarned = true; warnings.push("Media matching stopped at the time budget; remaining scenes keep their programmatic visuals."); }
@@ -582,7 +582,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   let summary = String(parsed.summary || "").trim().slice(0, 500);
   if (summary) {
     summary = summary
-      .replace(/\b\d{1,3}\s*[-–—]\s*scene\b/gi, `${actualSceneCount}-scene`)
+      .replace(/\b\d{1,3}\s*[-‐-―]\s*scene\b/gi, `${actualSceneCount}-scene`)
       .replace(/\b\d{1,3}\s+scenes\b/gi, `${actualSceneCount} scenes`);
   } else {
     summary = languageHint === "Arabic"
