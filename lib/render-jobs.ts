@@ -208,6 +208,13 @@ export async function startRender(
 ) {
   const state = store();
   if (state.activeJobId) throw new Error("Another video is currently rendering. Wait for it to finish before starting a new export.");
+  if (process.env.VERCEL) {
+    // Serverless functions have no Chrome/FFmpeg workspace and hard time
+    // caps; a long Remotion render cannot succeed there. Fail fast with a
+    // clear message instead of a cryptic mid-render failure. The editor,
+    // analysis, media search, and voiceover are unaffected.
+    throw new Error("MP4 rendering (Remotion + Chrome + FFmpeg) cannot run inside Vercel serverless functions: it needs minutes of CPU and a writable workspace. The editor, analysis, media search, and voiceover work normally on Vercel — render the final MP4 on your local machine or a small VPS running this same app (see docs/deploy-vercel.md).");
+  }
   const now = Date.now();
   for (const [oldId, oldJob] of state.jobs) {
     if (!oldJob.child && now - oldJob.updatedAt > 6 * 60 * 60 * 1000) {

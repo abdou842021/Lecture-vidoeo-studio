@@ -20,6 +20,8 @@ A free, browser-based Canva-style educational video studio built with Next.js, R
 
 All keys are read only on the server. Never put them in `NEXT_PUBLIC_*` variables.
 
+For free reliable hosting — Vercel (free Hobby) for the studio/API/voiceover, plus your computer or a small VPS for long MP4 renders — follow [docs/deploy-vercel.md](docs/deploy-vercel.md).
+
 - `GROK_API_KEY` / `XAI_API_KEY` — tried first for lecture analysis and segmentation (analyze chunks, storyboard/Director planning, beautify, slides, study pack), then the configured `AI_PROVIDER_ORDER` chain (`grok-4.7` by default; override with `GROK_MODEL`).
 - `GROQ_API_KEY` — fallback after Grok for lecture work (`llama-3.3-70b-versatile`).
 - `GEMINI_API_KEY` — final text fallback (`gemini-3.8-flash`), and the provider used for image/scanned-PDF OCR (`GEMINI_MODEL` overrides both).
