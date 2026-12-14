@@ -81,11 +81,13 @@ function mergeDocuments(docs: ExtractResult[], cleanDuplicates: boolean): string
 export default function DocumentReader({
   onCreateStoryboard,
   onAutoProduceProject,
-  initialScriptText
+  initialScriptText,
+  autoProduceVoice
 }: {
   onCreateStoryboard?: (scenes: GeneratedScene[]) => void;
   onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) => void;
   initialScriptText?: string;
+  autoProduceVoice?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputMode, setInputMode] = useState<"upload" | "script">("upload");
@@ -211,7 +213,7 @@ export default function DocumentReader({
         body: JSON.stringify({
           lectureText: editableText,
           language: "auto",
-          voice: "auto",
+          voice: autoProduceVoice || "auto",
           autoMedia: true,
           autoVoice: true
         })

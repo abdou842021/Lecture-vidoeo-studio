@@ -1633,7 +1633,7 @@ export default function Home() {
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} onSendText={sendBeautifierTextToEditor} onSendSlides={sendBeautifierSlidesToEditor} /> : <>
       <div className="workspace">
         <aside className="left-panel">
-          <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} initialScriptText={beautifierScriptText || undefined} />
+          <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} initialScriptText={beautifierScriptText || undefined} autoProduceVoice={selectedVoice} />
           <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
           <button className="nav-item selected" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
           <button className="nav-item" onClick={() => mediaRef.current?.click()}><FolderOpen size={17} /> Import photo / video</button>
