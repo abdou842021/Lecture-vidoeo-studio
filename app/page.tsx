@@ -1940,7 +1940,7 @@ export default function Home() {
           <button className="nav-item" onClick={() => setShowMediaLibrary(true)}><Library size={17} /> Free stock library</button>
           <button className="nav-item" onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><Volume2 size={17} /> {ttsBusy ? "Generating voices…" : "Voice all scenes (Natural TTS)"}</button>
           <div className="panel-separator" />
-          <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><span style={{ display: "flex", gap: 4 }}><button className="tiny-icon" title="Clear video and start a new one" aria-label="Clear video and start a new one" onClick={clearCurrentVideo}><Trash2 size={16} /></button><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></span></div>
+          <div className="panel-heading"><span>SCENE SEQUENCE ({scenes.length})</span><span style={{ display: "flex", gap: 4 }}><button type="button" onClick={clearCurrentVideo} title="Clear video and start a new one" aria-label="Clear video and start a new one" style={{ display: "flex", alignItems: "center", gap: 5, height: 28, padding: "0 10px", borderRadius: 999, border: "1px solid #fecdd3", background: "#fff1f2", color: "#be123c", fontSize: 11, fontWeight: 700 }}><Trash2 size={14} />Clear video</button><button className="tiny-icon" onClick={() => addScene("text")} aria-label="Add scene"><Plus size={16} /></button></span></div>
           <div className="scene-list">
             {scenes.map((scene, index) => (
               <button key={scene.id} draggable onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(scene.id)); event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); reorderScene(Number(event.dataTransfer.getData("text/plain")), scene.id); }} className={activeScene === scene.id ? "scene-card active" : "scene-card"} onClick={() => setActiveScene(scene.id)}>
@@ -2636,6 +2636,7 @@ export default function Home() {
                   <div style={{ display: "flex", gap: 6 }}>
                     <button className="beautify-button" onClick={() => mergeProjectScenesIntoCurrent(p.scenes, p.name)} title="Append this project's scenes at the end of the current video">Merge</button>
                     <button className="beautify-button" onClick={() => openSavedProject(p)}>Open</button>
+                    <button type="button" className="media-library-close" onClick={() => deleteSavedProject(p)} title="Delete project" style={{ color: "#be123c", fontWeight: 700, fontSize: 11 }}>Delete</button>
                     <button className="media-library-close" onClick={() => deleteSavedProject(p)} title="Delete project"><Trash2 size={14} /></button>
                   </div>
                 </div>
