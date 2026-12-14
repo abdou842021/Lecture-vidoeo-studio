@@ -617,6 +617,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
     }
     return Math.min(bulletCount - 1, Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount));
   })();
+  const activeBulletStart = activeStep * Math.max(8, Math.floor(scene.durationInFrames / 4));
+  const activeBulletProg = interpolate(frame, [activeBulletStart, activeBulletStart + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 
   return (
     <AbsoluteFill
@@ -827,7 +829,18 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
-            <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+            <>
+              <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)" }}>
+                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+              </div>
+              {scene.bullets[activeStep] ? (
+                <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", boxShadow: "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
+                  <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
+                    <HighlightedText text={scene.bullets[activeStep]} title={scene.title} accent={accent} />
+                  </div>
+                </div>
+              ) : null}
+            </>
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
               {scene.bullets.slice(0, 4).map((item, i) => {
