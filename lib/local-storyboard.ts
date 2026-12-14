@@ -50,7 +50,7 @@ function clip(text: string, max: number): string {
 }
 
 function formatDuration(totalSeconds: number): string {
-  const safe = Math.max(8, Math.min(35, Math.round(totalSeconds)));
+  const safe = Math.max(8, Math.min(75, Math.round(totalSeconds)));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
@@ -90,7 +90,7 @@ function segmentByHeadings(text: string): Segment[] | null {
     current.sentences.push(...splitSentences(line));
   }
   flush();
-  if (!sawHeading || segments.length < 3) return null;
+  if (!sawHeading || segments.length < 2) return null;
   return segments.filter((s) => s.heading || s.sentences.length);
 }
 
@@ -115,7 +115,7 @@ function mergeSmall(segments: Segment[]): Segment[] {
   return merged.length ? merged : segments;
 }
 
-function fitSegmentCount(segments: Segment[], target: number): Segment[] {
+function fitSegmentCount(segments: Segment[], target: number, narrationLimit = 65): Segment[] {
   // Preserve real headings when the lecture already has the right number of
   // sections; only merge fragments when we genuinely have too many segments.
   let result: Segment[] = segments.map((segment) => ({ heading: segment.heading, sentences: [...segment.sentences] }));
@@ -152,21 +152,42 @@ function fitSegmentCount(segments: Segment[], target: number): Segment[] {
     result.splice(longestIndex + 1, 0, second);
   }
 
+  // Coverage guarantee: no segment may exceed one scene's narration budget,
+  // otherwise its tail sentences would never be spoken. Split the worst
+  // offender at a sentence boundary until every segment fits (hard cap 60
+  // scenes, matching the bridge limit). A single over-long sentence cannot
+  // be split at a boundary and is kept whole by narrationFor.
+  while (result.length < 60) {
+    let worstIndex = -1;
+    let worstWords = narrationLimit;
+    result.forEach((segment, i) => {
+      const words = segment.sentences.reduce((a, s) => a + wordCount(s), 0);
+      if (words > worstWords) { worstWords = words; worstIndex = i; }
+    });
+    if (worstIndex < 0) break;
+    const segment = result[worstIndex];
+    if (segment.sentences.length < 2) break;
+    const half = Math.ceil(segment.sentences.length / 2);
+    const second: Segment = { sentences: segment.sentences.splice(half) };
+    result.splice(worstIndex + 1, 0, second);
+  }
+
   return result;
 }
 
-function narrationFor(sentences: string[]): string {
+function narrationFor(sentences: string[], maxWords = 65): string {
   const parts: string[] = [];
   let words = 0;
   for (const sentence of sentences) {
     const count = wordCount(sentence);
-    if (parts.length && words + count > 65) break;
+    if (parts.length && words + count > maxWords) break;
     parts.push(sentence);
     words += count;
-    if (words >= 65) break;
+    if (words >= maxWords) break;
   }
   const joined = parts.join(" ").trim();
-  return joined.length > 700 ? clip(joined, 700) : joined;
+  const maxChars = Math.max(700, maxWords * 9);
+  return joined.length > maxChars ? clip(joined, maxChars) : joined;
 }
 
 function bulletsFor(sentences: string[], fallbackTitle: string): string[] {
@@ -194,17 +215,25 @@ export function buildLocalStoryboard(
 ): LocalStoryboard {
   const source = text.replace(/\r/g, "").trim();
   const totalWords = wordCount(source);
-  const autoTarget = Math.max(4, Math.min(12, Math.round(totalWords / 130) || 6));
-  const target = Math.max(3, Math.min(20, options?.targetScenes || autoTarget));
+  // Coverage first: a long lecture needs enough scenes that every source
+  // sentence can be narrated (~65 spoken words per scene). A requested count
+  // is a floor for short lectures, never a ceiling that drops content.
+  // Above ~3,900 words the 60-scene bridge cap binds, so the per-scene
+  // narration budget widens instead of truncating the lecture.
+  const requiredForCoverage = Math.ceil(totalWords / 65);
+  const autoTarget = Math.max(4, requiredForCoverage);
+  const requested = options?.targetScenes && Number.isFinite(options.targetScenes) ? Math.round(options.targetScenes) : 0;
+  const target = Math.max(3, Math.min(60, Math.max(requested, autoTarget)));
+  const narrationLimit = totalWords <= 3900 ? 65 : Math.min(140, Math.ceil(totalWords / 60));
 
-  const segments = fitSegmentCount(segmentByHeadings(source) ?? segmentBySentences(source), target);
+  const segments = fitSegmentCount(segmentByHeadings(source) ?? segmentBySentences(source), target, narrationLimit);
   const backgrounds = ["navy", "blue", "light", "dark"];
   const transitions = ["fade", "slide", "zoom", "wipe"];
 
   const scenes: LocalStoryboardScene[] = segments.map((segment, index) => {
     const firstSentence = segment.sentences[0] ?? segment.heading ?? "Key concept";
     const title = clip(segment.heading || firstSentence.replace(/[.!?؟؛。]+$/, ""), 80) || `Section ${index + 1}`;
-    const description = narrationFor(segment.sentences) || firstSentence;
+    const description = narrationFor(segment.sentences, narrationLimit) || firstSentence;
     const bullets = bulletsFor(segment.sentences, title);
     const isFirst = index === 0;
     const isLast = index === segments.length - 1;

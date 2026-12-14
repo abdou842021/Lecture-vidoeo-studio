@@ -14,13 +14,16 @@ export async function POST(request: NextRequest) {
     if (text.length < 250) return NextResponse.json({ error: "The lecture text is too short to build a reliable storyboard." }, { status: 400 });
     if (text.length > 100000) return NextResponse.json({ error: "This storyboard request is limited to 100,000 characters. Split the lecture into sections." }, { status: 413 });
 
+    const wordTotal = text.split(/\s+/).filter(Boolean).length;
+    const targetScenes = Math.max(6, Math.min(24, Math.ceil(wordTotal / 220) || 6));
+
     let result: Awaited<ReturnType<typeof generateWithFallback>>;
     try {
       result = await generateWithFallback({
       temperature: 0.25,
       json: true,
       providerOrder: lectureProviderOrder(),
-      system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of 6 to 16 scenes. Every scene must have: title (short), duration (mm:ss, 8 to 35 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
+      system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of exactly " + targetScenes + " scenes covering the whole lecture (do not compress it into fewer scenes). Every scene must have: title (short), duration (mm:ss, 8 to 60 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
       user: "Create a storyboard from this lecture. Source language: " + String(body.language || "same as source") + "\n\nLECTURE:\n" + text
       });
     } catch (error) {
@@ -45,7 +48,7 @@ export async function POST(request: NextRequest) {
     }
     const parsed = JSON.parse(result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
     if (!Array.isArray(parsed.scenes)) throw new Error("The AI response did not contain a scenes array.");
-    const scenes = parsed.scenes.slice(0, 16).map((scene: any, index: number) => {
+    const scenes = parsed.scenes.slice(0, 28).map((scene: any, index: number) => {
       const duration = typeof scene.duration === "string" && /^\d{1,2}:\d{2}$/.test(scene.duration) && Number(scene.duration.split(":")[1]) < 60 ? scene.duration : "00:18";
       const background = ["navy", "blue", "light", "dark"].includes(scene.background) ? scene.background : "navy";
       const transition = ["fade", "slide", "zoom", "wipe", "none"].includes(scene.transition) ? scene.transition : "fade";

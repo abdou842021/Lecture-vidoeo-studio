@@ -79,7 +79,7 @@ function formatDuration(totalSeconds: number): string {
 
 function estimateReadingSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(5, Math.min(45, Math.round(words / 2.2) + 1));
+  return Math.max(5, Math.min(75, Math.round(words / 2.2) + 1));
 }
 
 async function runPool<T>(items: T[], concurrency: number, worker: (item: T, index: number) => Promise<void>) {
@@ -136,12 +136,23 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   const warnings: string[] = [];
-  const requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
+  let requestedCount = Math.max(4, Math.min(20, Number(options.sceneCount) || (lectureText ? 10 : 7)));
+  if (lectureText) {
+    // Scale scene count with lecture length so a long lecture is covered by
+    // the script instead of being compressed into a fixed handful of scenes.
+    const lectureWords = lectureText.split(/\s+/).filter(Boolean).length;
+    requestedCount = Math.max(requestedCount, Math.min(40, Math.ceil(lectureWords / 220)));
+  }
+  // English-first source priority: an English lecture always produces an
+  // English script/narration regardless of the prompt language. Arabic is
+  // used when the lecture itself is Arabic (or for an Arabic prompt-only
+  // command). An explicit UI language choice still overrides everything.
+  const lectureIsArabic = /[\u0600-\u06FF]/.test(lectureText);
   const languageHint = options.language && options.language !== "auto"
     ? options.language
-    : /[\u0600-\u06FF]/.test(prompt + " " + lectureText)
-      ? "Arabic"
-      : "same language as user input";
+    : lectureText
+      ? (lectureIsArabic ? "Arabic" : "English")
+      : /[\u0600-\u06FF]/.test(prompt) ? "Arabic" : "English";
 
   let sourceBlock = "";
   if (lectureText) {
@@ -198,9 +209,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "AI provider unavailable";
-    if (!lectureText) throw error;
-    warnings.push(`AI directing was unavailable (${message}); scenes were planned with the local deterministic planner from the lecture's own sentences (media matching and free neural voiceover still apply). Add or restore GROQ_API_KEY/GEMINI_API_KEY for AI scripting.`);
-    const local = buildLocalStoryboard(lectureText, { targetScenes: requestedCount });
+    // Prompt-as-script: a long written explanation/script plans locally from
+    // its own sentences when no AI key is available, instead of failing.
+    const fallbackText = lectureText || (prompt.length >= 250 ? prompt : "");
+    if (!fallbackText) throw error;
+    warnings.push(`AI directing was unavailable (${message}); scenes were planned with the local deterministic planner from the source sentences (media matching and free neural voiceover still apply). Add or restore GROQ_API_KEY/GEMINI_API_KEY for AI scripting.`);
+    const local = buildLocalStoryboard(fallbackText, { targetScenes: requestedCount });
     parsed = {
       projectName: local.projectName,
       summary: local.summary,
@@ -217,7 +231,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const baseId = Date.now();
   type DraftScene = ProducedScene & { preferredMedia: "image" | "video"; imagePrompt?: string };
 
-  const draftScenes: DraftScene[] = parsed.scenes.slice(0, 24).map((raw, idx) => {
+  const draftScenes: DraftScene[] = parsed.scenes.slice(0, 48).map((raw, idx) => {
     const rawKind = String(raw.kind || "image") as ProducedSceneKind;
     const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : "image";
     const rawLayout = String(raw.layout || "") as ProducedSceneLayout;

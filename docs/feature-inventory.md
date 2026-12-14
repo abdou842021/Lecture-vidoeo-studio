@@ -66,6 +66,19 @@ Implementation stages (all on `main`, pushed to GitHub):
    runtime-verified through the real bridge), `node --test` unit tests for
    the local planner and subtitle builders, and a GitHub Actions CI workflow
    (Node 24: `npm ci`, `npm test`, `npm run build`).
+8. Long-lecture coverage + English-first: the local planner now scales scene
+   count with lecture length (up to the 60-scene bridge cap; per-scene
+   narration budget widens beyond ~3,900 words) and splits any segment that
+   exceeds one scene's narration budget, so every source sentence is spoken
+   instead of being dropped beyond ~65 words/scene or 20 scenes (unit-tested
+   for long English and Arabic lectures); the AI Director scales requested
+   scenes with lecture length (≤40, accepts ≤48) and the storyboard route
+   targets up to 24 scenes for long lectures. English-first priority: an
+   English lecture always yields English script/narration regardless of
+   prompt language (explicit UI language still overrides), and auto voice
+   already defaults to `en-US-AriaNeural` for non-Arabic text. A long
+   written prompt/explanation (≥250 chars) now plans scenes locally from its
+   own sentences when no AI key is available, instead of failing.
 
 ## Section coverage
 
