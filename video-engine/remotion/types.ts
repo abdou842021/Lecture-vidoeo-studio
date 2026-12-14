@@ -41,7 +41,7 @@ export type VideoScene = {
   visualKind: VisualKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
-  background?: "navy" | "blue" | "light" | "dark";
+  background?: "navy" | "blue" | "light" | "dark" | "paper";
   accent?: string;
   overlayOpacity?: number;
   fontScale?: "sm" | "md" | "lg" | "xl";

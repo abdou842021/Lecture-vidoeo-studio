@@ -19,7 +19,8 @@ const BACKGROUNDS: Record<string, { bg: string; ink: string; subInk: string }> =
   navy: { bg: "linear-gradient(135deg, #0b1730 0%, #142c50 58%, #1b4167 100%)", ink: "#f6f8fc", subInk: "#c6d8f4" },
   blue: { bg: "linear-gradient(135deg, #1b3b82 0%, #2d5eb8 58%, #4b83d6 100%)", ink: "#ffffff", subInk: "#dceaff" },
   light: { bg: "linear-gradient(135deg, #f6f8fc 0%, #e4ecf9 60%, #cfddf4 100%)", ink: "#1b2c47", subInk: "#3f577a" },
-  dark: { bg: "linear-gradient(135deg, #161b24 0%, #232b38 60%, #0f141d 100%)", ink: "#f5f7fb", subInk: "#c2ccdc" }
+  dark: { bg: "linear-gradient(135deg, #161b24 0%, #232b38 60%, #0f141d 100%)", ink: "#f5f7fb", subInk: "#c2ccdc" },
+  paper: { bg: "linear-gradient(135deg, #f8f3e6 0%, #f3ecd9 58%, #ead9bd 100%)", ink: "#1c2430", subInk: "#b91c1c" }
 };
 
 function resolveRemotionSrc(src?: string): string | undefined {
@@ -92,6 +93,16 @@ const KineticTitle: React.FC<{ text: string; frame: number; accent: string }> = 
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return null;
   const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
+  if (words.length <= 3) {
+    const visibleCount = Math.max(0, Math.min(text.length, Math.floor(frame / 2)));
+    const caretOn = Math.floor(frame / 15) % 2 === 0;
+    return (
+      <>
+        <span>{text.slice(0, visibleCount)}</span>
+        <span style={{ color: accent, opacity: caretOn ? 1 : 0.15 }}>▍</span>
+      </>
+    );
+  }
   return (
     <>
       {words.map((word, i) => {
@@ -521,7 +532,7 @@ const DiagramBlock: React.FC<{
   );
 };
 
-const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, index }) => {
+const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: number }> = ({ scene, index, totalScenes }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const portrait = height > width;
@@ -597,6 +608,21 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: `radial-gradient(ellipse 55% 45% at 12% 8%, ${accent}26, transparent 65%), radial-gradient(ellipse 45% 40% at 88% 92%, ${accent}1f, transparent 65%), radial-gradient(ellipse 30% 25% at 78% 12%, rgba(255,255,255,0.10), transparent 70%)` }} />
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.55, backgroundImage: `radial-gradient(${theme.ink}1f 1px, transparent 1px)`, backgroundSize: "34px 34px" }} />
       <div style={{ position: "absolute", width: "34%", aspectRatio: "1", borderRadius: "50%", right: `${6 + 10 * kbProgress}%`, top: `${-12 + 6 * kbProgress}%`, background: `radial-gradient(circle, ${accent}30, transparent 65%)`, pointerEvents: "none" }} />
+      {totalScenes >= 3 ? (
+        totalScenes <= 12 ? (
+          <div style={{ position: "absolute", top: portrait ? 34 : 28, left: "7%", right: "7%", display: "flex", alignItems: "center", zIndex: 3, pointerEvents: "none" }}>
+            <div style={{ position: "absolute", left: 0, right: 0, height: 3, borderRadius: 99, background: `${theme.ink}26` }} />
+            <div style={{ position: "absolute", left: 0, width: `${(index / Math.max(1, totalScenes - 1)) * 100}%`, height: 3, borderRadius: 99, background: accent }} />
+            {Array.from({ length: totalScenes }).map((_, nodeIndex) => (
+              <div key={nodeIndex} style={{ position: "relative", marginInlineEnd: nodeIndex < totalScenes - 1 ? "auto" : 0, width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, background: nodeIndex <= index ? accent : "transparent", color: nodeIndex <= index ? "#0b1730" : theme.ink, border: `2px solid ${nodeIndex <= index ? accent : `${theme.ink}55`}` }}>{nodeIndex + 1}</div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ position: "absolute", top: portrait ? 34 : 28, left: "7%", right: "7%", height: 6, borderRadius: 99, background: `${theme.ink}26`, zIndex: 3, overflow: "hidden", pointerEvents: "none" }}>
+            <div style={{ width: `${((index + 1) / totalScenes) * 100}%`, height: "100%", borderRadius: 99, background: accent }} />
+          </div>
+        )
+      ) : null}
       {hasMedia && resolvedLayout !== "split-media" ? (
         <>
           <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
@@ -949,7 +975,7 @@ export const EducationalVideo: React.FC<EducationalVideoProps> = ({ scenes }) =>
         return (
           <Sequence key={scene.id} from={from} durationInFrames={durationFrames}>
             <>
-              <SceneVisual scene={scene} index={index} />
+              <SceneVisual scene={scene} index={index} totalScenes={scenes.length} />
               {audioSrc ? <Audio src={audioSrc} volume={volumeAtFrame} /> : null}
             </>
           </Sequence>

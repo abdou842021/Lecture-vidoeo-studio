@@ -111,7 +111,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
   const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
-  const allowedBackgrounds = ["navy", "blue", "light", "dark"];
+  const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper"];
 
   for (const scene of project.scenes) {
     if (!Number.isSafeInteger(scene?.id) || sceneIds.has(Number(scene.id))) {

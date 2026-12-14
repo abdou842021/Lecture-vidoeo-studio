@@ -134,7 +134,7 @@ const CANVA_TEMPLATES: Array<{
   { key: "youtube-lesson", layout: "split-media", name: "YouTube Lesson Scene", hint: "Photo with slow zoom + bullets — classic explainer scene", kind: "image", background: "navy", accentColor: "#38bdf8", transition: "slide", mediaMotion: "zoom-in" },
   { key: "process-story", layout: "diagram-visual", name: "Process Story", hint: "Step-by-step flowchart revealed with the narration", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad", transition: "slide", duration: "00:20" },
   { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" },
-  { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
+  { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", background: "paper", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
   { key: "term-vs-example", layout: "diagram-visual", name: "Term vs Example", hint: "Comparison diagram: the term beside a real-life example", kind: "diagram", diagramType: "comparison", background: "blue", accentColor: "#38bdf8", transition: "slide", visualText: "Term vs Example", bullets: ["Term: write the word", "Meaning: one simple definition", "Example: a real-life case", "Example: another quick case"], duration: "00:18" },
   { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" }
 ];
@@ -1865,6 +1865,15 @@ export default function Home() {
           </div>
           <div className="canvas-stage">
             <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
+              {scenes.length >= 3 && (scenes.length <= 12 ? (
+                <div className="progress-rail" aria-hidden="true">
+                  <div className="progress-rail-track" />
+                  <div className="progress-rail-fill" style={{ width: `${scenes.length > 1 ? (activeIndex / (scenes.length - 1)) * 100 : 100}%`, background: accent }} />
+                  {scenes.map((s, i) => <span key={s.id} className={`progress-node${i <= activeIndex ? " filled" : ""}`} style={i <= activeIndex ? { background: accent, borderColor: accent } : undefined}>{i + 1}</span>)}
+                </div>
+              ) : (
+                <div className="progress-bar" aria-hidden="true"><div style={{ width: `${((activeIndex + 1) / scenes.length) * 100}%`, background: accent }} /></div>
+              ))}
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
               )}
@@ -2081,7 +2090,7 @@ export default function Home() {
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Background
                   <select className="studio-select" value={selected.background || "navy"} onChange={(e) => updateSelected({ background: e.target.value })}>
-                    <option value="navy">Navy gradient</option><option value="blue">Blue gradient</option><option value="light">Light</option><option value="dark">Dark</option>
+                    <option value="navy">Navy gradient</option><option value="blue">Blue gradient</option><option value="light">Light</option><option value="dark">Dark</option><option value="paper">Paper (cream)</option>
                   </select>
                 </label>
                 <label>Text align
