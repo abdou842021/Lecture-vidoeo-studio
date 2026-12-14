@@ -290,6 +290,11 @@ export async function startRender(
         await saveAsset(scene, Buffer.from(await attachedAudio.arrayBuffer()), audioFilename, "audioSrc");
         const probed = await probeAudioDurationSec(path.join(assetDir, audioFilename));
         if (probed) scene.audioDurationSec = probed;
+      } else if (typeof scene.ttsAudioUrl === "string" && scene.ttsAudioUrl.startsWith("data:audio")) {
+        const commaIndex = scene.ttsAudioUrl.indexOf(",");
+        const dataBytes = Buffer.from(scene.ttsAudioUrl.slice(commaIndex + 1), "base64");
+        const dataExt = scene.ttsAudioUrl.startsWith("data:audio/wav") ? ".wav" : ".mp3";
+        await saveAsset(scene, dataBytes, "tts-" + String(scene.id) + dataExt, "audioSrc");
       } else if (isValidAssetId(scene.ttsAudioId) || (typeof scene.ttsAudioUrl === "string" && scene.ttsAudioUrl.startsWith("/api/video/tts/"))) {
         const derivedTtsId = isValidAssetId(scene.ttsAudioId) ? scene.ttsAudioId : scene.ttsAudioUrl.slice("/api/video/tts/".length).split(/[?#]/)[0];
         const ttsItem = isValidAssetId(derivedTtsId) ? await readTtsAudio(derivedTtsId) : null;

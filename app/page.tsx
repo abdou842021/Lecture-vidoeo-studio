@@ -1195,7 +1195,7 @@ export default function Home() {
       setScenes(current => current.map(s => s.id === target.id ? {
         ...s,
         ttsAudioId: data.ttsAudioId,
-        ttsAudioUrl: data.audioUrl,
+        ttsAudioUrl: data.audioDataUrl && data.audioDataUrl.length < 400_000 ? data.audioDataUrl : data.audioUrl,
         ttsVoice: data.voice,
         narrationVoice: target.narrationVoice ?? selectedVoice,
         narrationRate: target.narrationRate ?? selectedRate,
@@ -1232,7 +1232,7 @@ export default function Home() {
         setScenes(current => current.map(s => s.id === scene.id ? {
           ...s,
           ttsAudioId: data.ttsAudioId,
-          ttsAudioUrl: data.audioUrl,
+          ttsAudioUrl: data.audioDataUrl && data.audioDataUrl.length < 400_000 ? data.audioDataUrl : data.audioUrl,
           ttsVoice: data.voice,
           narrationVoice: scene.narrationVoice ?? selectedVoice,
           narrationRate: scene.narrationRate ?? selectedRate,
@@ -1516,7 +1516,7 @@ export default function Home() {
     try {
       const portableScenes = sanitizeScenesForStorage(scenes);
       const form = new FormData();
-      form.append("project", JSON.stringify({
+      const projectJson = JSON.stringify({
         app: "Lecture Studio",
         schemaVersion: 1,
         name: projectName,
@@ -1528,7 +1528,9 @@ export default function Home() {
         musicFadeInSec,
         musicFadeOutSec,
         scenes: portableScenes
-      }));
+      });
+      if (projectJson.length > 1_900_000) throw new Error("Embedded voice audio exceeds the render upload limit (2 MB). Remove some generated voices or render on a local/VPS host (see docs/deploy-vercel.md).");
+      form.append("project", projectJson);
       if (bgMusicFile) {
         form.append("project-music", bgMusicFile, bgMusicFile.name);
       }

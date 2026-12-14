@@ -359,6 +359,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   if (autoVoice) {
     let ttsFailures = 0;
     let firstTtsError = "";
+    let embeddedAudioChars = 0;
     await runPool(draftScenes, 2, async (scene) => {
       try {
         const tts = await synthesizeSpeech({
@@ -373,7 +374,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           mimeType: tts.mimeType
         });
         scene.ttsAudioId = stored.id;
-        scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;
+        const dataUrl = `data:${tts.mimeType};base64,${tts.audio.toString("base64")}`;
+        if (embeddedAudioChars + dataUrl.length <= 1_200_000) { embeddedAudioChars += dataUrl.length; scene.ttsAudioUrl = dataUrl; }
+        else scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;
         scene.ttsVoice = stored.voice;
         scene.audioDurationSec = stored.durationSeconds;
         scene.captions = stored.captions;

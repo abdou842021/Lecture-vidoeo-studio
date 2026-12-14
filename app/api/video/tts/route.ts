@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       ttsAudioId: stored.id,
       audioUrl: `/api/video/tts/${stored.id}`,
+      audioDataUrl: `data:${synthesized.mimeType};base64,${synthesized.audio.toString("base64")}`,
       voice: stored.voice,
       durationSeconds: stored.durationSeconds,
       captions: stored.captions
