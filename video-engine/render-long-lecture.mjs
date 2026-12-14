@@ -94,9 +94,15 @@ function toVideoScene(scene, index, showCaptions = true) {
             mediaSrc: layer.kind === "image" && typeof layer.assetUrl === "string" ? String(layer.assetUrl) : undefined,
             fontSize: Number.isFinite(Number(layer.fontSize)) ? Math.max(10, Math.min(120, Number(layer.fontSize))) : undefined,
             color: typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : undefined,
-            opacity: Number.isFinite(Number(layer.opacity)) ? Math.max(0.1, Math.min(1, Number(layer.opacity))) : undefined
+            opacity: Number.isFinite(Number(layer.opacity)) ? Math.max(0.1, Math.min(1, Number(layer.opacity))) : undefined,
+            animation: ["none", "fade", "slide", "zoom"].includes(String(layer.animation)) ? String(layer.animation) : undefined,
+            animationDelayMs: Number.isFinite(Number(layer.animationDelayMs)) ? Math.max(0, Math.min(10000, Number(layer.animationDelayMs))) : undefined,
+            animationDurationMs: Number.isFinite(Number(layer.animationDurationMs)) ? Math.max(100, Math.min(5000, Number(layer.animationDurationMs))) : undefined
           }))
       : undefined,
+    captionPosition: ["bottom", "top"].includes(String(scene.captionPosition)) ? String(scene.captionPosition) : undefined,
+    captionSize: ["sm", "md", "lg"].includes(String(scene.captionSize)) ? String(scene.captionSize) : undefined,
+    captionKaraoke: typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined,
     showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
     audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,

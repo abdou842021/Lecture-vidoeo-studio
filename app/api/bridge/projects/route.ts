@@ -75,7 +75,10 @@ export async function POST(request: NextRequest) {
           ? raw.captions.filter((c: any) => Number.isFinite(Number(c?.startMs)) && Number.isFinite(Number(c?.endMs)) && typeof c?.text === "string")
               .map((c: any) => ({ startMs: Math.max(0, Number(c.startMs)), endMs: Math.max(0, Number(c.endMs)), text: String(c.text).slice(0, 240) }))
               .slice(0, 120)
-          : undefined
+          : undefined,
+        captionPosition: ["bottom", "top"].includes(raw?.captionPosition) ? raw.captionPosition : undefined,
+        captionSize: ["sm", "md", "lg"].includes(raw?.captionSize) ? raw.captionSize : undefined,
+        captionKaraoke: typeof raw?.captionKaraoke === "boolean" ? raw.captionKaraoke : undefined
       }));
 
       for (const scene of scenes) {

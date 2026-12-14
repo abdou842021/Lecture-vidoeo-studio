@@ -28,6 +28,14 @@ export async function GET(request: NextRequest) {
     },
     security: [{ bearerAuth: [] }],
     paths: {
+      "/api/health": {
+        get: {
+          operationId: "getHealth",
+          summary: "Unauthenticated liveness probe (status, service, uptime)",
+          security: [],
+          responses: { "200": { description: "Service is running" } }
+        }
+      },
       "/api/bridge/capabilities": {
         get: {
           operationId: "getCapabilities",

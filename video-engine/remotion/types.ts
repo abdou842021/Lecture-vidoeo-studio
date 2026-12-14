@@ -26,6 +26,9 @@ export type SceneLayer = {
   fontSize?: number;
   color?: string;
   opacity?: number;
+  animation?: "none" | "fade" | "slide" | "zoom";
+  animationDelayMs?: number;
+  animationDurationMs?: number;
 };
 
 export type VideoScene = {
@@ -50,6 +53,9 @@ export type VideoScene = {
   mediaType?: "image" | "video";
   captions?: CaptionCue[];
   layers?: SceneLayer[];
+  captionPosition?: "bottom" | "top";
+  captionSize?: "sm" | "md" | "lg";
+  captionKaraoke?: boolean;
   showCaptions?: boolean;
   narrationVolume?: number;
   audioFadeInSec?: number;

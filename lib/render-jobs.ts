@@ -172,11 +172,21 @@ export function validateProjectPayload(project: Record<string, any>) {
           ...(typeof layer.assetName === "string" ? { assetName: layer.assetName.slice(0, 300) } : {}),
           ...(Number.isFinite(Number(layer.fontSize)) ? { fontSize: Math.max(10, Math.min(120, Number(layer.fontSize))) } : {}),
           ...(typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? { color: layer.color } : {}),
-          ...(Number.isFinite(Number(layer.opacity)) ? { opacity: Math.max(0.1, Math.min(1, Number(layer.opacity))) } : {})
+          ...(Number.isFinite(Number(layer.opacity)) ? { opacity: Math.max(0.1, Math.min(1, Number(layer.opacity))) } : {}),
+          ...(["none", "fade", "slide", "zoom"].includes(String(layer.animation)) ? { animation: String(layer.animation) } : {}),
+          ...(Number.isFinite(Number(layer.animationDelayMs)) ? { animationDelayMs: Math.max(0, Math.min(10000, Number(layer.animationDelayMs))) } : {}),
+          ...(Number.isFinite(Number(layer.animationDurationMs)) ? { animationDurationMs: Math.max(100, Math.min(5000, Number(layer.animationDurationMs))) } : {})
         }));
     } else {
       delete scene.layers;
     }
+
+    scene.captionPosition = ["bottom", "top"].includes(String(scene.captionPosition)) ? scene.captionPosition : undefined;
+    scene.captionSize = ["sm", "md", "lg"].includes(String(scene.captionSize)) ? scene.captionSize : undefined;
+    scene.captionKaraoke = typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined;
+    if (scene.captionPosition === undefined) delete scene.captionPosition;
+    if (scene.captionSize === undefined) delete scene.captionSize;
+    if (scene.captionKaraoke === undefined) delete scene.captionKaraoke;
 
     if (scene.assetUrl && !String(scene.assetUrl).startsWith("blob:") && !String(scene.assetUrl).startsWith("/api/media/generated/")) {
       if (!isRenderableMediaUrl(String(scene.assetUrl))) {

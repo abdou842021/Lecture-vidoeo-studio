@@ -53,6 +53,19 @@ Implementation stages (all on `main`, pushed to GitHub):
    (`scripts/verify-e2e.mjs`: 7 scenes, stock image, narration, captions,
    76.80s video+audio MP4), MCP `studio_produce_from_lecture` runtime test
    (local planner, quality review), and E2E artifact folders ignored in Git.
+7. Playback quality-of-life + export pack: exact within-scene pause/resume
+   and seek (browser-verified: paused playhead holds, resume continues
+   mid-scene), per-scene caption position/size + proportional word-highlight
+   (karaoke) in preview and Remotion (render-verified top/large/highlighted
+   captions), per-layer entrance animations (fade/slide/zoom with delay +
+   duration, editor preview + Remotion `interpolate`, clamped in render
+   validation), WebVTT export and a YouTube chapters/description pack,
+   persistent render-error banner with Retry in the export hub, public
+   `GET /api/health` liveness probe (also in capabilities + OpenAPI), MCP
+   `studio_health` and `studio_update_scene` (single-scene merge via PATCH;
+   runtime-verified through the real bridge), `node --test` unit tests for
+   the local planner and subtitle builders, and a GitHub Actions CI workflow
+   (Node 24: `npm ci`, `npm test`, `npm run build`).
 
 ## Section coverage
 
@@ -74,29 +87,29 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §5 | Venn/matrix, anatomy/grammar-specific diagrams | Working (Stage 6c, render-verified) | New `venn` (2-3 overlapping sets + shared idea) and `matrix` (2×2 quadrants) types in Remotion + editor preview + all allowlists. Frames from a real 8s MP4 confirm both. Anatomy/grammar-specific visuals remain expressible through existing diagram types, not as dedicated renderers |
 | §6 | Scene order/drag-drop, duplicate/delete/split/merge, duration edit | Working | Editor scene list + inspector actions (preserved) |
 | §6 | Timeline | Partially working (documented) | Scene-aligned tracks (Video/Captions/Audio rows iterate scenes); timeline zoom fixed in Stage 1. Independent clip start/end, trim handles, scrubbing: Missing — progressive improvement only, never faked as a full NLE |
-| §6 | Layers / freeform media positioning & resizing | Working (basic, Stage 6b) | Additive per-scene `layers[]` (image/text/shape with x/y/width %, opacity, text size/color): editor section with attach/replace, sliders and color pickers, preview + Remotion parity, bridge/director passthrough, storage blob-stripping, quality-review checks. Render-verified with all three layer kinds in one frame. Layer height follows content (image aspect / fixed shape height); rotation/crop/keyframes remain missing |
-| §6 | Text/subtitle editing | Working (Stage 6b) | Title/visual/bullets/narration editable; auto-generated cues plus a per-cue editor (times shown, text editable, add/delete cues) feeding preview, SRT export, and render |
+| §6 | Layers / freeform media positioning & resizing | Working (Stages 6b+7) | Additive per-scene `layers[]` (image/text/shape with x/y/width %, opacity, text size/color): editor section with attach/replace, sliders and color pickers, preview + Remotion parity, bridge/director passthrough, storage blob-stripping, quality-review checks. Render-verified with all three layer kinds in one frame. Stage 7 adds per-layer entrance animation (`fade`/`slide`/`zoom` + delay/duration ms) in the inspector, preview CSS keyframes, and Remotion `interpolate` (frame-verified sliding/fading layers); values are clamped in `lib/render-jobs.ts` and the render CLI. Layer height follows content (image aspect / fixed shape height); rotation/crop remain missing |
+| §6 | Text/subtitle editing | Working (Stages 6b+7) | Title/visual/bullets/narration editable; auto-generated cues plus a per-cue editor (times shown, text editable, add/delete cues) feeding preview, SRT/VTT export, and render. Stage 7 adds per-scene caption position (bottom/top), size (sm/md/lg), and word-highlight (karaoke) in preview + Remotion; the highlight word is approximated proportionally from cue start/end (character-weighted), not from word-level ASR timestamps |
 | §6 | Audio tracks, music volume, fades | Working (Stage 5) | Per-scene narration + background music; narration volume/fades and music fades implemented (render); music preview in editor (Stage 1) |
-| §6 | Transitions / motion | Partially working | Entrance fade/slide/zoom/wipe; fade transitions now also fade out (Stage 6a). True crossfades/overlaps: Missing |
-| §6 | Keyframes | Missing | Only scene-level transitions + narration-synced step highlights exist |
-| §6 | Zoom, preview/playback | Partially working | Canvas zoom + timeline zoom (Stage 1); progress track now seeks scene-accurately on click (Stage 6a). Within-scene audio-offset resume on pause still restarts the scene |
+| §6 | Transitions / motion | Partially working | Entrance fade/slide/zoom/wipe; fade transitions now also fade out (Stage 6a); per-layer entrance animations (Stage 7). True crossfades/overlaps: Missing |
+| §6 | Keyframes | Partially working (Stage 7) | Per-layer entrance animations with delay/duration act as simple timed keyframes (preview + render parity). A full keyframe timeline (position/property keys at arbitrary times) remains Missing; scene transitions + narration-synced step highlights unchanged |
+| §6 | Zoom, preview/playback | Working (Stages 1+6a+7) | Canvas zoom + timeline zoom (Stage 1); progress track seeks scene-accurately on click (Stage 6a). Stage 7 makes pause/resume exact within the scene (audio `currentTime` saved/restored, silent-timer offset preserved, seek keeps its within-scene offset via a nonce + pending-seek guard; metadata-safe audio positioning) and the playhead starts at `00:00`. Browser-verified: play advances, pause holds steady, resume continues mid-scene, and clicking the track lands mid-scene and plays on |
 | §6 | Undo/redo, save/restore | Working | 30-step history + Ctrl/Cmd shortcuts (Stage 1); localStorage autosave (blob media stripped), JSON backup/import (defaults restored, Stage 1) |
-| §7 | Secure bridge auth, permissions, validation, logs | Working | Bearer `BRIDGE_API_KEY` (timing-safe, fail-closed), rate limit, render validation; append-only audit log for mutating operations at `GET /api/bridge/logs` (+ MCP `studio_recent_logs`), runtime-verified; secrets are never logged |
-| §7 | Bridge inspect/create/edit scenes | Working (Stage 3) | GET/PATCH/DELETE projects, list, review; create preserves all scene fields + attribution |
+| §7 | Secure bridge auth, permissions, validation, logs | Working | Bearer `BRIDGE_API_KEY` (timing-safe, fail-closed), rate limit, render validation; append-only audit log for mutating operations at `GET /api/bridge/logs` (+ MCP `studio_recent_logs`), runtime-verified; secrets are never logged. Stage 7 adds a public unauthenticated liveness probe `GET/HEAD /api/health` (status/service/uptime only, no data or secrets), listed in capabilities + OpenAPI |
+| §7 | Bridge inspect/create/edit scenes | Working (Stages 3+7) | GET/PATCH/DELETE projects, list, review; create preserves all scene fields + attribution (incl. caption styling). MCP `studio_update_scene` edits one scene by id/index via GET→merge→PATCH (runtime-verified: title/visualText persisted) |
 | §7 | Bridge media/TTS/image/render/reporting | Working (Stage 3) | Search, generate-image (Cloudflare, 503 when unconfigured), standalone TTS, render/status/cancel/download |
-| §7 | MCP server | Working (Stage 4) | 14 stdio tools incl. autonomous produce workflow; JSON-RPC smoke-tested against the real bridge |
+| §7 | MCP server | Working (Stages 4+6b+7) | 17 stdio tools incl. autonomous produce workflow, recent-logs, `studio_health`, and `studio_update_scene`; JSON-RPC smoke-tested against the real bridge. Version bumped to 1.2.0 |
 | §7 | ChatGPT connection | Partially working | OpenAPI 1.1 + Custom GPT Actions instructions in-app; a live ChatGPT-side connection must be created by the owner with their deployed URL + key — not claimed as tested here |
 | §7 | Confirmation for destructive ops | Partially working | Bridge delete requires Bearer; MCP delete requires `confirm=true`; UI assistant proposals need approval. No bridge-side propose/apply split for scene edits (quality-review endpoint supports preview-before-render) |
 | §8 | Autonomous workflow | Partially working | Director + `studio_produce_from_lecture` (create → review → optional render+wait). Multi-step self-correction loops beyond review reporting: planned refinement, not claimed complete |
 | §9 | Provider fallbacks, free-first, secrets server-side | Working | Grok→Groq→Gemini→local chain; keyless stock/Edge/espeak/local planning; keys never in frontend; attribution fields recorded (bridge fixed in Stage 3) |
-| §10 | TTS voices/languages, timing, SRT, no-narration option | Working | Edge Neural (ar/en/fr) + Groq Orpheus + local espeak-ng fallback (Stage 3); word captions; SRT duration-aligned (Stage 2); `autoVoice:false` |
+| §10 | TTS voices/languages, timing, SRT/VTT, no-narration option | Working (Stages 2+7) | Edge Neural (ar/en/fr) + Groq Orpheus + local espeak-ng fallback (Stage 3); word captions; SRT duration-aligned (Stage 2) plus WebVTT built from the same cue builder (Stage 7); `autoVoice:false`. Note: local verification renders without host keys use the robotic espeak-ng fallback and scenes lengthen to fit its audio — host-configured Groq/Edge keys produce the natural voices in production |
 | §11 | Lecture Beautifier | Working (preserved + connected) | Draft applies into script; workspace sends lesson/slides to editor (Stage 1); PDF via print; French added |
 | §11 | Study tools (summary/vocab/flashcards/Q&A/concept map/notes) | Partially working | All wired to study-pack; local fallback added (Stage 2/3). PDF export added (Stage 6a, print-based). Concept-map source shows as Mermaid on the study page and renders as a diagram when sent to video scenes |
-| §12 | MP4 export, ratios, resolutions, long lectures, progress, cancel, download | Working | 16:9/9:16/1:1, 720p/1080p, chunked render (≤300s default), concat, ffprobe validation, progress/cancel/download. Burned captions + SRT aligned |
+| §12 | MP4 export, ratios, resolutions, long lectures, progress, cancel, download | Working (Stage 7) | 16:9/9:16/1:1, 720p/1080p, chunked render (≤300s default), concat, ffprobe validation, progress/cancel/download. Burned captions + SRT/VTT aligned; YouTube chapters + description pack downloads from the export hub; render failures now persist in the hub with the error message and a Retry button instead of vanishing into a transient notice |
 | §12 | Exported-video QA (no blank/missing scenes) | Working (final E2E) | Renderer ffprobe checks duration/streams; final `scripts/verify-e2e.mjs` run produced a 76.80s / 4.24 MB MP4 with video+audio for all 7 Present Continuous scenes (local espeak narration because Edge TTS is 403 on this network), with a real Wikimedia stock image attached to Scene 4; extracted frames confirm titles, diagrams, captions and media are present, not blank |
 | §13 | UI (dashboard, editor, panels, library, assistant, preview, settings) | Partially working | Existing pages/controls preserved and completed (Stage 1). No separate dashboard route — Projects modal is the substitute. Fake storage bar and dead zoom/Help controls fixed |
 | §14 | Hosting/code architecture (Lovable + GitHub, React/TS, Remotion) | Working (unchanged) | No migration; Supabase: no code or connection present, nothing altered |
-| §15 | Tests: build/types, runtime smokes, bridge ops, TTS, extract, SRT timing, MCP | Working evidence per stage | `npm run build` after every stage; keyless API smokes; diagram render test (Stage 5) |
+| §15 | Tests: build/types, runtime smokes, bridge ops, TTS, extract, SRT timing, MCP | Working (Stage 7) | `npm run build` after every stage; keyless API smokes; diagram render test (Stage 5). Stage 7 adds `node --test` unit tests (`tests/subtitles.test.ts`, `tests/local-storyboard.test.ts` — SRT/VTT timing, chapters incl. narration tail, planner determinism/source-fidelity/Arabic/min-scenes) run via `npm test`, plus `.github/workflows/ci.yml` (Node 24: `npm ci` → `npm test` → `npm run build`) |
 | §15 | Full sample-lesson E2E → real MP4 playback | Working (Stage 6c) | `scripts/verify-e2e.mjs` passed: 7 scenes, real Wikimedia stock image, narration + captions, 76.80s video+audio MP4 validated by ffprobe and frame inspection. MCP `studio_produce_from_lecture` also runtime-tested keyless (local planner, review 0 issues) |
 | §16 | Work on intended branch, test per stage, commit, document, merge verified work to main | Working | Stages 1-4 committed and pushed to `main` + `feature/master-development-directive`; Lovable syncs GitHub `main` |
 | §17 | Final acceptance report | Pending final stage | This file is updated per stage; final report issued at completion with commit/branch/test evidence |
@@ -112,3 +125,10 @@ Implementation stages (all on `main`, pushed to GitHub):
   is unsafe by current design (single active job).
 - Several AI/media routes rely on same-origin/rate-limit guards rather
   than user accounts; there is no multi-user auth system in the app.
+- Voice quality depends on where the render runs: with host keys present
+  (Lovable/GitHub deployment env) Groq Orpheus / Edge Neural produce
+  natural narration; without keys — or where Edge TTS is network-blocked
+  (HTTP 403 observed locally) — the local espeak-ng fallback is robotic
+  and scenes stretch to fit its longer audio. Local verification clips
+  therefore sound worse than production renders; this is environmental,
+  not a renderer defect, and is never claimed otherwise.

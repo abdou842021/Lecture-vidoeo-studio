@@ -116,7 +116,13 @@ function mergeSmall(segments: Segment[]): Segment[] {
 }
 
 function fitSegmentCount(segments: Segment[], target: number): Segment[] {
-  let result = mergeSmall(segments);
+  // Preserve real headings when the lecture already has the right number of
+  // sections; only merge fragments when we genuinely have too many segments.
+  let result: Segment[] = segments.map((segment) => ({ heading: segment.heading, sentences: [...segment.sentences] }));
+
+  if (result.length > target) {
+    result = mergeSmall(result);
+  }
 
   // Merge adjacent segments (smallest combined word count first) until within target.
   while (result.length > target && result.length > 2) {
@@ -139,7 +145,7 @@ function fitSegmentCount(segments: Segment[], target: number): Segment[] {
       const words = segment.sentences.reduce((a, s) => a + wordCount(s), 0);
       if (words > longestWords) { longestWords = words; longestIndex = i; }
     });
-    if (longestIndex < 0 || result[longestIndex].sentences.length < 4) break;
+    if (longestIndex < 0 || result[longestIndex].sentences.length < 2) break;
     const segment = result[longestIndex];
     const half = Math.ceil(segment.sentences.length / 2);
     const second: Segment = { sentences: segment.sentences.splice(half) };

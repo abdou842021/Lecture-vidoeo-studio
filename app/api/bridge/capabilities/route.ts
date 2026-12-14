@@ -51,7 +51,8 @@ export async function GET(request: NextRequest) {
       "GET /api/bridge/render/{id}",
       "POST /api/bridge/render/{id}/cancel",
       "GET /api/bridge/render/{id}/download",
-      "GET /api/bridge/logs"
+      "GET /api/bridge/logs",
+      "GET /api/health (unauthenticated liveness probe)"
     ],
     limits: {
       maxScenes: 120,

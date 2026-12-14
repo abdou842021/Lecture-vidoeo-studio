@@ -32,13 +32,26 @@ function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
 }
 
-function activeCaptionText(scene: VideoScene, frameMs: number): string {
-  if (scene.showCaptions === false) return "";
+function activeCaptionCue(scene: VideoScene, frameMs: number): { text: string; startMs: number; endMs: number } | null {
+  if (scene.showCaptions === false) return null;
   if (scene.captions && scene.captions.length > 0) {
     const match = scene.captions.find((cue) => frameMs >= cue.startMs && frameMs <= cue.endMs + 250);
-    if (match?.text) return match.text;
+    if (match?.text) return match;
   }
-  return "";
+  return null;
+}
+
+function captionWordIndex(text: string, startMs: number, endMs: number, frameMs: number): number {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return -1;
+  const totalChars = words.reduce((sum, word) => sum + word.length, 0) || 1;
+  const progress = Math.max(0, Math.min(1, (frameMs - startMs) / Math.max(1, endMs - startMs)));
+  let cursor = progress * totalChars;
+  for (let index = 0; index < words.length; index += 1) {
+    cursor -= words[index].length;
+    if (cursor <= 0) return index;
+  }
+  return words.length - 1;
 }
 
 function fontMultiplier(scale?: VideoScene["fontScale"]): number {
@@ -518,7 +531,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
-  const caption = activeCaptionText(scene, frameMs);
+  const captionCue = activeCaptionCue(scene, frameMs);
   const fScale = fontMultiplier(scene.fontScale);
   const overlayAlpha = Math.max(0.1, Math.min(0.85, scene.overlayOpacity ?? 0.55));
   const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
@@ -749,13 +762,28 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
       )}
 
       {scene.layers?.map((layer) => {
+        const delayFrames = Math.round(((layer.animationDelayMs ?? 0) / 1000) * fps);
+        const durationFrames = Math.max(1, Math.round(((layer.animationDurationMs ?? 600) / 1000) * fps));
+        const animationProgress = !layer.animation || layer.animation === "none"
+          ? 1
+          : interpolate(frame, [delayFrames, delayFrames + durationFrames], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp"
+            });
+        const animationOpacity = layer.animation === "fade" ? animationProgress : 1;
+        const animationTransform = layer.animation === "slide"
+          ? `translateY(${(1 - animationProgress) * 54}px)`
+          : layer.animation === "zoom"
+            ? `scale(${0.84 + animationProgress * 0.16})`
+            : undefined;
         const layerStyle: React.CSSProperties = {
           position: "absolute",
           left: `${layer.x}%`,
           top: `${layer.y}%`,
           width: `${layer.width}%`,
-          opacity: layer.opacity ?? 1,
-          zIndex: 6
+          opacity: (layer.opacity ?? 1) * animationOpacity,
+          zIndex: 6,
+          ...(animationTransform ? { transform: animationTransform, transformOrigin: "center" } : {})
         };
         if (layer.kind === "image" && layer.mediaSrc) {
           const src = resolveRemotionSrc(layer.mediaSrc);
@@ -791,14 +819,16 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
         return <div key={layer.id} style={{ ...layerStyle, height: 90, borderRadius: 18, background: layer.color ?? accent }} />;
       })}
 
-      {caption ? (
+      {captionCue ? (
         <div
-          dir={hasArabic(caption) ? "rtl" : "ltr"}
+          dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}
           style={{
             position: "absolute",
             left: "7%",
             right: "7%",
-            bottom: portrait ? "9.5%" : "10%",
+            ...(scene.captionPosition === "top"
+              ? { top: portrait ? "8%" : "7%" }
+              : { bottom: portrait ? "9.5%" : "10%" }),
             zIndex: 4,
             display: "flex",
             justifyContent: "center"
@@ -811,7 +841,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               border: "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
               padding: "13px 24px",
-              fontSize: portrait ? 26 : 30,
+              fontSize: (portrait ? 26 : 30) * (scene.captionSize === "sm" ? 0.82 : scene.captionSize === "lg" ? 1.18 : 1),
               fontWeight: 600,
               lineHeight: 1.45,
               textAlign: "center",
@@ -819,7 +849,19 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               boxShadow: "0 10px 30px rgba(0,0,0,0.35)"
             }}
           >
-            {caption}
+            {scene.captionKaraoke
+              ? (() => {
+                  const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
+                  let wordIndex = -1;
+                  return captionCue.text.split(/(\s+)/).map((part, index) => {
+                    if (!part.trim()) return part;
+                    wordIndex += 1;
+                    return wordIndex === activeWord
+                      ? <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66` }}>{part}</span>
+                      : <span key={index}>{part}</span>;
+                  });
+                })()
+              : captionCue.text}
           </div>
         </div>
       ) : null}

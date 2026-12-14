@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader";
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
-import { buildProjectSrt } from "@/lib/subtitles";
+import { buildProjectSrt, buildProjectVtt, buildSceneChapters } from "@/lib/subtitles";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -27,6 +27,8 @@ type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
 
+type SceneLayerAnimation = "none" | "fade" | "slide" | "zoom";
+
 type SceneLayer = {
   id: number;
   kind: "image" | "text" | "shape";
@@ -39,6 +41,9 @@ type SceneLayer = {
   fontSize?: number;
   color?: string;
   opacity?: number;
+  animation?: SceneLayerAnimation;
+  animationDelayMs?: number;
+  animationDurationMs?: number;
 };
 
 type Scene = {
@@ -77,6 +82,9 @@ type Scene = {
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
   layers?: SceneLayer[];
+  captionPosition?: "bottom" | "top";
+  captionSize?: "sm" | "md" | "lg";
+  captionKaraoke?: boolean;
   background: string;
   transition: TransitionKind;
 };
@@ -172,9 +180,41 @@ function formatDuration(total: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
+// The playhead legitimately starts at zero, unlike a scene duration.
+function formatPlayhead(total: number) {
+  const safe = Math.max(0, Math.floor(total));
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+}
+
 function formatCueTime(ms: number) {
   const totalSec = Math.max(0, Math.round(ms / 1000));
   return `${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`;
+}
+
+function activeWordIndexAt(text: string, startMs: number, endMs: number, currentMs: number): number {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return -1;
+  const totalChars = words.reduce((sum, word) => sum + word.length, 0) || 1;
+  const progress = Math.max(0, Math.min(1, (currentMs - startMs) / Math.max(1, endMs - startMs)));
+  let cursor = progress * totalChars;
+  for (let index = 0; index < words.length; index += 1) {
+    cursor -= words[index].length;
+    if (cursor <= 0) return index;
+  }
+  return words.length - 1;
+}
+
+function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, accent: string) {
+  const activeIndex = activeWordIndexAt(text, cue.startMs, cue.endMs, currentMs);
+  const parts = text.split(/(\s+)/);
+  let wordIndex = -1;
+  return parts.map((part, index) => {
+    if (!part.trim()) return part;
+    wordIndex += 1;
+    return wordIndex === activeIndex
+      ? <span key={index} style={{ color: accent }}>{part}</span>
+      : <span key={index}>{part}</span>;
+  });
 }
 
 function hasArabicText(value: string) {
@@ -196,6 +236,8 @@ export default function Home() {
   const [playing, setPlaying] = useState(false);
   const [sceneElapsedSec, setSceneElapsedSec] = useState(0);
   const [liveAudioMs, setLiveAudioMs] = useState(0);
+  const [playbackNonce, setPlaybackNonce] = useState(0);
+  const [exportError, setExportError] = useState("");
   const [transitionKey, setTransitionKey] = useState(0);
   const [projectName, setProjectName] = useState("Untitled educational video");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
@@ -260,6 +302,9 @@ export default function Home() {
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
+  const resumePositionRef = useRef<{ sceneId: number; sec: number } | null>(null);
+  const pendingSeekRef = useRef(false);
+  const playingRef = useRef(false);
   const editGroupRef = useRef(false);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -290,8 +335,8 @@ export default function Home() {
     selected?.layout ??
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
 
-  const activeCaptionText = useMemo(() => {
-    if (!showCaptions || !selected) return "";
+  const activeCaptionCue = useMemo(() => {
+    if (!showCaptions || !selected) return null;
     if (selected.captions && selected.captions.length > 0) {
       let currentCue = selected.captions[0];
       for (const cue of selected.captions) {
@@ -301,10 +346,12 @@ export default function Home() {
           break;
         }
       }
-      return currentCue?.text ?? "";
+      return currentCue ?? null;
     }
-    return selected.description || "";
+    return selected.description ? { startMs: 0, endMs: Math.max(1000, durationSeconds(selected.duration) * 1000), text: selected.description } : null;
   }, [showCaptions, selected, liveAudioMs]);
+
+  const activeCaptionText = activeCaptionCue?.text ?? "";
 
   const liveActiveStep = useMemo(() => {
     const count = Math.max(1, selectedBullets.length);
@@ -520,7 +567,21 @@ export default function Home() {
     if (bgMusicRef.current) bgMusicRef.current.volume = musicVolume;
   }, [musicVolume, bgMusicUrl]);
 
-  // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions)
+  useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
+
+  // Keep the pause position honest: selecting another scene while paused must
+  // not show the previous scene's elapsed time.
+  useEffect(() => {
+    if (playingRef.current) return;
+    setSceneElapsedSec(0);
+    setLiveAudioMs(0);
+    resumePositionRef.current = null;
+  }, [activeScene]);
+
+  // Gapless, audio-driven live synchronization (captions + step highlights + seamless transitions).
+  // Resumes from the exact pause/seek position inside the current scene instead of restarting it.
   useEffect(() => {
     if (!playing || scenes.length < 1) return;
     const current = scenes.findIndex((scene) => scene.id === activeScene);
@@ -528,12 +589,18 @@ export default function Home() {
     const targetSec = durationSeconds(activeItem?.duration || "00:15");
     const player = previewAudioRef.current;
     const hasAudio = Boolean(selectedAudioSrc && player);
+    const resumeSec = activeItem && resumePositionRef.current?.sceneId === activeItem.id
+      ? Math.max(0, Math.min(Math.max(0, targetSec - 0.06), resumePositionRef.current.sec))
+      : 0;
+    // A seek was already honored by the cleanup that produced this run.
+    pendingSeekRef.current = false;
 
     const advanceToNext = () => {
       if (current >= scenes.length - 1) {
         setPlaying(false);
         setSceneElapsedSec(0);
         setLiveAudioMs(0);
+        resumePositionRef.current = null;
       } else {
         setActiveScene(scenes[current + 1].id);
       }
@@ -553,7 +620,27 @@ export default function Home() {
         endTimer = window.setTimeout(advanceToNext, 180);
       };
 
-      player.currentTime = 0;
+      const audioLimit = Number.isFinite(player.duration) && player.duration > 0.4
+        ? Math.max(0, player.duration - 0.15)
+        : resumeSec;
+      const startSec = Math.min(resumeSec, audioLimit);
+      const applyStartPosition = () => {
+        if (!player) return;
+        const limit = Number.isFinite(player.duration) && player.duration > 0.4
+          ? Math.max(0, player.duration - 0.15)
+          : startSec;
+        const safeStart = Math.min(startSec, limit);
+        player.currentTime = safeStart > 0.25 ? safeStart : 0;
+      };
+      if (startSec > 0.25) {
+        if (player.readyState >= 1) applyStartPosition();
+        else player.addEventListener("loadedmetadata", applyStartPosition, { once: true });
+        setSceneElapsedSec(startSec);
+        setLiveAudioMs(startSec * 1000);
+      } else {
+        player.currentTime = 0;
+      }
+      pendingSeekRef.current = false;
       player.addEventListener("ended", onEnded, { once: true });
       player.addEventListener("error", onEnded, { once: true });
       rafId = window.requestAnimationFrame(syncFromAudio);
@@ -568,25 +655,37 @@ export default function Home() {
         if (endTimer !== undefined) window.clearTimeout(endTimer);
         player.removeEventListener("ended", onEnded);
         player.removeEventListener("error", onEnded);
+        player.removeEventListener("loadedmetadata", applyStartPosition);
+        if (!pendingSeekRef.current && player.currentTime > 0.25
+          && (!Number.isFinite(player.duration) || player.currentTime < player.duration - 0.25)) {
+          resumePositionRef.current = { sceneId: activeItem.id, sec: player.currentTime };
+        }
+        pendingSeekRef.current = false;
         player.pause();
       };
     }
 
+    let elapsed = resumeSec;
+    setSceneElapsedSec(resumeSec);
+    setLiveAudioMs(resumeSec * 1000);
     const tick = window.setInterval(() => {
-      setSceneElapsedSec((prev) => {
-        const next = Math.min(targetSec, prev + 0.15);
-        setLiveAudioMs(next * 1000);
-        return next;
-      });
+      elapsed = Math.min(targetSec, elapsed + 0.15);
+      setSceneElapsedSec(elapsed);
+      setLiveAudioMs(elapsed * 1000);
     }, 150);
 
-    const timer = window.setTimeout(advanceToNext, targetSec * 1000);
+    const remainingSec = Math.max(0.2, targetSec - resumeSec);
+    const timer = window.setTimeout(advanceToNext, remainingSec * 1000);
 
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(timer);
+      if (!pendingSeekRef.current && elapsed > 0.25 && elapsed < targetSec - 0.25) {
+        resumePositionRef.current = { sceneId: activeItem.id, sec: elapsed };
+      }
+      pendingSeekRef.current = false;
     };
-  }, [playing, activeScene, scenes, selectedAudioSrc]);
+  }, [playing, activeScene, scenes, selectedAudioSrc, playbackNonce]);
 
   function createNewProject(preset?: { name: string; scenes: Scene[] }) {
     const id = `proj-${Date.now()}`;
@@ -693,12 +792,16 @@ export default function Home() {
     for (const scene of scenes) {
       const dur = durationSeconds(scene.duration);
       if (targetSec < cursor + dur || scene === scenes[scenes.length - 1]) {
+        const offsetSec = Math.max(0, Math.min(Math.max(0, dur - 0.06), targetSec - cursor));
+        resumePositionRef.current = { sceneId: scene.id, sec: offsetSec };
+        pendingSeekRef.current = true;
         setActiveScene(scene.id);
+        setPlaybackNonce((value) => value + 1);
+        if (!playing) setPlaying(true);
         break;
       }
       cursor += dur;
     }
-    setPlaying(true);
   }
 
   function commit(next: Scene[]) {
@@ -1133,6 +1236,50 @@ export default function Home() {
     setNotice("SRT subtitles downloaded.");
   }
 
+  function downloadVtt() {
+    const blob = new Blob([buildProjectVtt(scenes)], { type: "text/vtt;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}.vtt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("WebVTT subtitles downloaded.");
+  }
+
+  function downloadYouTubePack() {
+    const chapters = buildSceneChapters(scenes);
+    const totalSec = chapters.reduce((sum, chapter) => sum + (chapter.endSec - chapter.startSec), 0);
+    const formatStamp = (sec: number) => {
+      const safe = Math.max(0, Math.floor(sec));
+      const h = Math.floor(safe / 3600);
+      const m = Math.floor((safe % 3600) / 60);
+      const s = safe % 60;
+      return h > 0
+        ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+        : `${m}:${String(s).padStart(2, "0")}`;
+    };
+    const chapterLines = chapters
+      .map((chapter) => `${formatStamp(chapter.startSec)} ${chapter.title}`)
+      .join("\n");
+    const description = [
+      projectName,
+      "",
+      `Complete lesson video (${formatStamp(totalSec)}).`,
+      "",
+      "Chapters:",
+      chapterLines
+    ].join("\n");
+    const blob = new Blob([description], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture"}-youtube.txt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice("YouTube description + chapter timestamps downloaded.");
+  }
+
   function downloadStandaloneHtmlLesson() {
     const safeTitle = projectName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const safeScenes = JSON.stringify(sanitizeScenesForStorage(scenes)).replace(/</g, "\\u003c");
@@ -1213,6 +1360,7 @@ export default function Home() {
     setShowExportModal(false);
     setIsExporting(true);
     setExportProgress(1);
+    setExportError("");
     setNotice("Uploading project and starting Remotion + FFmpeg render…");
     try {
       const portableScenes = sanitizeScenesForStorage(scenes);
@@ -1277,7 +1425,9 @@ export default function Home() {
         }
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Video export failed.");
+      const message = error instanceof Error ? error.message : "Video export failed.";
+      setExportError(message);
+      setNotice(message);
     } finally {
       setIsExporting(false);
       setExportProgress(0);
@@ -1346,6 +1496,17 @@ export default function Home() {
     } else {
       player.pause();
     }
+  }
+
+  function layerPreviewAnimation(layer: SceneLayer) {
+    if (!layer.animation || layer.animation === "none") return {};
+    return {
+      animationName: `layer-${layer.animation}-in`,
+      animationDuration: `${Math.max(200, layer.animationDurationMs ?? 600)}ms`,
+      animationDelay: `${Math.max(0, layer.animationDelayMs ?? 0)}ms`,
+      animationFillMode: "both",
+      animationTimingFunction: "ease-out"
+    };
   }
 
   function updateSceneLayer(layerId: number, patch: Partial<SceneLayer>) {
@@ -1632,21 +1793,35 @@ export default function Home() {
                     <p>{selected?.description}</p>
                   )}
                   {activeCaptionText && (
-                    <div className="canvas-caption-preview">{activeCaptionText}</div>
+                    <div
+                      className={`canvas-caption-preview${selected?.captionPosition === "top" ? " caption-top" : ""}`}
+                      style={{ fontSize: selected?.captionSize === "sm" ? "clamp(9px,0.95vw,12px)" : selected?.captionSize === "lg" ? "clamp(12px,1.35vw,17px)" : undefined }}
+                    >
+                      {selected?.captionKaraoke && activeCaptionCue
+                        ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent)
+                        : activeCaptionText}
+                    </div>
                   )}
                   <div className="canvas-bottom"><span>LECTURE VIDEO STUDIO</span><span>{selected?.ttsAudioUrl ? "VOICE SYNCED" : "VISUAL PREVIEW"}</span></div>
                 </div>
               )}
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
-                <div className="canvas-caption-split">{activeCaptionText}</div>
+                <div
+                  className={`canvas-caption-split${selected?.captionPosition === "top" ? " caption-top" : ""}`}
+                  style={{ fontSize: selected?.captionSize === "sm" ? "clamp(9px,0.95vw,12px)" : selected?.captionSize === "lg" ? "clamp(12px,1.3vw,16px)" : undefined }}
+                >
+                  {selected?.captionKaraoke && activeCaptionCue
+                    ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent)
+                    : activeCaptionText}
+                </div>
               )}
               {selected?.layers?.map((layer) => (
                 layer.kind === "image" && layer.assetUrl ? (
-                  <img key={layer.id} src={layer.assetUrl} alt={layer.assetName || ""} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, opacity: layer.opacity ?? 1, borderRadius: 8, zIndex: 6, pointerEvents: "none" }} />
+                  <img key={`${selected?.id}-${layer.id}`} src={layer.assetUrl} alt={layer.assetName || ""} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, opacity: layer.opacity ?? 1, borderRadius: 8, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }} />
                 ) : layer.kind === "text" ? (
-                  <div key={layer.id} dir={hasArabicText(layer.text || "") ? "rtl" : "ltr"} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, color: layer.color || "#ffffff", fontSize: layer.fontSize ?? 22, fontWeight: 700, background: "rgba(9,15,29,.45)", borderRadius: 8, padding: "6px 10px", opacity: layer.opacity ?? 1, zIndex: 6, pointerEvents: "none" }}>{layer.text}</div>
+                  <div key={`${selected?.id}-${layer.id}`} dir={hasArabicText(layer.text || "") ? "rtl" : "ltr"} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, color: layer.color || "#ffffff", fontSize: layer.fontSize ?? 22, fontWeight: 700, background: "rgba(9,15,29,.45)", borderRadius: 8, padding: "6px 10px", opacity: layer.opacity ?? 1, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }}>{layer.text}</div>
                 ) : (
-                  <div key={layer.id} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, height: 56, borderRadius: 14, background: layer.color || accent, opacity: layer.opacity ?? 0.9, zIndex: 6, pointerEvents: "none" }} />
+                  <div key={`${selected?.id}-${layer.id}`} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, height: 56, borderRadius: 14, background: layer.color || accent, opacity: layer.opacity ?? 0.9, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }} />
                 )
               ))}
               <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
@@ -1657,7 +1832,7 @@ export default function Home() {
               <button className="play-button" onClick={() => void playSyncedFullLesson()} disabled={ttsBusy} aria-label={playing ? "Pause preview" : "Play synced preview"}>
                 {ttsBusy ? <LoaderCircle size={13} className="reader-spin" /> : playing ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
               </button>
-              <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
+              <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatPlayhead(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
             <div className="playback-track" title="Click to jump to that point" style={{ cursor: "pointer" }} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); if (rect.width > 0) seekPlaybackToRatio((event.clientX - rect.left) / rect.width); }}><span style={{ width: `${playbackPercent}%` }} /></div>
             <button className="icon-button small" aria-label="Play or generate scene voice" title="Play or generate scene voice" onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Volume2 size={16} /></button>
@@ -1792,7 +1967,7 @@ export default function Home() {
                   </div>
                 </div>
               )}
-              {selected.ttsAudioUrl && (
+              {showCaptions && (
                 <div>
                   <div className="field-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span>Captions — edit cues</span>
@@ -1809,8 +1984,24 @@ export default function Home() {
                       ))}
                     </div>
                   ) : (
-                    <p className="muted-small">No timed captions yet — use + to add a cue manually, or regenerate the voice.</p>
+                    <p className="muted-small">{selected.ttsAudioUrl ? "No timed captions yet — use + to add a cue manually, or regenerate the voice." : "Generate the scene voice to get timed cues, or add cues manually."}</p>
                   )}
+                  <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
+                    <label>Position
+                      <select className="studio-select" value={selected.captionPosition || "bottom"} onChange={(e) => updateSelected({ captionPosition: e.target.value as "bottom" | "top" })}>
+                        <option value="bottom">Bottom</option><option value="top">Top</option>
+                      </select>
+                    </label>
+                    <label>Size
+                      <select className="studio-select" value={selected.captionSize || "md"} onChange={(e) => updateSelected({ captionSize: e.target.value as "sm" | "md" | "lg" })}>
+                        <option value="sm">Small</option><option value="md">Medium</option><option value="lg">Large</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                    <input type="checkbox" checked={Boolean(selected.captionKaraoke)} onChange={(e) => updateSelected({ captionKaraoke: e.target.checked })} />
+                    Highlight each spoken word
+                  </label>
                 </div>
               )}
               {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
@@ -1876,6 +2067,24 @@ export default function Home() {
                   <label className="field-label">Opacity ({Math.round((activeLayer.opacity ?? 1) * 100)}%)
                     <input type="range" min={10} max={100} value={Math.round((activeLayer.opacity ?? 1) * 100)} onChange={(e) => updateSceneLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })} />
                   </label>
+                  <label className="field-label">Entrance animation
+                    <select className="studio-select" value={activeLayer.animation || "none"} onChange={(e) => updateSceneLayer(activeLayer.id, { animation: e.target.value as SceneLayerAnimation })}>
+                      <option value="none">None (visible immediately)</option>
+                      <option value="fade">Fade in</option>
+                      <option value="slide">Slide up</option>
+                      <option value="zoom">Zoom in</option>
+                    </select>
+                  </label>
+                  {activeLayer.animation && activeLayer.animation !== "none" && (
+                    <>
+                      <label className="field-label">Animation delay ({activeLayer.animationDelayMs ?? 0} ms)
+                        <input type="range" min={0} max={3000} step={100} value={activeLayer.animationDelayMs ?? 0} onChange={(e) => updateSceneLayer(activeLayer.id, { animationDelayMs: Number(e.target.value) })} />
+                      </label>
+                      <label className="field-label">Animation duration ({activeLayer.animationDurationMs ?? 600} ms)
+                        <input type="range" min={200} max={2500} step={100} value={activeLayer.animationDurationMs ?? 600} onChange={(e) => updateSceneLayer(activeLayer.id, { animationDurationMs: Number(e.target.value) })} />
+                      </label>
+                    </>
+                  )}
                   {activeLayer.kind === "text" && (
                     <>
                       <label className="field-label">Layer text</label>
@@ -2047,11 +2256,20 @@ export default function Home() {
                 </select>
               </label>
             </div>
+            {exportError && (
+              <div role="alert" style={{ marginTop: 12, border: "1px solid #e7b4b4", background: "#fff3f3", borderRadius: 12, padding: "10px 12px", display: "grid", gap: 6 }}>
+                <strong style={{ color: "#8f2f2f", fontSize: 13 }}>Last render failed</strong>
+                <span style={{ color: "#6b3b3b", fontSize: 12, overflowWrap: "anywhere" }}>{exportError}</span>
+                <button type="button" className="beautify-button" style={{ justifySelf: "start", height: 32 }} onClick={() => void exportVideo()}>Retry render</button>
+              </div>
+            )}
             <div className="export-hub-actions">
               <button className="beautify-button" style={{ width: "100%", height: 42 }} onClick={() => void exportVideo()}><Film size={16} /> Render & Download MP4 ({aspectRatio} · {exportQuality})</button>
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
+                <button onClick={downloadVtt}><Captions size={14} /> Subtitles (.VTT)</button>
+                <button onClick={downloadYouTubePack}><Share2 size={14} /> YouTube chapters + description</button>
                 <button onClick={downloadProject}><Download size={14} /> Backup (.lecture.json)</button>
                 <button onClick={() => { setShowExportModal(false); setShowBridgeModal(true); }}><Bot size={14} /> ChatGPT Bridge API</button>
               </div>

@@ -83,7 +83,7 @@ async function waitForRender(renderId, waitSeconds) {
 
 const server = new McpServer({
   name: "lecture-video-studio",
-  version: "1.1.0"
+  version: "1.2.0"
 });
 
 server.registerTool(
@@ -264,6 +264,58 @@ server.registerTool(
     inputSchema: { limit: z.number().int().min(1).max(500).optional().default(100) }
   },
   async ({ limit = 100 }) => textResult(await bridgeFetch(`/api/bridge/logs?limit=${limit}`))
+);
+
+server.registerTool(
+  "studio_health",
+  {
+    description: "Check that the Lecture Studio host is reachable and healthy. No bridge key is needed for this liveness probe.",
+    inputSchema: {}
+  },
+  async () => {
+    const response = await fetch(`${BASE_URL}/api/health`, { signal: AbortSignal.timeout(15_000) });
+    const text = await response.text();
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
+    if (!response.ok) throw new Error(`Health check failed (HTTP ${response.status}): ${text.slice(0, 300)}`);
+    return textResult({ baseUrl: BASE_URL, ...(parsed || { status: "ok" }) });
+  }
+);
+
+server.registerTool(
+  "studio_update_scene",
+  {
+    description: "Edit one scene in an existing project without resending the whole project. Fetches the project, merges `patch` into the scene matched by sceneId or sceneIndex, validates through PATCH, and returns the updated scene.",
+    inputSchema: {
+      projectId: z.string().min(1),
+      sceneId: z.union([z.string(), z.number()]).optional(),
+      sceneIndex: z.number().int().min(0).max(119).optional(),
+      patch: z.record(z.string(), z.unknown())
+    }
+  },
+  async ({ projectId, sceneId, sceneIndex, patch }) => {
+    const record = await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}`);
+    const scenes = Array.isArray(record?.project?.scenes) ? record.project.scenes : [];
+    if (!scenes.length) throw new Error("This project has no scenes.");
+    let index = -1;
+    if (sceneId !== undefined) index = scenes.findIndex((scene) => String(scene.id) === String(sceneId));
+    if (index < 0 && sceneIndex !== undefined) index = sceneIndex;
+    if (index < 0 || index >= scenes.length) {
+      throw new Error(`Scene not found. Provide a valid sceneId or sceneIndex between 0 and ${scenes.length - 1}.`);
+    }
+    const merged = scenes.map((scene, sceneIdx) => sceneIdx === index ? { ...scene, ...patch } : scene);
+    const updated = await bridgeFetch(`/api/bridge/projects/${encodeURIComponent(projectId)}`, {
+      method: "PATCH",
+      body: { scenes: merged }
+    });
+    return textResult({
+      projectId,
+      sceneIndex: index,
+      sceneId: updated.project.scenes[index]?.id,
+      scenesCount: updated.scenesCount,
+      scene: updated.project.scenes[index]
+    });
+  }
 );
 
 server.registerTool(
