@@ -1218,30 +1218,37 @@ export default function Home() {
     setTtsBusy(true);
     let okCount = 0;
     try {
-      for (const scene of scenes) {
-        if (!scene.description.trim()) continue;
-        if (onlyMissing && scene.ttsAudioUrl) continue;
-        const res = await fetch("/api/video/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: scene.description, voice: scene.narrationVoice ?? selectedVoice, rate: scene.narrationRate ?? selectedRate, pitch: scene.narrationPitch ?? selectedPitch })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
-        const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
-        setScenes(current => current.map(s => s.id === scene.id ? {
-          ...s,
-          ttsAudioId: data.ttsAudioId,
-          ttsAudioUrl: data.audioDataUrl && data.audioDataUrl.length < 400_000 ? data.audioDataUrl : data.audioUrl,
-          ttsVoice: data.voice,
-          narrationVoice: scene.narrationVoice ?? selectedVoice,
-          narrationRate: scene.narrationRate ?? selectedRate,
-          narrationPitch: scene.narrationPitch ?? selectedPitch,
-          audioDurationSec: data.durationSeconds,
-          captions: data.captions,
-          duration: syncedDuration
-        } : s));
-        okCount += 1;
+      const targets = scenes.filter((scene) => scene.description.trim() && !(onlyMissing && scene.ttsAudioUrl));
+      for (let batchStart = 0; batchStart < targets.length; batchStart += 4) {
+        const batch = targets.slice(batchStart, batchStart + 4);
+        const results = await Promise.allSettled(batch.map(async (scene) => {
+          const res = await fetch("/api/video/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: scene.description, voice: scene.narrationVoice ?? selectedVoice, rate: scene.narrationRate ?? selectedRate, pitch: scene.narrationPitch ?? selectedPitch })
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data) throw new Error(data?.error || `Voice failed on "${scene.title}"`);
+          return { scene, data };
+        }));
+        for (const result of results) {
+          if (result.status !== "fulfilled") throw result.reason instanceof Error ? result.reason : new Error("Voice generation failed.");
+          const { scene, data } = result.value;
+          const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
+          setScenes(current => current.map(s => s.id === scene.id ? {
+            ...s,
+            ttsAudioId: data.ttsAudioId,
+            ttsAudioUrl: data.audioDataUrl && data.audioDataUrl.length < 400_000 ? data.audioDataUrl : data.audioUrl,
+            ttsVoice: data.voice,
+            narrationVoice: scene.narrationVoice ?? selectedVoice,
+            narrationRate: scene.narrationRate ?? selectedRate,
+            narrationPitch: scene.narrationPitch ?? selectedPitch,
+            audioDurationSec: data.durationSeconds,
+            captions: data.captions,
+            duration: syncedDuration
+          } : s));
+          okCount += 1;
+        }
       }
       if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
     } catch (err) {

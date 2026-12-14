@@ -96,7 +96,7 @@ async function runPool<T>(items: T[], concurrency: number, worker: (item: T, ind
   await Promise.all(runners);
 }
 
-async function summarizeLongLecture(text: string, warnings: string[]): Promise<{ condensed: string; provider: string }> {
+async function summarizeLongLecture(text: string, warnings: string[], deadlineMs: number): Promise<{ condensed: string; provider: string }> {
   if (text.length <= CHUNK_SIZE) return { condensed: text, provider: "" };
 
   const chunks: string[] = [];
@@ -110,7 +110,7 @@ async function summarizeLongLecture(text: string, warnings: string[]): Promise<{
   const notes: string[] = [];
   let lastProvider = "";
   try {
-    const summarizeDeadline = Date.now() + 50_000;
+    const summarizeDeadline = deadlineMs;
     for (let i = 0; i < chunks.length; i += 1) {
       if (Date.now() > summarizeDeadline) throw new Error("AI summarization deadline exceeded; falling back to local planning.");
       const res = await generateWithFallback({
@@ -147,6 +147,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const lectureWords = lectureText.split(/\s+/).filter(Boolean).length;
     requestedCount = Math.max(requestedCount, Math.min(40, Math.ceil(lectureWords / 220)));
   }
+  const produceStartedAt = Date.now();
   // English-first source priority: an English lecture always produces an
   // English script/narration regardless of the prompt language. Arabic is
   // used when the lecture itself is Arabic (or for an Arabic prompt-only
@@ -160,7 +161,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
 
   let sourceBlock = "";
   if (lectureText) {
-    const summarized = await summarizeLongLecture(lectureText, warnings);
+    const summarized = await summarizeLongLecture(lectureText, warnings, produceStartedAt + 45_000);
     sourceBlock = `LECTURE CONTENT TO COVER COMPLETELY:\n${summarized.condensed}`;
     if (prompt) {
       sourceBlock = `USER DIRECTION:\n${prompt}\n\n${sourceBlock}`;
@@ -288,7 +289,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     warnings.push("Cloudflare Workers AI is not configured; using free stock media instead.");
   }
 
-  const mediaDeadline = Date.now() + 75_000;
+  const mediaDeadline = produceStartedAt + 80_000;
   let mediaDeadlineWarned = false;
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
@@ -356,12 +357,15 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   const autoVoice = options.autoVoice !== false;
+  const voiceDeadline = produceStartedAt + 105_000;
+  let voiceBudgetSkipped = 0;
   if (autoVoice) {
     let ttsFailures = 0;
     let firstTtsError = "";
     let embeddedAudioChars = 0;
     await runPool(draftScenes, 2, async (scene) => {
       try {
+        if (Date.now() > voiceDeadline) { voiceBudgetSkipped += 1; return; }
         const tts = await synthesizeSpeech({
           text: scene.description,
           voice: options.voice || "auto",
@@ -390,6 +394,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     });
     if (ttsFailures > 0) {
       warnings.push(`Automatic voice synthesis failed for ${ttsFailures} of ${draftScenes.length} scenes (${firstTtsError}); estimated timings were kept.`);
+    }
+    if (voiceBudgetSkipped > 0) {
+      warnings.push(`Voice generation stopped at the time budget for ${voiceBudgetSkipped} of ${draftScenes.length} scenes; use "Voice all scenes" in the editor to finish them.`);
     }
   }
 
