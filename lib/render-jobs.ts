@@ -111,7 +111,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
   const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
-  const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper"];
+  const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"];
 
   for (const scene of project.scenes) {
     if (!Number.isSafeInteger(scene?.id) || sceneIds.has(Number(scene.id))) {
@@ -189,6 +189,8 @@ export function validateProjectPayload(project: Record<string, any>) {
     }
 
     scene.captionPosition = ["bottom", "top"].includes(String(scene.captionPosition)) ? scene.captionPosition : undefined;
+    scene.captionStyle = ["pill", "big"].includes(String(scene.captionStyle)) ? scene.captionStyle : undefined;
+    if (scene.captionStyle === undefined) delete scene.captionStyle;
     scene.captionSize = ["sm", "md", "lg"].includes(String(scene.captionSize)) ? scene.captionSize : undefined;
     scene.captionKaraoke = typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined;
     if (scene.captionPosition === undefined) delete scene.captionPosition;

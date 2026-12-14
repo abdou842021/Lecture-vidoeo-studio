@@ -20,6 +20,9 @@ const BACKGROUNDS: Record<string, { bg: string; ink: string; subInk: string }> =
   blue: { bg: "linear-gradient(135deg, #1b3b82 0%, #2d5eb8 58%, #4b83d6 100%)", ink: "#ffffff", subInk: "#dceaff" },
   light: { bg: "linear-gradient(135deg, #f6f8fc 0%, #e4ecf9 60%, #cfddf4 100%)", ink: "#1b2c47", subInk: "#3f577a" },
   dark: { bg: "linear-gradient(135deg, #161b24 0%, #232b38 60%, #0f141d 100%)", ink: "#f5f7fb", subInk: "#c2ccdc" },
+  teal: { bg: "linear-gradient(135deg, #0f766e 0%, #14b8a6 58%, #2dd4bf 100%)", ink: "#ffffff", subInk: "#ccfbf1" },
+  purple: { bg: "linear-gradient(135deg, #4c1d95 0%, #6d28d9 58%, #7c3aed 100%)", ink: "#ffffff", subInk: "#ede9fe" },
+  board: { bg: "linear-gradient(135deg, #fdfdf8 0%, #f4f6ec 58%, #e8eedd 100%)", ink: "#1e293b", subInk: "#dc2626" },
   paper: { bg: "linear-gradient(135deg, #f8f3e6 0%, #f3ecd9 58%, #ead9bd 100%)", ink: "#1c2430", subInk: "#b91c1c" }
 };
 
@@ -86,6 +89,20 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
         transform: mediaTransform
       }}
     />
+  );
+};
+
+const HighlightedText: React.FC<{ text: string; title: string; accent: string }> = ({ text, title, accent }) => {
+  const keywords = new Set(title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/).filter((w) => w.length >= 4));
+  if (!keywords.size) return <>{text}</>;
+  return (
+    <>
+      {text.split(/(\s+)/).map((part, i) =>
+        keywords.has(part.trim().toLowerCase().replace(/[^\p{L}\p{N}-]/gu, ""))
+          ? <span key={i} style={{ color: accent, fontWeight: 800 }}>{part}</span>
+          : <span key={i}>{part}</span>
+      )}
+    </>
   );
 };
 
@@ -555,16 +572,22 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const kbProgress = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [0, 1], {
     extrapolateRight: "clamp"
   });
+  // Step-synced motion: within each narration step the image gently
+  // zooms/pans (triangle wave clipped per step, no jump at boundaries),
+  // so the picture visibly moves with each point being explained.
+  const stepCountForMotion = Math.max(1, Math.min(4, scene.bullets.length));
+  const stepPhase = (kbProgress * stepCountForMotion) % 1;
+  const stepWave = 1 - Math.abs(1 - 2 * stepPhase);
   const mediaMotion = scene.mediaMotion ?? "zoom-in";
-  const mediaTransform = mediaMotion === "zoom-out"
-    ? `scale(${1.07 - 0.07 * kbProgress})`
-    : mediaMotion === "pan-left"
-      ? `scale(1.08) translateX(${2 - 4 * kbProgress}%)`
-      : mediaMotion === "pan-right"
-        ? `scale(1.08) translateX(${-2 + 4 * kbProgress}%)`
-        : mediaMotion === "none"
-          ? "scale(1)"
-          : `scale(${1 + 0.07 * kbProgress})`;
+  const mediaTransform = mediaMotion === "none"
+    ? "scale(1)"
+    : mediaMotion === "zoom-out"
+      ? `scale(${1.07 - 0.07 * stepWave})`
+      : mediaMotion === "pan-left"
+        ? `scale(1.08) translateX(${2 - 4 * stepWave}%)`
+        : mediaMotion === "pan-right"
+          ? `scale(1.08) translateX(${-2 + 4 * stepWave}%)`
+          : `scale(${1 + 0.07 * stepWave})`;
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
@@ -706,7 +729,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>●</span>
-                    <span>{item}</span>
+                    <HighlightedText text={item} title={scene.title} accent={accent} />
                   </div>
                 );
               })}
@@ -780,7 +803,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                   }}
                 >
                   <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
-                  <span>{item}</span>
+                  <HighlightedText text={item} title={scene.title} accent={accent} />
                 </div>
               );
             })}
@@ -825,7 +848,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
-                    <span>{item}</span>
+                    <HighlightedText text={item} title={scene.title} accent={accent} />
                   </div>
                 );
               })}
@@ -892,7 +915,45 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         return <div key={layer.id} style={{ ...layerStyle, height: 90, borderRadius: 18, background: layer.color ?? accent }} />;
       })}
 
-      {captionCue ? (
+      {captionCue && scene.captionStyle === "big" ? (
+        <div
+          dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}
+          style={{
+            position: "absolute",
+            left: "6%",
+            right: "6%",
+            bottom: portrait ? "20%" : "21%",
+            zIndex: 4,
+            textAlign: "center",
+            pointerEvents: "none"
+          }}
+        >
+          <div
+            style={{
+              color: "#ffffff",
+              fontSize: (portrait ? 40 : 48) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1),
+              fontWeight: 800,
+              lineHeight: 1.25,
+              textShadow: "0 4px 24px rgba(0,0,0,0.55)"
+            }}
+          >
+            {scene.captionKaraoke
+              ? (() => {
+                  const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
+                  let wordIndex = -1;
+                  return captionCue.text.split(/(\s+)/).map((part, index) => {
+                    if (!part.trim()) return part;
+                    wordIndex += 1;
+                    if (wordIndex > activeWord) return <span key={index} style={{ opacity: 0.28 }}>{part}</span>;
+                    return wordIndex === activeWord
+                      ? <span key={index} style={{ color: accent, textShadow: `0 0 22px ${accent}88`, display: "inline-block", transform: "scale(1.12) translateY(-2px)", marginInline: "0.12em" }}>{part}</span>
+                      : <span key={index}>{part}</span>;
+                  });
+                })()
+              : captionCue.text}
+          </div>
+        </div>
+      ) : captionCue ? (
         <div
           dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}
           style={{

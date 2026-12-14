@@ -42,7 +42,7 @@ export type VideoScene = {
   visualKind: VisualKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
-  background?: "navy" | "blue" | "light" | "dark" | "paper";
+  background?: "navy" | "blue" | "light" | "dark" | "paper" | "teal" | "purple" | "board";
   accent?: string;
   overlayOpacity?: number;
   fontScale?: "sm" | "md" | "lg" | "xl";
@@ -59,6 +59,7 @@ export type VideoScene = {
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
+  captionStyle?: "pill" | "big";
   showCaptions?: boolean;
   narrationVolume?: number;
   audioFadeInSec?: number;

@@ -37,7 +37,7 @@ function toVideoScene(scene, index, showCaptions = true) {
   const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))
     ? String(scene.layout)
     : undefined;
-  const background = ["navy", "blue", "light", "dark", "paper"].includes(String(scene.background)) ? String(scene.background) : "navy";
+  const background = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(scene.background)) ? String(scene.background) : "navy";
   const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
   const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
     ? scene.accentColor
@@ -107,6 +107,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     captionPosition: ["bottom", "top"].includes(String(scene.captionPosition)) ? String(scene.captionPosition) : undefined,
     captionSize: ["sm", "md", "lg"].includes(String(scene.captionSize)) ? String(scene.captionSize) : undefined,
     captionKaraoke: typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined,
+    captionStyle: ["pill", "big"].includes(String(scene.captionStyle)) ? String(scene.captionStyle) : undefined,
     showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
     audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,

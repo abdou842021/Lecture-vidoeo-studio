@@ -30,6 +30,7 @@ export type ProducedScene = {
   mediaQuery?: string;
   mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
   captionKaraoke?: boolean;
+  captionStyle?: "pill" | "big";
   assetName?: string;
   assetUrl?: string;
   assetSourceUrl?: string;
@@ -72,7 +73,7 @@ const CHUNK_SIZE = 18_000;
 const MAX_CHUNKS = 12;
 const ALLOWED_KINDS = new Set<ProducedSceneKind>(["title", "text", "diagram", "image", "video", "caption"]);
 const ALLOWED_LAYOUTS = new Set<ProducedSceneLayout>(["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"]);
-const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
+const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"]);
 const ALLOWED_TRANSITIONS = new Set<ProducedTransition>(["fade", "slide", "zoom", "wipe", "none"]);
 
 function formatDuration(totalSeconds: number): string {
@@ -191,7 +192,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "background (one of: navy, blue, light, dark), " +
     "transition (one of: fade, slide, zoom, wipe). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
-    " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media.";
+    " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
 
   let providerName = "";
   let modelName = "";
@@ -279,6 +280,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       transition: styledTransition,
       mediaQuery,
       mediaMotion: styledMediaMotion,
+      captionStyle: "big" as const,
       preferredMedia,
       imagePrompt
     };

@@ -268,6 +268,8 @@ export function buildLocalStoryboard(
               ? "split-media"
               : "recap-checklist";
 
+    const backgroundFor = isFirst ? "navy" : isComparison ? "purple" : isTimeline ? "teal" : isDefinition ? "paper" : isExample ? "teal" : isDiagram ? backgrounds[index % 3] : isLast ? "dark" : backgrounds[index % backgrounds.length];
+
     return {
       title,
       duration: formatDuration(wordCount(description) / 2.2 + 1),
@@ -277,7 +279,7 @@ export function buildLocalStoryboard(
       visualText: clip(segment.heading || firstSentence, 160),
       description,
       bullets,
-      background: backgrounds[index % backgrounds.length],
+      background: backgroundFor,
       transition: transitions[index % transitions.length],
       mediaQuery: mediaQueryFor(title, firstSentence),
       preferredMedia: "image" as const

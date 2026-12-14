@@ -87,6 +87,7 @@ type Scene = {
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
+  captionStyle?: "pill" | "big";
   showCaptions?: boolean;
   badge?: string;
   background: string;
@@ -134,13 +135,14 @@ const CANVA_TEMPLATES: Array<{
   { key: "diagram-visual", layout: "diagram-visual", name: "Diagram & Process", hint: "Flowchart, comparison, timeline, or cards", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad" },
   { key: "quote-spotlight", layout: "quote-spotlight", name: "Rule / Quote Card", hint: "Spotlight card for formulas & definitions", kind: "caption", background: "dark", accentColor: "#f2bd68" },
   { key: "recap-checklist", layout: "recap-checklist", name: "Recap Checklist", hint: "Numbered check-badges for lesson summary", kind: "text", background: "navy", accentColor: "#55c7ad" },
-  { key: "shorts-hook", layout: "hero-title", name: "Shorts / Reels Hook", hint: "Vertical-first opening hook — pair with 9:16, fast zoom-in", kind: "title", background: "dark", accentColor: "#f472b6", transition: "zoom", duration: "00:06", mediaMotion: "zoom-in" },
+  { key: "shorts-hook", layout: "hero-title", name: "Shorts / Reels Hook", hint: "Vertical-first opening hook — pair with 9:16, fast zoom-in", kind: "title", background: "purple", accentColor: "#f472b6", transition: "zoom", duration: "00:06", mediaMotion: "zoom-in" },
   { key: "youtube-lesson", layout: "split-media", name: "YouTube Lesson Scene", hint: "Photo with slow zoom + bullets — classic explainer scene", kind: "image", background: "navy", accentColor: "#38bdf8", transition: "slide", mediaMotion: "zoom-in" },
   { key: "process-story", layout: "diagram-visual", name: "Process Story", hint: "Step-by-step flowchart revealed with the narration", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad", transition: "slide", duration: "00:20" },
   { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" },
   { key: "term-spotlight", layout: "quote-spotlight", name: "Term Spotlight", hint: "One important word big and centered, with definition bullets", kind: "caption", badge: "KEY TERM", background: "paper", accentColor: "#f2bd68", transition: "zoom", visualText: "Your Term Here", bullets: ["Definition: write the simple meaning here", "Example: one everyday example", "Remember: one short memory clue"], captionKaraoke: true, duration: "00:10" },
   { key: "term-vs-example", layout: "diagram-visual", name: "Term vs Example", hint: "Comparison diagram: the term beside a real-life example", kind: "diagram", diagramType: "comparison", background: "blue", accentColor: "#38bdf8", transition: "slide", visualText: "Term vs Example", bullets: ["Term: write the word", "Meaning: one simple definition", "Example: a real-life case", "Example: another quick case"], duration: "00:18" },
-  { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" }
+  { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" },
+  { key: "whiteboard-lesson", layout: "diagram-visual", name: "Whiteboard Lesson", hint: "Marker-board style for rules and worked examples", kind: "diagram", diagramType: "flowchart", background: "board", accentColor: "#dc2626", transition: "slide", visualText: "Whiteboard Lesson", bullets: ["Rule: write the rule here", "Example: work it step by step", "Check: why it works"], duration: "00:18", badge: "LESSON" }
 ];
 
 const VOICE_OPTIONS = [
@@ -223,6 +225,16 @@ function activeWordIndexAt(text: string, startMs: number, endMs: number, current
   return words.length - 1;
 }
 
+function highlightTerm(text: string, title: string, accent: string) {
+  const keywords = new Set(title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/).filter((w) => w.length >= 4));
+  if (!keywords.size) return text;
+  return text.split(/(\s+)/).map((part, i) =>
+    keywords.has(part.trim().toLowerCase().replace(/[^\p{L}\p{N}-]/gu, ""))
+      ? <span key={i} style={{ color: accent, fontWeight: 800 }}>{part}</span>
+      : <span key={i}>{part}</span>
+  );
+}
+
 function kineticWords(text: string, accent: string) {
   const words = text.split(/\s+/).filter(Boolean);
   const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
@@ -233,7 +245,7 @@ function kineticWords(text: string, accent: string) {
   ));
 }
 
-function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, accent: string) {
+function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, accent: string, dimFuture = false) {
   const activeIndex = activeWordIndexAt(text, cue.startMs, cue.endMs, currentMs);
   const parts = text.split(/(\s+)/);
   let wordIndex = -1;
@@ -241,7 +253,9 @@ function captionWithHighlight(text: string, cue: CaptionCue, currentMs: number, 
     if (!part.trim()) return part;
     wordIndex += 1;
     return wordIndex === activeIndex
-      ? <span key={index} style={{ color: accent, display: "inline-block", transform: "scale(1.06)", marginInline: "0.18em" }}>{part}</span>
+      ? <span key={index} style={{ color: accent, display: "inline-block", transform: "scale(1.1)", marginInline: "0.12em" }}>{part}</span>
+      : dimFuture && wordIndex > activeIndex
+        ? <span key={index} style={{ opacity: 0.28 }}>{part}</span>
       : <span key={index}>{part}</span>;
   });
 }
@@ -1972,7 +1986,7 @@ export default function Home() {
               ))}
               {selected.badge && <div className="scene-badge" style={{ background: accent }}>{selected.badge.toUpperCase()}</div>}
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
-                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
+                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />
               )}
               {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
                 <video src={selected.assetUrl} muted loop playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
@@ -1990,13 +2004,13 @@ export default function Home() {
                     <ul className="canvas-bullets">
                       {selectedBullets.slice(0, 3).map((b, i) => (
                         <li key={i} className={playing && i === liveActiveStep ? "active-step" : ""} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}>
-                          <b style={{ color: accent }}>●</b> {b}
+                          <b style={{ color: accent }}>●</b> {highlightTerm(b, selected?.title || "", accent)}
                         </li>
                       ))}
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
+                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />}
                   </div>
                 </div>
               ) : (
@@ -2090,11 +2104,11 @@ export default function Home() {
                   )}
                   {activeCaptionText && (
                     <div
-                      className={`canvas-caption-preview${selected?.captionPosition === "top" ? " caption-top" : ""}`}
+                      className={`canvas-caption-preview${selected?.captionPosition === "top" ? " caption-top" : ""}${selected?.captionStyle === "big" ? " big-caption" : ""}`}
                       style={{ fontSize: selected?.captionSize === "sm" ? "clamp(9px,0.95vw,12px)" : selected?.captionSize === "lg" ? "clamp(12px,1.35vw,17px)" : undefined }}
                     >
                       {selected?.captionKaraoke && activeCaptionCue
-                        ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent)
+                        ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent, selected?.captionStyle === "big")
                         : activeCaptionText}
                     </div>
                   )}
@@ -2103,11 +2117,11 @@ export default function Home() {
               )}
               {resolvedLayout === "split-media" && selected?.assetUrl && activeCaptionText && (
                 <div
-                  className={`canvas-caption-split${selected?.captionPosition === "top" ? " caption-top" : ""}`}
+                  className={`canvas-caption-split${selected?.captionPosition === "top" ? " caption-top" : ""}${selected?.captionStyle === "big" ? " big-caption" : ""}`}
                   style={{ fontSize: selected?.captionSize === "sm" ? "clamp(9px,0.95vw,12px)" : selected?.captionSize === "lg" ? "clamp(12px,1.3vw,16px)" : undefined }}
                 >
                   {selected?.captionKaraoke && activeCaptionCue
-                    ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent)
+                    ? captionWithHighlight(activeCaptionText, activeCaptionCue, liveAudioMs, accent, selected?.captionStyle === "big")
                     : activeCaptionText}
                 </div>
               )}
@@ -2188,7 +2202,7 @@ export default function Home() {
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Background
                   <select className="studio-select" value={selected.background || "navy"} onChange={(e) => updateSelected({ background: e.target.value })}>
-                    <option value="navy">Navy gradient</option><option value="blue">Blue gradient</option><option value="light">Light</option><option value="dark">Dark</option><option value="paper">Paper (cream)</option>
+                    <option value="navy">Navy gradient</option><option value="blue">Blue gradient</option><option value="light">Light</option><option value="dark">Dark</option><option value="paper">Paper (cream)</option><option value="teal">Teal bold</option><option value="purple">Purple bold</option><option value="board">Whiteboard</option>
                   </select>
                 </label>
                 <label>Text align
@@ -2302,6 +2316,11 @@ export default function Home() {
                       </select>
                     </label>
                   </div>
+                  <label className="field-label">Caption style
+                    <select className="studio-select" value={selected.captionStyle || "pill"} onChange={(e) => updateSelected({ captionStyle: e.target.value as Scene["captionStyle"] })}>
+                      <option value="pill">Pill (bottom bar)</option><option value="big">Big center words</option>
+                    </select>
+                  </label>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
                     <input type="checkbox" checked={Boolean(selected.captionKaraoke)} onChange={(e) => updateSelected({ captionKaraoke: e.target.checked })} />
                     Highlight each spoken word
