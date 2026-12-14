@@ -146,9 +146,18 @@ export default function DocumentReader({
     }
   }
 
+  function confirmOverwriteEdits(action: string): boolean {
+    const merged = docs.length ? mergeDocuments(docs, false) : "";
+    if (editableText.trim() && editableText !== merged) {
+      return window.confirm(`Your manual edits in the text box will be replaced when you ${action}. Continue?`);
+    }
+    return true;
+  }
+
   function moveDoc(index: number, delta: -1 | 1) {
     const target = index + delta;
     if (target < 0 || target >= docs.length) return;
+    if (!confirmOverwriteEdits("reorder documents")) return;
     const next = [...docs];
     [next[index], next[target]] = [next[target], next[index]];
     setDocs(next);
@@ -156,6 +165,7 @@ export default function DocumentReader({
   }
 
   function removeDoc(id: string) {
+    if (!confirmOverwriteEdits("remove a document")) return;
     const next = docs.filter((d) => d.id !== id);
     setDocs(next);
     setEditableText(next.length ? mergeDocuments(next, false) : "");
@@ -163,6 +173,7 @@ export default function DocumentReader({
 
   function applyMerge(cleanDuplicates: boolean) {
     if (!docs.length) return;
+    if (!confirmOverwriteEdits(cleanDuplicates ? "merge and clean duplicates" : "merge documents")) return;
     setEditableText(mergeDocuments(docs, cleanDuplicates));
   }
 

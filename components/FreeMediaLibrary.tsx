@@ -148,8 +148,9 @@ export default function FreeMediaLibrary({
                 <strong title={asset.title}>{asset.title}</strong>
                 <small>{asset.provider}{asset.author ? <> · {asset.authorUrl ? <a href={asset.authorUrl} target="_blank" rel="noreferrer">{asset.author}</a> : asset.author}</> : ""}</small>
                 <small>{asset.license || "Review source license"}</small>
+                {!isRenderableAssetUrl(asset.mediaUrl) && <small style={{ color: "#b45309" }}>Preview only — host not renderable into MP4</small>}
                 <div>
-                  <button type="button" disabled={!isRenderableAssetUrl(asset.mediaUrl)} title={isRenderableAssetUrl(asset.mediaUrl) ? undefined : "This host cannot be rendered into the MP4 export — preview only"} onClick={() => selectAsset(asset)}>{isRenderableAssetUrl(asset.mediaUrl) ? "Add to scene" : "Preview only"}</button>
+                  <button type="button" title={isRenderableAssetUrl(asset.mediaUrl) ? undefined : "Preview works, but this host cannot be rendered into the MP4 export"} onClick={() => selectAsset(asset)}>Add to scene</button>
                   <a href={asset.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Source</a>
                 </div>
               </div>

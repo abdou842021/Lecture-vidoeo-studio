@@ -79,6 +79,7 @@ export async function POST(request: NextRequest) {
         captionPosition: ["bottom", "top"].includes(raw?.captionPosition) ? raw.captionPosition : undefined,
         captionSize: ["sm", "md", "lg"].includes(raw?.captionSize) ? raw.captionSize : undefined,
         captionKaraoke: typeof raw?.captionKaraoke === "boolean" ? raw.captionKaraoke : undefined,
+        showCaptions: typeof raw?.showCaptions === "boolean" ? raw.showCaptions : undefined,
         mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"].includes(raw?.mediaMotion) ? raw.mediaMotion : undefined
       }));
 

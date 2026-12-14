@@ -86,6 +86,7 @@ type Scene = {
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
+  showCaptions?: boolean;
   background: string;
   transition: TransitionKind;
 };
@@ -408,7 +409,7 @@ export default function Home() {
     (selected?.kind === "diagram" ? "diagram-visual" : selected?.kind === "title" ? "hero-title" : selected?.assetUrl ? "split-media" : "fullscreen-cinematic");
 
   const activeCaptionCue = useMemo(() => {
-    if (!showCaptions || !selected) return null;
+    if (!showCaptions || !selected || selected.showCaptions === false) return null;
     if (selected.captions && selected.captions.length > 0) {
       let currentCue = selected.captions[0];
       for (const cue of selected.captions) {
@@ -518,6 +519,7 @@ export default function Home() {
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Failed to load bridge project.");
     } finally {
+      setHydrated(true);
       setBridgeBusy(false);
     }
   }
@@ -528,7 +530,6 @@ export default function Home() {
     const bridgeToken = params.get("token");
     if (bridgeId && bridgeToken) {
       void loadBridgeProject(bridgeId, bridgeToken);
-      setHydrated(true);
       setSaveStatus("saved");
       return;
     }
@@ -581,6 +582,18 @@ export default function Home() {
     } catch { /* Ignore invalid local draft. */ }
     setHydrated(true);
     setSaveStatus("saved");
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "lecture-studio-projects-v2" || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as { items?: SavedProjectRecord[] };
+        if (Array.isArray(parsed.items)) setProjects(parsed.items);
+      } catch { /* ignore malformed cross-tab update */ }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   useEffect(() => {
@@ -1035,6 +1048,7 @@ export default function Home() {
     }
     updateSelected({
       layout: tpl.layout,
+      background: tpl.background,
       kind: selected.assetUrl && tpl.kind === "image" ? selected.kind : tpl.kind,
       ...(tpl.diagramType ? { diagramType: tpl.diagramType } : {}),
       ...(tpl.transition ? { transition: tpl.transition } : {}),
@@ -1063,6 +1077,7 @@ export default function Home() {
 
     const firstScene: Scene = { ...selected, title: `${selected.title} (1)`, duration: formatDuration(secA), description: partA, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
     const secondScene: Scene = { ...selected, id: newId, title: `${selected.title} (2)`, duration: formatDuration(secB), description: partB, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined };
+    if (localMediaFiles[selected.id]) setLocalMediaFiles(current => ({ ...current, [newId]: localMediaFiles[selected.id] }));
     const next = [...scenes];
     next.splice(activeIndex, 1, firstScene, secondScene);
     commit(next);
@@ -1130,6 +1145,8 @@ export default function Home() {
     if (!selected) return;
     const id = Math.max(...scenes.map((scene) => scene.id)) + 1;
     const copy = { ...selected, id, title: `${selected.title} copy` };
+    if (localMediaFiles[selected.id]) setLocalMediaFiles(current => ({ ...current, [id]: localMediaFiles[selected.id] }));
+    if (localAudioFiles[selected.id]) setLocalAudioFiles(current => ({ ...current, [id]: localAudioFiles[selected.id] }));
     const next = [...scenes];
     next.splice(activeIndex + 1, 0, copy);
     commit(next);
@@ -1776,15 +1793,23 @@ export default function Home() {
 
   function handleLayerImage(file?: File) {
     if (!file || !selected) return;
-    const url = URL.createObjectURL(file);
-    if (editingLayerId !== null) {
-      updateSceneLayer(editingLayerId, { kind: "image", assetUrl: url, assetName: file.name });
-    } else {
-      const id = Math.max(0, ...(selected.layers ?? []).map((layer) => layer.id)) + 1;
-      updateSelected({ layers: [...(selected.layers ?? []), { id, kind: "image", x: 55, y: 12, width: 35, assetUrl: url, assetName: file.name, opacity: 1 }] });
-      setActiveLayerId(id);
-    }
-    setEditingLayerId(null);
+    if (file.size > 2_500_000) { setNotice("Layer image is larger than 2.5 MB — compress it first (browser storage limit)."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result || "");
+      if (!url.startsWith("data:image/")) { setNotice("Could not read that image file."); return; }
+      if (editingLayerId !== null) {
+        updateSceneLayer(editingLayerId, { kind: "image", assetUrl: url, assetName: file.name });
+      } else {
+        const id = Math.max(0, ...(selected.layers ?? []).map((layer) => layer.id)) + 1;
+        updateSelected({ layers: [...(selected.layers ?? []), { id, kind: "image", x: 55, y: 12, width: 35, assetUrl: url, assetName: file.name, opacity: 1 }] });
+        setActiveLayerId(id);
+      }
+      setEditingLayerId(null);
+      setNotice(`Layer image "${file.name}" attached.`);
+    };
+    reader.onerror = () => setNotice("Could not read that image file.");
+    reader.readAsDataURL(file);
   }
 
   function attachStockAsset(asset: FreeMediaAsset) {
@@ -1809,10 +1834,10 @@ export default function Home() {
   }
 
   function chooseTool(label: string) {
+    if (label === "Templates") { setShowTemplatesModal(true); return; }
+    if (label === "Media") { mediaRef.current?.click(); setActiveTool("Select"); return; }
+    if (label === "Audio") { audioRef.current?.click(); setActiveTool("Select"); return; }
     setActiveTool(label);
-    if (label === "Templates") setShowTemplatesModal(true);
-    if (label === "Media") mediaRef.current?.click();
-    if (label === "Audio") audioRef.current?.click();
     if (label === "Text") addScene("text");
     if (label === "Diagram") addScene("diagram");
     if (label === "Captions") addScene("caption");
@@ -2159,7 +2184,7 @@ export default function Home() {
             <div className="inspector-section">
               <div className="section-label">CONTENT, MEDIA & VOICE</div>
               <label className="field-label">Headline / visual text</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={2} value={selected.visualText} onChange={(event) => updateSelected({ visualText: event.target.value })} />
-              <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean) })} />
+              <label className="field-label">Key bullet points (one per line)</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" rows={3} placeholder="Point 1&#10;Point 2&#10;Point 3" value={(selected.bullets ?? []).join("\n")} onChange={(e) => updateSelected({ bullets: e.target.value.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6) })} />
               <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
               <label className="field-label">Natural neural voice</label>
               <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
@@ -2185,6 +2210,7 @@ export default function Home() {
                 <button onClick={() => { commit(scenes.map(scene => ({ ...scene, narrationVoice: selected.narrationVoice ?? selectedVoice, narrationRate: selected.narrationRate ?? selectedRate, narrationPitch: selected.narrationPitch ?? selectedPitch }))); setNotice("Voice settings applied to all scenes. Existing recordings are preserved; use Regenerate all to apply the new settings to every scene."); }}><Check size={14} />Apply to all scenes</button>
                 <button onClick={() => void voiceAllScenes(false)} disabled={ttsBusy}><AudioLines size={14} />Regenerate all</button>
                 <button onClick={() => updateSelected({ ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} disabled={!selected.ttsAudioUrl && !selected.ttsAudioId}><X size={14} />Remove voice</button>
+                <label className="field-label">Media search query<input className="text-field" value={selected.mediaQuery || ""} placeholder="Keywords for stock search…" onChange={(e) => updateSelected({ mediaQuery: e.target.value })} /></label>
                 <button onClick={() => setShowMediaLibrary(true)}><Library size={14} />Stock media</button>
                 <button onClick={() => void generateAiImageForSelected()} disabled={aiImageBusy}>{aiImageBusy ? <LoaderCircle size={14} className="reader-spin" /> : <WandSparkles size={14} />}AI image</button>
               </div>
@@ -2234,8 +2260,9 @@ export default function Home() {
                   {selected.captions?.length ? (
                     <div style={{ display: "grid", gap: 6, maxHeight: 190, overflow: "auto" }}>
                       {selected.captions.map((cue, idx) => (
-                        <div key={idx} style={{ display: "grid", gridTemplateColumns: "76px 1fr 28px", gap: 6, alignItems: "center" }}>
-                          <span className="muted-small">{formatCueTime(cue.startMs)}–{formatCueTime(cue.endMs)}</span>
+                        <div key={idx} style={{ display: "grid", gridTemplateColumns: "64px 64px 1fr 28px", gap: 6, alignItems: "center" }}>
+                          <input type="number" min={0} step={0.5} className="text-field" aria-label={`Caption ${idx + 1} start seconds`} value={Number((cue.startMs / 1000).toFixed(1))} onChange={(e) => updateSelected({ captions: selected.captions?.map((c, ci) => ci === idx ? { ...c, startMs: Math.max(0, Math.round(Number(e.target.value || 0) * 1000)) } : c) })} />
+                          <input type="number" min={0} step={0.5} className="text-field" aria-label={`Caption ${idx + 1} end seconds`} value={Number((cue.endMs / 1000).toFixed(1))} onChange={(e) => updateSelected({ captions: selected.captions?.map((c, ci) => ci === idx ? { ...c, endMs: Math.max(0, Math.round(Number(e.target.value || 0) * 1000)) } : c) })} />
                           <textarea className="notes-field" rows={1} value={cue.text} aria-label={`Caption cue ${idx + 1}`} onChange={(e) => updateSelected({ captions: selected.captions?.map((c, ci) => ci === idx ? { ...c, text: e.target.value } : c) })} />
                           <button type="button" className="tiny-icon" aria-label="Delete caption cue" onClick={() => updateSelected({ captions: selected.captions?.filter((_, ci) => ci !== idx) })}><X size={13} /></button>
                         </div>
@@ -2260,9 +2287,13 @@ export default function Home() {
                     <input type="checkbox" checked={Boolean(selected.captionKaraoke)} onChange={(e) => updateSelected({ captionKaraoke: e.target.checked })} />
                     Highlight each spoken word
                   </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                    <input type="checkbox" checked={selected.showCaptions !== false} onChange={(e) => updateSelected({ showCaptions: e.target.checked })} />
+                    Show captions on this scene in the video
+                  </label>
                 </div>
               )}
-              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
+              {selected.assetName && <div className="attached-asset"><FileImage size={14} /><span>{selected.assetName}{selected.assetProvider ? ` · ${selected.assetProvider}` : ""}{selected.assetLicense ? ` · ${selected.assetLicense}` : ""}</span><button onClick={() => { if (selected.assetUrl?.startsWith("blob:")) URL.revokeObjectURL(selected.assetUrl); setLocalMediaFiles(current => { const next = { ...current }; delete next[selected.id]; return next; }); updateSelected({ assetName: undefined, assetUrl: undefined, generatedImageId: undefined, assetSourceUrl: undefined, assetProvider: undefined, assetLicense: undefined, assetLicenseUrl: undefined, assetAuthor: undefined }); }} aria-label="Remove attached file"><X size={14} /></button></div>}
             </div>
 
             <div className="inspector-section">
