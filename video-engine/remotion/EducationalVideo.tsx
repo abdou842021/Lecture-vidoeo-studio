@@ -92,6 +92,16 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   );
 };
 
+const darkenHex = (hex: string, factor = 0.68) => {
+  const m = hex.replace("#", "");
+  if (m.length !== 6) return hex;
+  const n = parseInt(m, 16);
+  const r = Math.round(((n >> 16) & 255) * factor);
+  const g = Math.round(((n >> 8) & 255) * factor);
+  const b = Math.round((n & 255) * factor);
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+};
+
 const HighlightedText: React.FC<{ text: string; title: string; accent: string }> = ({ text, title, accent }) => {
   const keywords = new Set(title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/).filter((w) => w.length >= 4));
   if (!keywords.size) return <>{text}</>;
@@ -836,7 +846,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               {scene.bullets[activeStep] ? (
                 <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", boxShadow: "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
                   <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
-                    <HighlightedText text={scene.bullets[activeStep]} title={scene.title} accent={accent} />
+                    <HighlightedText text={scene.bullets[activeStep]} title={scene.title} accent={darkenHex(accent)} />
                   </div>
                 </div>
               ) : null}
