@@ -306,7 +306,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       : "fade";
     const motionStyle = options.motionStyle || "dynamic";
     const styledTransition: ProducedTransition = motionStyle === "calm" ? "fade" : motionStyle === "bold" ? (tr === "fade" ? "zoom" : tr) : tr;
-    const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" ? (motionStyle === "calm" ? "none" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in") : undefined;
+    const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" || kind === "video" ? (motionStyle === "calm" ? "none" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in") : undefined;
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
     const bullets = Array.isArray(raw.bullets)
@@ -536,6 +536,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     let firstTtsError = "";
     let embeddedAudioChars = 0;
     let fileUrlScenes = 0;
+    const fallbackVoicesUsed = new Set<string>();
     await runPool(draftScenes, 2, async (scene) => {
       try {
         if (Date.now() > voiceDeadline) { voiceBudgetSkipped += 1; return; }
@@ -555,6 +556,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         if (embeddedAudioChars + dataUrl.length <= 2_000_000) { embeddedAudioChars += dataUrl.length; scene.ttsAudioUrl = dataUrl; }
         else { scene.ttsAudioUrl = `/api/video/tts/${stored.id}`; fileUrlScenes += 1; }
         scene.ttsVoice = stored.voice;
+        if (stored.voice.startsWith("google-translate:")) fallbackVoicesUsed.add(stored.voice);
         scene.audioDurationSec = stored.durationSeconds;
         scene.captions = stored.captions;
         scene.captionKaraoke = true;
@@ -573,6 +575,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     }
     if (fileUrlScenes > 0) {
       warnings.push(`${fileUrlScenes} scene(s) reference server-side narration files that expire quickly and may not load outside this session. Import the project into the editor promptly (it regenerates missing voice automatically), or set BLOB_READ_WRITE_TOKEN for persistent narration storage.`);
+    }
+    if (fallbackVoicesUsed.size > 0) {
+      warnings.push(`Narration uses fallback voice(s) (${[...fallbackVoicesUsed].join(", ")}) because the neural voices could not be reached from this server (Edge Neural blocked / Orpheus terms pending). The editor labels the actual voice per scene; accept Groq Orpheus terms or generate voice on a local host for neural voices.`);
     }
   }
 

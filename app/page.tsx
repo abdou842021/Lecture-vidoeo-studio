@@ -2004,14 +2004,14 @@ export default function Home() {
                     <h1 className={`fs-${selected?.fontScale || "md"}`}>{kineticWords(selected?.visualText || selected?.title || "", accent)}</h1>
                     <ul className="canvas-bullets">
                       {selectedBullets.slice(0, 3).map((b, i) => (
-                        <li key={i} className={playing && i === liveActiveStep ? "active-step" : ""} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}>
+                        <li key={i} className={playing && i === liveActiveStep ? "active-step" : playing && i > liveActiveStep ? "future-step" : ""} style={{ animationDelay: `${i * 0.35}s`, ...(playing && i === liveActiveStep ? { borderColor: accent } : {}) }}>
                           <b style={{ color: accent }}>●</b> {highlightTerm(b, selected?.title || "", accent)}
                         </li>
                       ))}
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />}
+                    {selected.kind === "video" ? <video key={`${selected.id}-${selected.assetUrl}`} src={selected.assetUrl} muted loop playsInline autoPlay className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />}
                   </div>
                 </div>
               ) : (
@@ -2100,6 +2100,14 @@ export default function Home() {
                         <div key={i} className={`canvas-check-item ${playing && i === liveActiveStep ? "active-step" : ""}`} style={playing && i === liveActiveStep ? { borderColor: accent } : undefined}><span style={{ background: accent }}>✓</span>{b}</div>
                       ))}
                     </div>
+                  ) : selectedBullets.length ? (
+                    <ul className="canvas-bullets" style={{ maxWidth: "88%" }}>
+                      {selectedBullets.slice(0, 3).map((b, i) => (
+                        <li key={i} className={playing && i === liveActiveStep ? "active-step" : playing && i > liveActiveStep ? "future-step" : ""} style={{ animationDelay: `${i * 0.35}s`, ...(playing && i === liveActiveStep ? { borderColor: accent } : {}) }}>
+                          <b style={{ color: accent }}>●</b> {highlightTerm(b, selected?.title || "", accent)}
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
                     <p>{selected?.description}</p>
                   )}
@@ -2237,6 +2245,7 @@ export default function Home() {
                 </label>
               </div>
               <div className="attached-asset"><AudioLines size={14} /><span>{selected.ttsAudioUrl ? `Generated: ${selected.ttsVoice ?? "voice"} · ${selected.audioDurationSec ?? "?"}s` : `Settings for this scene · ${(selected.narrationVoice ?? selectedVoice) === "auto" ? "Automatic voice" : (VOICE_OPTIONS.find(v => v.id === (selected.narrationVoice ?? selectedVoice))?.label ?? selected.narrationVoice)}`}</span></div>
+              {selected.ttsVoice?.startsWith("google-translate:") && <p className="muted-small" style={{ marginTop: 6 }}>Actual voice: Google Translate fallback — Edge Neural could not be reached from this server (blocked/403), so the selected neural voice was substituted. Accept Groq Orpheus terms or generate voice on a local host for the neural voice.</p>}
               <div className="scene-action-grid" style={{ marginTop: 8 }}>
                 <button onClick={() => void previewSelectedVoice()} disabled={voicePreviewBusy || ttsBusy}>{voicePreviewBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Play size={14} />}Preview voice</button>
                 <button onClick={() => void generateSceneVoice()} disabled={ttsBusy || !selected.description.trim()}>{ttsBusy ? <LoaderCircle size={14} className="reader-spin" /> : <Volume2 size={14} />}{selected.ttsAudioUrl ? "Regenerate voice" : "Generate voice"}</button>
