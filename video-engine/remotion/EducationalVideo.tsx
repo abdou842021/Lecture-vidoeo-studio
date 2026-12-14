@@ -61,10 +61,10 @@ function fontMultiplier(scale?: VideoScene["fontScale"]): number {
   return 1;
 }
 
-const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; kenBurnsScale: number }> = ({
+const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaTransform: string }> = ({
   scene,
   fit,
-  kenBurnsScale
+  mediaTransform
 }) => {
   const src = resolveRemotionSrc(scene.mediaSrc);
   if (!src) return null;
@@ -82,7 +82,7 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; kenBur
         width: "100%",
         height: "100%",
         objectFit: fit,
-        transform: `scale(${kenBurnsScale})`
+        transform: mediaTransform
       }}
     />
   );
@@ -514,9 +514,19 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const scale = scene.transition === "zoom"
     ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
     : 1;
-  const kenBurnsScale = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.0, 1.07], {
+  const kbProgress = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [0, 1], {
     extrapolateRight: "clamp"
   });
+  const mediaMotion = scene.mediaMotion ?? "zoom-in";
+  const mediaTransform = mediaMotion === "zoom-out"
+    ? `scale(${1.07 - 0.07 * kbProgress})`
+    : mediaMotion === "pan-left"
+      ? `scale(1.08) translateX(${2 - 4 * kbProgress}%)`
+      : mediaMotion === "pan-right"
+        ? `scale(1.08) translateX(${-2 + 4 * kbProgress}%)`
+        : mediaMotion === "none"
+          ? "scale(1)"
+          : `scale(${1 + 0.07 * kbProgress})`;
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;
@@ -560,7 +570,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
       {hasMedia && resolvedLayout !== "split-media" ? (
         <>
           <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-            <MediaLayer scene={scene} fit={mediaFit} kenBurnsScale={kenBurnsScale} />
+            <MediaLayer scene={scene} fit={mediaFit} mediaTransform={mediaTransform} />
           </div>
           <div
             style={{
@@ -649,7 +659,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
               background: "#091326"
             }}
           >
-            <MediaLayer scene={scene} fit={mediaFit} kenBurnsScale={kenBurnsScale} />
+            <MediaLayer scene={scene} fit={mediaFit} mediaTransform={mediaTransform} />
           </div>
         </div>
       ) : resolvedLayout === "quote-spotlight" ? (

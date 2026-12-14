@@ -75,6 +75,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     fontScale: ["sm", "md", "lg", "xl"].includes(String(scene.fontScale)) ? String(scene.fontScale) : undefined,
     textAlign: ["start", "center"].includes(String(scene.textAlign)) ? String(scene.textAlign) : undefined,
     mediaFit: ["cover", "contain"].includes(String(scene.mediaFit)) ? String(scene.mediaFit) : undefined,
+    mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"].includes(String(scene.mediaMotion)) ? String(scene.mediaMotion) : undefined,
     chapterId: scene.chapterId ? String(scene.chapterId) : undefined,
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,

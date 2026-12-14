@@ -28,6 +28,7 @@ export type ProducedScene = {
   accentColor?: string;
   transition: ProducedTransition;
   mediaQuery?: string;
+  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
   assetName?: string;
   assetUrl?: string;
   assetSourceUrl?: string;
@@ -268,6 +269,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       background: bg,
       transition: tr,
       mediaQuery,
+      mediaMotion: kind === "image" ? "zoom-in" as const : undefined,
       preferredMedia,
       imagePrompt
     };

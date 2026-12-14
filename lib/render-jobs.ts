@@ -185,6 +185,8 @@ export function validateProjectPayload(project: Record<string, any>) {
     scene.captionSize = ["sm", "md", "lg"].includes(String(scene.captionSize)) ? scene.captionSize : undefined;
     scene.captionKaraoke = typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined;
     if (scene.captionPosition === undefined) delete scene.captionPosition;
+    scene.mediaMotion = ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"].includes(String(scene.mediaMotion)) ? scene.mediaMotion : undefined;
+    if (scene.mediaMotion === undefined) delete scene.mediaMotion;
     if (scene.captionSize === undefined) delete scene.captionSize;
     if (scene.captionKaraoke === undefined) delete scene.captionKaraoke;
 

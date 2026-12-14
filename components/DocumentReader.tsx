@@ -215,7 +215,8 @@ export default function DocumentReader({
           language: "auto",
           voice: autoProduceVoice || "auto",
           autoMedia: true,
-          autoVoice: true
+          autoVoice: true,
+          useAiImages: true
         })
       });
       const payload = await response.json().catch(() => null);

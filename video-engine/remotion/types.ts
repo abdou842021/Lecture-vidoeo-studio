@@ -47,6 +47,7 @@ export type VideoScene = {
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
+  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
   chapterId?: string;
   audioSrc?: string;
   mediaSrc?: string;

@@ -682,6 +682,58 @@ async function synthesizeViaLocalEspeak(
   }
 }
 
+async function synthesizeViaGoogleTranslate(
+  text: string,
+  edgeVoice: string
+): Promise<{
+  audio: Buffer;
+  voice: string;
+  durationSeconds: number;
+  captions: TtsCaptionCue[];
+  engine: "google-translate";
+  mimeType: "audio/mpeg";
+}> {
+  // Free keyless fallback (works where Edge Neural is IP-blocked, e.g.
+  // serverless hosts). Unofficial Google Translate TTS endpoint, chunked
+  // at 180 chars and concatenated through the same normalize/probe path
+  // as Edge. Quality is functional, not studio-grade.
+  const lang = edgeVoice.startsWith("ar-") ? "ar" : edgeVoice.startsWith("fr-") ? "fr" : "en";
+  const chunks = splitIntoSpeechChunks(text, 180);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "google-tts-"));
+  try {
+    const files: string[] = [];
+    for (let i = 0; i < chunks.length; i += 1) {
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(chunks[i])}`;
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+          Referer: "https://translate.google.com/"
+        },
+        signal: AbortSignal.timeout(30_000)
+      });
+      if (!response.ok) throw new Error(`Google Translate TTS HTTP ${response.status}.`);
+      const audio = Buffer.from(await response.arrayBuffer());
+      if (audio.byteLength < 512 || !looksLikeMp3(audio)) throw new Error("Google Translate TTS returned empty or corrupted audio.");
+      const file = path.join(dir, `chunk-${i}.mp3`);
+      await fs.writeFile(file, audio);
+      files.push(file);
+    }
+    const verified = await normalizeAndProbeFiles(files, "mp3");
+    const estimated = verified.buffer.byteLength / 6000 + 0.3;
+    const durationSeconds = Number(Math.max(1.5, verified.durationSeconds ?? estimated).toFixed(2));
+    return {
+      audio: verified.buffer,
+      voice: `google-translate:${lang}`,
+      durationSeconds,
+      captions: buildCaptionsFromTimings([], text, durationSeconds * 1000, verified.normalized ? 80 : 0),
+      engine: "google-translate",
+      mimeType: "audio/mpeg"
+    };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 export async function synthesizeSpeech(options: {
   text: string;
   voice?: string;
@@ -692,7 +744,7 @@ export async function synthesizeSpeech(options: {
   voice: string;
   durationSeconds: number;
   captions: TtsCaptionCue[];
-  engine: "groq-orpheus" | "edge-ws" | "espeak-ng-local";
+  engine: "groq-orpheus" | "edge-ws" | "google-translate" | "espeak-ng-local";
   mimeType: "audio/mpeg" | "audio/wav";
 }> {
   const text = normalizeSpokenText(options.text);
@@ -703,6 +755,7 @@ export async function synthesizeSpeech(options: {
 
   const wantsGroq = requested.startsWith("groq:");
   let groqFailure = "";
+  let googleFailure = "";
   if (wantsGroq && !process.env.GROQ_API_KEY) groqFailure = "GROQ_API_KEY is not configured on the server";
   if (wantsGroq && process.env.GROQ_API_KEY) {
     try {
@@ -752,16 +805,22 @@ export async function synthesizeSpeech(options: {
       // Edge Neural can be unavailable (HTTP 403/429 or network). Never block
       // production for that: try the local espeak-ng voice, and only surface
       // the original Edge error when no local voice is installed either.
+      const google = await synthesizeViaGoogleTranslate(text, edgeVoice).catch((googleError) => {
+        googleFailure = googleError instanceof Error ? googleError.message.slice(0, 240) : "Google Translate TTS failed";
+        return null;
+      });
+      if (google) return google;
       const local = await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch(() => null);
       if (local) return local;
       const edgeMessage = edgeError instanceof Error ? edgeError.message : "Edge Neural TTS failed";
       const parts = [
         groqFailure ? `Groq Orpheus: ${groqFailure}` : null,
         `Edge Neural: ${edgeMessage}`,
+        googleFailure ? `Google Translate: ${googleFailure}` : null,
         "local espeak-ng fallback is not installed on this host"
       ].filter(Boolean);
       throw new Error(
-        `Voice generation failed (${parts.join("; ")}). Add a valid GROQ_API_KEY and choose a Groq voice, or run on a host where Edge TTS is reachable or espeak-ng is installed.`
+        `Voice generation failed (${parts.join("; ")}). Accept the Groq Orpheus terms (org admin) and choose a Groq voice with a valid GROQ_API_KEY, or run on a host where Edge TTS is reachable or espeak-ng is installed.`
       );
     }
   } finally {

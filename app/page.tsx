@@ -61,6 +61,7 @@ type Scene = {
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
+  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
@@ -108,20 +109,28 @@ type SavedProjectRecord = {
 const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8"];
 
 const CANVA_TEMPLATES: Array<{
-  id: SceneLayout;
+  key: string;
+  layout: SceneLayout;
   name: string;
   hint: string;
   kind: SceneKind;
   diagramType?: DiagramStyle;
   background: string;
   accentColor: string;
+  transition?: Scene["transition"];
+  mediaMotion?: Scene["mediaMotion"];
+  duration?: string;
 }> = [
-  { id: "hero-title", name: "Cover / Hero Title", hint: "Opening hook with centered headline & badge", kind: "title", background: "navy", accentColor: "#82aaff" },
-  { id: "split-media", name: "Canva 50/50 Split", hint: "Sharp photo/video on one side + key bullets", kind: "image", background: "navy", accentColor: "#38bdf8" },
-  { id: "fullscreen-cinematic", name: "Cinematic Fullscreen", hint: "Full-bleed visual with dark scrim & captions", kind: "image", background: "dark", accentColor: "#a78bfa" },
-  { id: "diagram-visual", name: "Diagram & Process", hint: "Flowchart, comparison, timeline, or cards", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad" },
-  { id: "quote-spotlight", name: "Rule / Quote Card", hint: "Spotlight card for formulas & definitions", kind: "caption", background: "dark", accentColor: "#f2bd68" },
-  { id: "recap-checklist", name: "Recap Checklist", hint: "Numbered check-badges for lesson summary", kind: "text", background: "navy", accentColor: "#55c7ad" }
+  { key: "hero-title", layout: "hero-title", name: "Cover / Hero Title", hint: "Opening hook with centered headline & badge", kind: "title", background: "navy", accentColor: "#82aaff" },
+  { key: "split-media", layout: "split-media", name: "Canva 50/50 Split", hint: "Sharp photo/video on one side + key bullets", kind: "image", background: "navy", accentColor: "#38bdf8" },
+  { key: "fullscreen-cinematic", layout: "fullscreen-cinematic", name: "Cinematic Fullscreen", hint: "Full-bleed visual with dark scrim & captions", kind: "image", background: "dark", accentColor: "#a78bfa" },
+  { key: "diagram-visual", layout: "diagram-visual", name: "Diagram & Process", hint: "Flowchart, comparison, timeline, or cards", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad" },
+  { key: "quote-spotlight", layout: "quote-spotlight", name: "Rule / Quote Card", hint: "Spotlight card for formulas & definitions", kind: "caption", background: "dark", accentColor: "#f2bd68" },
+  { key: "recap-checklist", layout: "recap-checklist", name: "Recap Checklist", hint: "Numbered check-badges for lesson summary", kind: "text", background: "navy", accentColor: "#55c7ad" },
+  { key: "shorts-hook", layout: "hero-title", name: "Shorts / Reels Hook", hint: "Vertical-first opening hook — pair with 9:16, fast zoom-in", kind: "title", background: "dark", accentColor: "#f472b6", transition: "zoom", duration: "00:06", mediaMotion: "zoom-in" },
+  { key: "youtube-lesson", layout: "split-media", name: "YouTube Lesson Scene", hint: "Photo with slow zoom + bullets — classic explainer scene", kind: "image", background: "navy", accentColor: "#38bdf8", transition: "slide", mediaMotion: "zoom-in" },
+  { key: "process-story", layout: "diagram-visual", name: "Process Story", hint: "Step-by-step flowchart revealed with the narration", kind: "diagram", diagramType: "flowchart", background: "blue", accentColor: "#55c7ad", transition: "slide", duration: "00:20" },
+  { key: "quote-punch", layout: "quote-spotlight", name: "Quote Punch Card", hint: "Formula or definition spotlight, gentle zoom-out", kind: "caption", background: "dark", accentColor: "#f2bd68", transition: "fade", mediaMotion: "zoom-out" }
 ];
 
 const VOICE_OPTIONS = [
@@ -838,16 +847,17 @@ export default function Home() {
       const newScene: Scene = {
         id,
         title: tpl.name,
-        duration: "00:15",
+        duration: tpl.duration || "00:15",
         kind: tpl.kind,
-        layout: tpl.id,
+        layout: tpl.layout,
         diagramType: tpl.diagramType,
         visualText: tpl.name,
         description: "Replace with your explanation and generate synced voiceover.",
         bullets: ["Key point 1", "Key point 2", "Key point 3"],
         background: tpl.background,
         accentColor: tpl.accentColor,
-        transition: "fade"
+        transition: tpl.transition || "fade",
+        ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {})
       };
       commit([...scenes, newScene]);
       setActiveScene(id);
@@ -856,9 +866,11 @@ export default function Home() {
       return;
     }
     updateSelected({
-      layout: tpl.id,
+      layout: tpl.layout,
       kind: selected.assetUrl && tpl.kind === "image" ? selected.kind : tpl.kind,
       ...(tpl.diagramType ? { diagramType: tpl.diagramType } : {}),
+      ...(tpl.transition ? { transition: tpl.transition } : {}),
+      ...(tpl.mediaMotion ? { mediaMotion: tpl.mediaMotion } : {}),
       accentColor: tpl.accentColor
     });
     setShowTemplatesModal(false);
@@ -1676,7 +1688,7 @@ export default function Home() {
           <div className="canvas-stage">
             <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
-                <img src={selected.assetUrl} alt={selected.assetName || "Scene visual"} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
+                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />
               )}
               {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
                 <video src={selected.assetUrl} muted loop autoPlay playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
@@ -1700,7 +1712,7 @@ export default function Home() {
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop autoPlay playsInline /> : <img src={selected.assetUrl} alt={selected.assetName || ""} />}
+                    {selected.kind === "video" ? <video src={selected.assetUrl} muted loop autoPlay playsInline /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(4, durationSeconds(selected.duration))}s` }} />}
                   </div>
                 </div>
               ) : (
@@ -1847,7 +1859,7 @@ export default function Home() {
               <label className="field-label">Scene title</label><input className="text-field" value={selected.title} onChange={(event) => updateSelected({ title: event.target.value })} />
               <label className="field-label">Canva layout</label>
               <select className="studio-select" value={resolvedLayout} onChange={(e) => updateSelected({ layout: e.target.value as SceneLayout })}>
-                {CANVA_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                {[...new Map(CANVA_TEMPLATES.map(t => [t.layout, t])).values()].map(t => <option key={t.layout} value={t.layout}>{t.name}</option>)}
               </select>
               <label className="field-label">Scene type</label>
               <select className="studio-select" value={selected.kind} onChange={(event) => updateSelected({ kind: event.target.value as SceneKind })}>
@@ -1940,6 +1952,11 @@ export default function Home() {
                   <label className="field-label">Media fit
                     <select className="studio-select" value={selected.mediaFit || "cover"} onChange={(e) => updateSelected({ mediaFit: e.target.value as Scene["mediaFit"] })}>
                       <option value="cover">Cover (fill frame)</option><option value="contain">Contain (full image)</option>
+                    </select>
+                  </label>
+                  <label className="field-label">Media motion
+                    <select className="studio-select" value={selected.mediaMotion || "zoom-in"} onChange={(e) => updateSelected({ mediaMotion: e.target.value as Scene["mediaMotion"] })}>
+                      <option value="zoom-in">Slow zoom in</option><option value="zoom-out">Slow zoom out</option><option value="pan-left">Pan left</option><option value="pan-right">Pan right</option><option value="none">None (static)</option>
                     </select>
                   </label>
                   <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)
@@ -2168,9 +2185,9 @@ export default function Home() {
             </header>
             <div className="templates-grid">
               {CANVA_TEMPLATES.map((tpl) => (
-                <div key={tpl.id} className="template-card">
+                <div key={tpl.key} className="template-card">
                   <div className="template-swatch" style={{ borderColor: tpl.accentColor }}>
-                    <span style={{ color: tpl.accentColor }}>{tpl.id.toUpperCase()}</span>
+                    <span style={{ color: tpl.accentColor }}>{tpl.key.toUpperCase().slice(0, 14)}</span>
                     <strong>{tpl.name}</strong>
                     <small>{tpl.hint}</small>
                   </div>
