@@ -1,6 +1,6 @@
 # Lecture Video Studio
 
-Sync check: Stage 7 is on `main` — exact playback resume/seek, caption styling + karaoke, layer entrance animations, WebVTT + YouTube export pack, `/api/health`, MCP scene-update tools, and unit tests (`npm test`).
+Sync check: Stage 7 is on `main` — exact playback resume/seek, caption styling + karaoke, layer entrance animations, WebVTT + YouTube export pack, `/api/health`, MCP scene-update tools, and unit tests (`npm test`). Lovable reconnected — verifying live sync pull with this line.
 
 A free, browser-based Canva-style educational video studio built with Next.js, React, TypeScript, Remotion and FFmpeg.
 
