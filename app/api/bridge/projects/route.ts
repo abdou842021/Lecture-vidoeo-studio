@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
         captionKaraoke: typeof raw?.captionKaraoke === "boolean" ? raw.captionKaraoke : undefined,
         showCaptions: typeof raw?.showCaptions === "boolean" ? raw.showCaptions : undefined,
         captionStyle: ["pill", "big"].includes(raw?.captionStyle) ? raw.captionStyle : undefined,
-        mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"].includes(raw?.mediaMotion) ? raw.mediaMotion : undefined
+        mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(raw?.mediaMotion) ? raw.mediaMotion : undefined
       }));
 
       for (const scene of scenes) {

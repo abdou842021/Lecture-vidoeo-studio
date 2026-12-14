@@ -286,6 +286,14 @@ test("a giant table-like sentence is split across scenes instead of one minutes-
   assert.ok(narration.includes("item 1") && narration.includes("item 24"), "tail items dropped");
 });
 
+test("Arabic health-claim lecture maps to topical English media queries, not generic classroom", () => {
+  const arabic = "التحقق من ادعاء صحي على الإنترنت يبدأ بتحديد المصدر الأصلي للادعاء وفحص الدراسات الطبية التي يستند إليها. لا تصدق أي علاج دون دليل من طبيب مختص أو دراسة محكمة منشورة في مجلة موثوقة. قارن الادعاء الصحي بمصدرين مستقلين على الأقل قبل مشاركته مع الآخرين.";
+  const storyboard = buildLocalStoryboard(arabic);
+  const queries = storyboard.scenes.map((s) => s.mediaQuery).join(" ");
+  assert.ok(/doctor|fact checking|health/.test(queries), `expected topical query, got: ${queries}`);
+  assert.ok(!/^teacher classroom education$/.test(storyboard.scenes[0].mediaQuery));
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);

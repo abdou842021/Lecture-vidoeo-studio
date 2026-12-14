@@ -28,7 +28,7 @@ export type ProducedScene = {
   accentColor?: string;
   transition: ProducedTransition;
   mediaQuery?: string;
-  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
+  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right" | "float";
   captionKaraoke?: boolean;
   captionStyle?: "pill" | "big";
   assetName?: string;
@@ -308,7 +308,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       : "fade";
     const motionStyle = options.motionStyle || "dynamic";
     const styledTransition: ProducedTransition = motionStyle === "calm" ? "fade" : motionStyle === "bold" ? (tr === "fade" ? "zoom" : tr) : tr;
-    const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" || kind === "video" ? (motionStyle === "calm" ? "none" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in") : undefined;
+    const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" || kind === "video"
+      ? (motionStyle === "calm" ? "none" : idx === 0 ? "float" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in")
+      : undefined;
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
     const bullets = Array.isArray(raw.bullets)

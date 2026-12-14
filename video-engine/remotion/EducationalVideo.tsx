@@ -597,7 +597,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         ? `scale(1.08) translateX(${2 - 4 * stepWave}%)`
         : mediaMotion === "pan-right"
           ? `scale(1.08) translateX(${-2 + 4 * stepWave}%)`
-          : `scale(${1 + 0.07 * stepWave})`;
+          : mediaMotion === "float"
+            ? `scale(1.04) translateY(${(stepWave - 0.5) * 2.4}%)`
+            : `scale(${1 + 0.07 * stepWave})`;
   const clipPath = scene.transition === "wipe"
     ? `inset(0 ${100 - transitionProgress * 100}% 0 0)`
     : undefined;

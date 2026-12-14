@@ -62,7 +62,7 @@ type Scene = {
   fontScale?: "sm" | "md" | "lg" | "xl";
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
-  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
+  mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right" | "float";
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
@@ -144,7 +144,10 @@ const CANVA_TEMPLATES: Array<{
   { key: "term-vs-example", layout: "diagram-visual", name: "Term vs Example", hint: "Comparison diagram: the term beside a real-life example", kind: "diagram", diagramType: "comparison", background: "blue", accentColor: "#38bdf8", transition: "slide", visualText: "Term vs Example", bullets: ["Term: write the word", "Meaning: one simple definition", "Example: a real-life case", "Example: another quick case"], duration: "00:18" },
   { key: "label-parts", layout: "diagram-visual", name: "Label the Parts", hint: "Hierarchy diagram built from simple labelled levels", kind: "diagram", diagramType: "hierarchy", background: "navy", accentColor: "#55c7ad", transition: "slide", visualText: "Label the Parts", bullets: ["Whole System / Main Part / Small Detail", "Whole System / Main Part / Another Detail", "Whole System / Second Part / Small Detail"], duration: "00:18" },
   { key: "whiteboard-lesson", layout: "diagram-visual", name: "Whiteboard Lesson", hint: "Marker-board style for rules and worked examples", kind: "diagram", diagramType: "flowchart", background: "board", accentColor: "#dc2626", transition: "slide", visualText: "Whiteboard Lesson", bullets: ["Rule: write the rule here", "Example: work it step by step", "Check: why it works"], duration: "00:18", badge: "LESSON" },
-  { key: "dual-card", layout: "diagram-visual", name: "Dual Card Explainer", hint: "Diagram card on top + one example sentence card below, changing per step (reel style)", kind: "diagram", diagramType: "flowchart", background: "navy", accentColor: "#f59e0b", transition: "slide", visualText: "Key Idea", bullets: ["First idea appears here", "Second idea builds on it", "Third idea concludes"], duration: "00:18", badge: "EXPLAINER" }
+  { key: "dual-card", layout: "diagram-visual", name: "Dual Card Explainer", hint: "Diagram card on top + one example sentence card below, changing per step (reel style)", kind: "diagram", diagramType: "flowchart", background: "navy", accentColor: "#f59e0b", transition: "slide", visualText: "Key Idea", bullets: ["First idea appears here", "Second idea builds on it", "Third idea concludes"], duration: "00:18", badge: "EXPLAINER" },
+  { key: "vs-compare", layout: "diagram-visual", name: "Versus Comparison", hint: "Two-column purple comparison with the key difference highlighted", kind: "diagram", diagramType: "comparison", background: "purple", accentColor: "#f59e0b", transition: "slide", visualText: "Side by Side", bullets: ["Option A: the first side", "Option B: the second side", "Key difference: what decides between them"], duration: "00:18", badge: "COMPARE" },
+  { key: "mistake-fix", layout: "diagram-visual", name: "Mistake vs Fix", hint: "Common error shown then corrected step by step", kind: "diagram", diagramType: "comparison", background: "teal", accentColor: "#f43f5e", transition: "zoom", visualText: "Spot the Mistake", bullets: ["✗ Wrong: the common mistake", "✓ Fix: the corrected form", "Why: the rule that decides it"], duration: "00:18", badge: "WATCH OUT" },
+  { key: "number-steps", layout: "diagram-visual", name: "Number Steps", hint: "Chart bars for quantities, trends and rankings", kind: "diagram", diagramType: "chart", background: "navy", accentColor: "#38bdf8", transition: "slide", visualText: "By the Numbers", bullets: ["First part: 40", "Second part: 25", "Third part: 15"], duration: "00:18", badge: "DATA" }
 ];
 
 const VOICE_OPTIONS = [
@@ -2272,7 +2275,7 @@ export default function Home() {
                   </label>
                   <label className="field-label">Media motion
                     <select className="studio-select" value={selected.mediaMotion || "zoom-in"} onChange={(e) => updateSelected({ mediaMotion: e.target.value as Scene["mediaMotion"] })}>
-                      <option value="zoom-in">Slow zoom in</option><option value="zoom-out">Slow zoom out</option><option value="pan-left">Pan left</option><option value="pan-right">Pan right</option><option value="none">None (static)</option>
+                      <option value="zoom-in">Slow zoom in</option><option value="zoom-out">Slow zoom out</option><option value="pan-left">Pan left</option><option value="pan-right">Pan right</option><option value="float">Gentle float</option><option value="none">None (static)</option>
                     </select>
                   </label>
                   <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)

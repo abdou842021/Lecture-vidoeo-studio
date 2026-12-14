@@ -244,15 +244,45 @@ const QUERY_INSTRUCTION_WORDS = new Set([
   "use", "uses", "another", "instead", "say", "says", "said", "without", "via", "per", "example", "following"
 ]);
 
+// Topic dictionary for Arabic lectures: stock search needs English
+// keywords, and a generic classroom query illustrates nothing. Common
+// school subjects map to concrete English visual subjects; unmatched
+// Arabic falls back to the generic sentinel (skipped by the matcher).
+const ARABIC_TOPIC_MEDIA: Array<[RegExp, string]> = [
+  [/صحة|طبيب|مرض|علاج|دواء|لقاح|فيروس/, "doctor stethoscope health checkup"],
+  [/تحقق|ادعاء|مصدر الموثوق|أخبار كاذبة|شائعة/, "fact checking news verification"],
+  [/فيزياء|مغناطيس|كهرباء|ضوء|حركة/, "physics magnet experiment light"],
+  [/كيمياء|تفاعل|عنصر|ذرة/, "chemistry laboratory flask experiment"],
+  [/أحياء|خلية|نبات|جسم الإنسان|تنفس/, "biology plant leaf laboratory"],
+  [/رياضيات|هندسة|مثلث|جبر|عدد/, "mathematics geometry triangle calculator"],
+  [/تاريخ|حضارة|مصر القديمة|عصور/, "ancient history manuscript old map"],
+  [/جغرافيا|خريطة|دولة|عاصمة|قارة/, "world map globe geography"],
+  [/نحو|قواعد|إعراب|فاعل|مفعول/, "arabic grammar calligraphy book"],
+  [/أدب|شعر|رواية|قصة/, "arabic literature poetry book"],
+  [/صوتيات|نطق|أصوات|مخارج الحروف|فوناتيك/, "phonetics speech sounds microphone"],
+  [/حاسوب|برمجة|كمبيوتر|ذكاء اصطناعي/, "computer programming code screen"],
+  [/اقتصاد|سوق|تجارة|مال|أسعار/, "market economy trading chart"],
+  [/بيئة|مناخ|تلوث|طبيعة/, "nature environment forest climate"],
+  [/كرة|رياضة|لياقة|تمرين/, "sports exercise training"],
+  [/رسم|فن|لوحة|ألوان/, "painting art colors brush"],
+  [/موسيقى|لحن|إيقاع/, "music instruments melody"],
+  [/فلك|نجوم|كواكب|قمر/, "stars planets astronomy telescope"],
+  [/لغة إنجليزية|مفردات|ترجمة/, "english vocabulary dictionary book"],
+  [/تفكير نقدي|تحليل|منطق|استنتاج/, "critical thinking analysis clues detective board"]
+];
+
 function mediaQueryFor(title: string, visualText: string): string {
-  const words = `${title} ${visualText}`.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+  const combined = `${title} ${visualText}`;
+  const words = combined.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
   const keywords = words.filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !QUERY_INSTRUCTION_WORDS.has(w));
   const unique = [...new Set(keywords)].slice(0, 4);
-  // Stock search needs English keywords. For an Arabic-dominant lecture the
-  // Arabic fragments match nothing (or worse, something random), so use a
-  // neutral classroom query the relevance filter can still judge.
   const arabicWords = unique.filter((w) => /[\u0600-\u06FF]/.test(w)).length;
-  if (unique.length && arabicWords > unique.length / 2) return "teacher classroom education";
+  if (unique.length && arabicWords > unique.length / 2) {
+    for (const [pattern, query] of ARABIC_TOPIC_MEDIA) {
+      if (pattern.test(combined)) return query;
+    }
+    return "teacher classroom education";
+  }
   return unique.length ? unique.join(" ") : clip(title || visualText, 60);
 }
 
