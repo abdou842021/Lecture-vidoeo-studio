@@ -40,7 +40,7 @@ export function lectureProviderOrder(): ProviderName[] {
 
 function providers(order?: ProviderName[]): ProviderConfig[] {
   const available: Record<string, ProviderConfig> = {
-    groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.1-8b-instant" },
+    groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" },
     gemini: { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.8-flash" },
     grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-3" }
   };

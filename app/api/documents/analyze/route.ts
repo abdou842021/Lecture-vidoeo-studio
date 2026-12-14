@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
     const chunkSystem = "You are an expert academic lecture analyst. Summarize only information present in the supplied excerpt. Preserve technical terms, definitions, examples, argument relationships, and uncertainty. Do not invent missing context. Return concise structured notes in the same language as the source.";
     const notes: string[] = [];
     const usedProviders = new Set<string>();
+    let chunkProvider = "";
+    let chunkModel = "";
     for (let i = 0; i < chunks.length; i++) {
       const result = await generateWithFallback({
         system: chunkSystem,
@@ -34,6 +36,15 @@ export async function POST(request: NextRequest) {
       });
       notes.push(result.text);
       usedProviders.add(result.provider);
+      chunkProvider = result.provider;
+      chunkModel = result.model;
+    }
+
+    // Single-chunk lectures: the chunk notes already are a structured
+    // analysis. Skipping the second synthesis call halves latency and
+    // avoids the long final generation that repeatedly timed out.
+    if (chunks.length === 1 && notes[0]?.trim()) {
+      return NextResponse.json({ analysis: notes[0].trim(), provider: chunkProvider, providers: [...usedProviders], model: chunkModel, chunks: 1 });
     }
 
     const finalSystem = "You are a meticulous instructional designer and educational video scriptwriter. Use only the supplied extracted lecture notes. Do not invent facts, quotations, statistics, or references. If a point is unclear or source extraction appears incomplete, explicitly flag it. Reply in the same language as the lecture. Produce: (1) accurate executive summary, (2) lecture structure and section flow, (3) core concepts and definitions, (4) learning objectives, (5) important examples and evidence, (6) suggested diagrams and visual explanations, (7) a clear explanatory video script that teaches rather than merely reads the source, (8) points requiring human verification. Keep terminology faithful to the source.";
@@ -41,7 +52,7 @@ export async function POST(request: NextRequest) {
       system: finalSystem,
       user: notes.map((note, i) => `Part ${i + 1}:\n${note}`).join("\n\n"),
       temperature: 0.2,
-      timeoutMs: 30_000,
+      timeoutMs: 60_000,
       providerOrder: lectureProviderOrder()
     });
     if (!final.text) throw new Error("The AI returned an empty analysis.");
