@@ -43,6 +43,7 @@ right home for everything except the final MP4 render.
    | `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY` | Optional | Extra stock libraries (Wikimedia/Openverse always work) |
    | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | AI image generation when no stock photo matches |
    | `GROK_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` | Optional | Model overrides with sensible defaults |
+   | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` | Optional | Free local AI (Ollama/LM Studio/llama.cpp OpenAI-compatible server, e.g. `http://localhost:11434` + `llama3.1`). Only reachable when the app itself runs on the same machine/LAN as the model server — i.e. in the local/VPS render setup, not from Vercel. Tried after the remote free tiers, before the deterministic planner. No key or credits needed. |
 
    **Persistent voice/image storage (recommended, free):** create a
    **Blob** store in Vercel (Storage → Create Database → Blob) and link it

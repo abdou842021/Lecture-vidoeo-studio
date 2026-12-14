@@ -1,6 +1,6 @@
-export type AIResult = { text: string; provider: "Groq" | "Gemini" | "Grok"; model: string };
+export type AIResult = { text: string; provider: "Groq" | "Gemini" | "Grok" | "Local LLM"; model: string };
 
-export type ProviderName = "groq" | "gemini" | "grok";
+export type ProviderName = "groq" | "gemini" | "grok" | "local";
 
 type GenerateOptions = {
   system: string;
@@ -16,9 +16,14 @@ type ProviderConfig = {
   name: AIResult["provider"];
   key?: string;
   model: string;
+  baseUrl?: string;
 };
 
-const PROVIDER_NAMES: ProviderName[] = ["groq", "gemini", "grok"];
+// "local" is an OpenAI-compatible local LLM server (Ollama, LM Studio,
+// llama.cpp) reachable from the machine running this app — free, no key,
+// no credits. It is last in the default chain: remote free tiers first,
+// local model as the no-balance fallback, deterministic planner after that.
+const PROVIDER_NAMES: ProviderName[] = ["groq", "gemini", "grok", "local"];
 
 function parseProviderOrder(value: string | undefined): ProviderName[] {
   return (value || "")
@@ -40,20 +45,31 @@ export function lectureProviderOrder(): ProviderName[] {
 }
 
 function providers(order?: ProviderName[]): ProviderConfig[] {
+  const localBase = (process.env.LOCAL_LLM_BASE_URL || "").trim().replace(/\/+$/, "");
   const available: Record<string, ProviderConfig> = {
     groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" },
     gemini: { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.8-flash" },
-    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-3" }
+    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-3" },
+    // Presence of LOCAL_LLM_BASE_URL enables the local provider (key is a
+    // sentinel so the configured-filter keeps it). Examples:
+    // Ollama http://localhost:11434 · LM Studio http://localhost:1234 ·
+    // llama.cpp http://localhost:8080. Only reachable when the app runs on
+    // the same machine (or LAN) as the model server.
+    local: localBase
+      ? { name: "Local LLM", key: "local", model: process.env.LOCAL_LLM_MODEL || "llama3.1", baseUrl: localBase }
+      : { name: "Local LLM", model: process.env.LOCAL_LLM_MODEL || "llama3.1" }
   };
   const envOrder = parseProviderOrder(process.env.AI_PROVIDER_ORDER);
-  const resolvedOrder: ProviderName[] = order?.length ? order : (envOrder.length ? envOrder : ["grok", "groq", "gemini"]);
+  const resolvedOrder: ProviderName[] = order?.length ? order : (envOrder.length ? envOrder : ["grok", "groq", "gemini", "local"]);
   return resolvedOrder.map((name) => available[name]).filter((item): item is ProviderConfig => Boolean(item?.key));
 }
 
 async function callOpenAICompatible(provider: ProviderConfig, options: GenerateOptions): Promise<string> {
-  const endpoint = provider.name === "Groq"
-    ? "https://api.groq.com/openai/v1/chat/completions"
-    : "https://api.x.ai/v1/chat/completions";
+  const endpoint = provider.name === "Local LLM"
+    ? `${(provider.baseUrl || "http://localhost:11434").replace(/\/v1$/, "")}/v1/chat/completions`
+    : provider.name === "Groq"
+      ? "https://api.groq.com/openai/v1/chat/completions"
+      : "https://api.x.ai/v1/chat/completions";
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.key}` },
@@ -110,7 +126,7 @@ async function callGemini(provider: ProviderConfig, options: GenerateOptions): P
 export async function generateWithFallback(options: GenerateOptions): Promise<AIResult> {
   const configured = providers(options.providerOrder);
   if (!configured.length) {
-    throw new Error("No AI provider is configured. Add GROQ_API_KEY or GEMINI_API_KEY; XAI_API_KEY is also supported as a fallback.");
+    throw new Error("No AI provider is configured. Add GROQ_API_KEY or GEMINI_API_KEY, or run a local model (Ollama/LM Studio) and set LOCAL_LLM_BASE_URL + LOCAL_LLM_MODEL for free local AI.");
   }
 
   const failures: string[] = [];
