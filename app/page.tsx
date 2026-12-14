@@ -10,7 +10,7 @@ import {
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
-  Volume2, WandSparkles, ZoomIn, ZoomOut, ArrowDown, ArrowUp, Undo2, Redo2,
+  Volume2, WandSparkles, ZoomIn, ZoomOut, Maximize2, Minimize2, ArrowDown, ArrowUp, Undo2, Redo2,
   X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical
 } from "lucide-react";
 
@@ -370,6 +370,8 @@ export default function Home() {
   const layerImageInputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const preloadAudioRef = useRef<HTMLAudioElement>(null);
   const resumePositionRef = useRef<{ sceneId: number; sec: number } | null>(null);
   const voiceRegenAttemptedRef = useRef<Set<number>>(new Set());
@@ -658,6 +660,24 @@ export default function Home() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, activeScene]);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (event.key === "+" || event.key === "=") setZoom((z) => Math.min(160, z + 5));
+      else if (event.key === "-") setZoom((z) => Math.max(40, z - 5));
+      else if (event.key === "0") setZoom(68);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Keep the pause position honest: selecting another scene while paused must
   // not show the previous scene's elapsed time.
@@ -1860,10 +1880,11 @@ export default function Home() {
                 <option value="1:1">1:1 Square</option>
               </select>
               <button className="icon-button small" onClick={() => setZoom(Math.max(40, zoom - 5))} aria-label="Zoom out"><ZoomOut size={15} /></button><span className="zoom-value">{zoom}%</span>
-              <button className="icon-button small" onClick={() => setZoom(Math.min(100, zoom + 5))} aria-label="Zoom in"><ZoomIn size={15} /></button>
+              <button className="icon-button small" onClick={() => setZoom(Math.min(160, zoom + 5))} aria-label="Zoom in"><ZoomIn size={15} /></button>
+              <button className="icon-button small" aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen preview"} title={isFullscreen ? "Exit fullscreen" : "Fullscreen preview"} onClick={() => { const el = stageRef.current; if (!el) return; if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); else void el.requestFullscreen?.().catch(() => undefined); }}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
             </div>
           </div>
-          <div className="canvas-stage">
+          <div className="canvas-stage" ref={stageRef}>
             <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
               {scenes.length >= 3 && (scenes.length <= 12 ? (
                 <div className="progress-rail" aria-hidden="true">
