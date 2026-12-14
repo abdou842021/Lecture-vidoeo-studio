@@ -759,6 +759,10 @@ export default function Home() {
       rafId = window.requestAnimationFrame(syncFromAudio);
       void player.play().catch((err) => {
         if (playCancelled || (err instanceof Error && err.name === "AbortError")) return;
+        if ((activeItem.ttsAudioId || activeItem.ttsAudioUrl) && !voiceRegenAttemptedRef.current.has(activeItem.id)) {
+          onAudioError();
+          return;
+        }
         window.cancelAnimationFrame(rafId);
         setPlaying(false);
         setNotice("Click Play again to start studio audio playback.");
@@ -891,6 +895,20 @@ export default function Home() {
     if (playing) {
       setPlaying(false);
       return;
+    }
+    // Preflight the starting scene's stored voice file: on serverless hosts
+    // it may exist only on another instance (404). Regenerate it BEFORE
+    // starting the transport instead of racing audio error events.
+    const startScene = scenes[activeIndex >= scenes.length - 1 ? 0 : activeIndex];
+    if (startScene?.ttsAudioUrl && !voiceRegenAttemptedRef.current.has(startScene.id)) {
+      try {
+        const probe = await fetch(startScene.ttsAudioUrl, { headers: { Range: "bytes=0-1" } });
+        if (!probe.ok) throw new Error(`Voice file returned HTTP ${probe.status}.`);
+      } catch {
+        voiceRegenAttemptedRef.current.add(startScene.id);
+        setNotice(`Voice file for "${startScene.title}" was not found on this server instance — regenerating it now.`);
+        await generateSceneVoice(startScene);
+      }
     }
     const needsVoice = scenes.some((s) => s.description.trim() && !s.ttsAudioUrl);
     if (needsVoice) {
