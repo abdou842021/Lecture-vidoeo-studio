@@ -85,7 +85,7 @@ export default function DocumentReader({
   autoProduceVoice
 }: {
   onCreateStoryboard?: (scenes: GeneratedScene[]) => void;
-  onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) => void;
+  onAutoProduceProject?: (payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[]; coverage?: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number; uncoveredSentences?: string[] } }) => void;
   initialScriptText?: string;
   autoProduceVoice?: string;
 }) {
@@ -239,7 +239,8 @@ export default function DocumentReader({
         projectName: String(payload.projectName || activeFilename.replace(/\.[^.]+$/, "")),
         scenes: payload.scenes as GeneratedScene[],
         provider: typeof payload.provider === "string" ? payload.provider : "AI",
-        warnings: Array.isArray(payload.warnings) ? payload.warnings : []
+        warnings: Array.isArray(payload.warnings) ? payload.warnings : [],
+        coverage: payload.coverage && typeof payload.coverage === "object" ? payload.coverage : undefined
       });
       setProviderUsed(typeof payload.provider === "string" ? payload.provider : "AI");
     } catch (e) {

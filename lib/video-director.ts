@@ -69,7 +69,7 @@ export type AutoProduceResult = {
   warnings: string[];
   language: "ar" | "en";
   rtl: boolean;
-  coverage?: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number };
+  coverage?: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number; uncoveredSentences?: string[] };
 };
 
 const CHUNK_SIZE = 18_000;
@@ -362,7 +362,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   // each sentence's RARE words (low document frequency): generic science
   // vocabulary appearing in other scenes must not mark a unique sentence
   // (e.g. the drought/stomata one) as covered.
-  let coverageInfo: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number } | undefined;
+  let coverageInfo: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number; uncoveredSentences?: string[] } | undefined;
   const lectureSentences = lectureText
     ? (lectureText.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
       .map((s) => s.replace(/\s+/g, " ").trim())
@@ -395,7 +395,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         : words.filter(wordPresent).length < Math.max(3, Math.ceil(words.length * 0.5));
       if (uncovered) uncoveredIndexes.push(sentenceIndex);
     });
-    coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: uncoveredIndexes.length, supplementedScenes: 0 };
+    coverageInfo = {
+      sentencesTotal: lectureSentences.length,
+      sentencesUncovered: uncoveredIndexes.length,
+      supplementedScenes: 0,
+      uncoveredSentences: uncoveredIndexes.slice(0, 12).map((i) => lectureSentences[i].slice(0, 220))
+    };
     if (uncoveredIndexes.length >= 1 && draftScenes.length < 48) {
       // Group uncovered sentences into contiguous runs (source order kept
       // within the supplement block appended below).

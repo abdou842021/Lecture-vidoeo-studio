@@ -1727,15 +1727,18 @@ export default function Home() {
     setNotice(`Generated ${next.length} lecture scenes.`);
   }
 
-  function applyAutoProducedProject(payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[] }) {
+  function applyAutoProducedProject(payload: { projectName: string; scenes: GeneratedScene[]; provider?: string; warnings?: string[]; coverage?: { sentencesTotal: number; sentencesUncovered: number; supplementedScenes: number; uncoveredSentences?: string[] } }) {
     const firstId = Math.max(Date.now(), ...scenes.map(scene => scene.id + 1));
     const next: Scene[] = payload.scenes.map((scene, index) => ({ ...scene, id: scene.id ?? firstId + index }));
     commit(next);
     setProjectName(payload.projectName);
     setActiveScene(next[0].id);
     setPlaying(false);
-    const warn = payload.warnings?.[0] ? ` (${payload.warnings[0]})` : "";
-    setNotice(`Full video "${payload.projectName}" produced via ${payload.provider || "AI"} with ${next.length} synced scenes!${warn}`);
+    const warn = payload.warnings?.length ? ` (${payload.warnings.join(" ")})` : "";
+    const coverageNote = payload.coverage && payload.coverage.sentencesUncovered > 0
+      ? ` Coverage: the AI script missed ${payload.coverage.sentencesUncovered} of ${payload.coverage.sentencesTotal} source sentences; ${payload.coverage.supplementedScenes} completion scene(s) were added${payload.coverage.uncoveredSentences?.length ? ` — first missed: ${payload.coverage.uncoveredSentences.slice(0, 3).join(" / ")}` : ""}. Review those scenes in the sequence and delete any that duplicate the AI scenes.`
+      : "";
+    setNotice(`Full video "${payload.projectName}" produced via ${payload.provider || "AI"} with ${next.length} synced scenes!${warn}${coverageNote}`);
   }
 
   function sendBeautifierTextToEditor(text: string) {
@@ -2601,6 +2604,26 @@ export default function Home() {
                 </select>
               </label>
             </div>
+            <div style={{ marginTop: 12, border: "1px solid #e2e8f0", background: "#f8fafc", borderRadius: 12, padding: "10px 14px", display: "grid", gap: 4, fontSize: 12 }}>
+              <strong style={{ fontSize: 12 }}>Pre-export check</strong>
+              {(() => {
+                const voiced = scenes.filter((s) => s.ttsAudioUrl || s.ttsAudioId).length;
+                const captioned = scenes.filter((s) => (s.captions && s.captions.length > 0) || s.description?.trim()).length;
+                const visuals = scenes.filter((s) => s.assetUrl || s.kind === "diagram" || s.layout === "diagram-visual").length;
+                const totalSec = scenes.reduce((sum, s) => sum + durationSeconds(s.duration), 0);
+                const longTitles = scenes.filter((s) => s.title.trim().split(/\s+/).filter(Boolean).length > 8).length;
+                const row = (ok: boolean, label: string) => (
+                  <span style={{ color: ok ? "#166534" : "#b45309" }}>{ok ? "✓" : "⚠"} {label}</span>
+                );
+                return (<>
+                  {row(scenes.length > 0, `${scenes.length} scenes · total ${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`)}
+                  {row(voiced === scenes.length, `Voiceover on ${voiced}/${scenes.length} scenes${voiced < scenes.length ? " — use Voice all scenes before exporting" : ""}`)}
+                  {row(captioned === scenes.length, `Narration/captions on ${captioned}/${scenes.length} scenes`)}
+                  {row(visuals === scenes.length, `Visual (image, video or diagram) on ${visuals}/${scenes.length} scenes${visuals < scenes.length ? " — text-only scenes render as typography cards" : ""}`)}
+                  {row(longTitles === 0, longTitles === 0 ? "All scene titles are short" : `${longTitles} scene title(s) are long — consider shortening for timeline navigation`)}
+                </>);
+              })()}
+            </div>
             {exportError && (
               <div role="alert" style={{ marginTop: 12, border: "1px solid #e7b4b4", background: "#fff3f3", borderRadius: 12, padding: "10px 12px", display: "grid", gap: 6 }}>
                 <strong style={{ color: "#8f2f2f", fontSize: 13 }}>Last render failed</strong>
@@ -2610,7 +2633,7 @@ export default function Home() {
             )}
             <div className="export-hub-actions">
               <button className="beautify-button" style={{ width: "100%", height: 42 }} disabled={renderCapable === false} title={renderCapable === false ? "MP4 rendering needs a local/VPS host (Chrome + FFmpeg cannot run in Vercel functions)" : undefined} onClick={() => void exportVideo()}><Film size={16} /> {renderCapable === false ? "MP4 Render — use local/VPS host" : `Render & Download MP4 (${aspectRatio} · ${exportQuality})`}</button>
-              {renderCapable === false && <p className="muted-small" style={{ marginTop: 8 }}>MP4 rendering runs on your computer or a small VPS with this same app (Chrome + FFmpeg). Subtitles (SRT/VTT), YouTube pack, HTML lesson, and project backup work here.</p>}
+              {renderCapable === false && <p className="muted-small" style={{ marginTop: 8 }}>MP4 cannot render on Vercel (serverless functions have no Chrome/FFmpeg). To get the MP4: (1) download the project backup below (.lecture.json); (2) on your computer run this same app — <code>git clone …</code>, <code>npm install</code>, <code>npm run build</code>, <code>npm start</code> — with Chrome and FFmpeg installed; (3) open <code>http://localhost:3000</code>, import the backup, and press Render &amp; Download MP4. The same steps work on a small VPS. Subtitles (SRT/VTT), YouTube pack, HTML lesson, and project backup work here now.</p>}
               <div className="scene-action-grid" style={{ marginTop: 10 }}>
                 <button onClick={downloadStandaloneHtmlLesson}><Share2 size={14} /> Interactive HTML Lesson</button>
                 <button onClick={downloadSrt}><Captions size={14} /> Subtitles (.SRT)</button>
