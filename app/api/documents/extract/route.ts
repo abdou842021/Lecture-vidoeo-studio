@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import mammoth from "mammoth";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { inflateRawSync } from "node:zlib";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1_500_000;
@@ -203,11 +207,96 @@ function extractPptx(buffer: Buffer) {
   return { text: slides.map(slide => `[Slide ${slide.number}]\n${slide.text || "[No selectable text]"}`).join("\n\n"), pages: slides.length, warnings };
 }
 
+const AUDIO_MIME_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  webm: "audio/webm"
+};
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v"]);
+
+async function extractAudioFromVideo(buffer: Buffer, extension: string): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-video-extract-"));
+  try {
+    const safeExt = extension.replace(/[^a-z0-9]/g, "") || "mp4";
+    const inputPath = path.join(dir, `input.${safeExt}`);
+    const outputPath = path.join(dir, "audio.wav");
+    await fs.writeFile(inputPath, buffer);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        "ffmpeg",
+        ["-y", "-v", "error", "-i", inputPath, "-vn", "-ac", "1", "-ar", "16000", outputPath],
+        { timeout: 240_000 },
+        (err) => (err ? reject(new Error("FFmpeg could not extract audio from this video file. Check that the file is a valid media file.")) : resolve())
+      );
+    });
+    return await fs.readFile(outputPath);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: string): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("Groq transcription is not configured.");
+  const form = new FormData();
+  form.append("file", new Blob([buffer as unknown as BlobPart], { type: mimeType }), filename || "audio.wav");
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("response_format", "json");
+  const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(240_000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(payload?.error?.message || `Groq transcription failed (HTTP ${response.status}).`);
+  }
+  const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+  if (!text) throw new Error("No speech was detected in this audio file.");
+  return text;
+}
+
+async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("Gemini transcription is not configured.");
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      contents: [{
+        role: "user",
+        parts: [
+          { text: "Transcribe all speech in this audio file verbatim in the same language as spoken. Preserve headings and paragraph breaks where spoken. Return only the transcript, without commentary." },
+          { inlineData: { mimeType, data: buffer.toString("base64") } }
+        ]
+      }],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
+    }),
+    signal: AbortSignal.timeout(240_000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(payload?.error?.message || `Gemini transcription failed (HTTP ${response.status}).`);
+  }
+  const text = payload?.candidates?.[0]?.content?.parts
+    ?.map((part: { text?: string }) => (typeof part.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+  if (!text) throw new Error("No speech was detected in this audio file.");
+  return text;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, or image file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
 
@@ -253,10 +342,29 @@ export async function POST(request: NextRequest) {
       text = ocr.text;
       pages = 1;
       warnings.push(...ocr.warnings);
+    } else if (AUDIO_MIME_TYPES[extension || ""] || VIDEO_EXTENSIONS.has(extension || "")) {
+      const isVideo = VIDEO_EXTENSIONS.has(extension || "");
+      let audioBuffer: Buffer = buffer;
+      let audioMime = AUDIO_MIME_TYPES[extension || ""] || "audio/wav";
+      let audioName = filename;
+      if (isVideo) {
+        audioBuffer = await extractAudioFromVideo(buffer, extension || "mp4");
+        audioMime = "audio/wav";
+        audioName = filename.replace(/\.[^.]+$/, "") + ".wav";
+      }
+      if (process.env.GROQ_API_KEY) {
+        text = await transcribeWithGroq(audioBuffer, audioMime, audioName);
+        warnings.push("Transcribed with Groq Whisper. Review the transcript for recognition errors before generating slides or video.");
+      } else if (process.env.GEMINI_API_KEY) {
+        text = await transcribeWithGemini(audioBuffer, audioMime);
+        warnings.push("Transcribed with Gemini audio transcription. Review the transcript for recognition errors before generating slides or video.");
+      } else {
+        return NextResponse.json({ error: "Audio/video transcription requires GROQ_API_KEY or GEMINI_API_KEY on the server. Add a key in hosting secrets, or upload the transcript as a text file instead." }, { status: 503 });
+      }
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF (including scanned PDFs when GEMINI_API_KEY is set), DOCX, PPTX, TXT, MD, CSV, or PNG/JPG/WebP images." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF (including scanned PDFs when GEMINI_API_KEY is set), DOCX, PPTX, TXT, MD, CSV, PNG/JPG/WebP images, or audio/video files for transcription (requires GROQ_API_KEY or GEMINI_API_KEY on the server)." }, { status: 415 });
     }
 
     text = cleanText(text);

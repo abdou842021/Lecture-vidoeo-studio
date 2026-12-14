@@ -332,6 +332,44 @@ const DiagramBlock: React.FC<{
     );
   }
 
+  if (mode === "hierarchy") {
+    const rows = items.map((item) => {
+      const pathParts = item.split(/\s*(?:\/|>)\s*/).map((part) => part.trim()).filter(Boolean);
+      const leadingSpaces = /^\s+/.exec(item)?.[0].length ?? 0;
+      const depth = pathParts.length > 1 ? pathParts.length - 1 : Math.min(4, Math.floor(leadingSpaces / 2));
+      return {
+        label: pathParts[pathParts.length - 1] || item,
+        trail: pathParts.slice(0, -1),
+        depth
+      };
+    });
+    return (
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 12, marginTop: 30, maxWidth: portrait ? "100%" : "88%" }}>
+        {rows.map((row, i) => (
+          <div
+            key={`${i}-${row.label.slice(0, 24)}`}
+            style={{
+              marginInlineStart: row.depth * 42,
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              borderRadius: 14,
+              background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
+              padding: "13px 16px",
+              ...itemAnim(i)
+            }}
+          >
+            {row.depth > 0 ? <span style={{ color: accent, fontSize: 20, flexShrink: 0 }}>{"└──".repeat(1)}</span> : null}
+            <span style={{ color: accent, fontSize: 14, fontWeight: 800, border: `1px solid ${accent}`, borderRadius: 999, padding: "2px 8px", flexShrink: 0 }}>L{row.depth + 1}</span>
+            <span style={{ fontSize: portrait ? 23 : 25, fontWeight: 700, lineHeight: 1.35 }}>{row.label}</span>
+            {row.trail.length ? <span style={{ marginInlineStart: "auto", fontSize: 17, opacity: 0.75 }}>{row.trail.join(rtl ? " ‹ " : " › ")}</span> : null}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center", gap: 16, marginTop: 34 }}>
       {items.map((item, i, arr) => (
@@ -370,7 +408,13 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number }> = ({ scene, in
   const transitionProgress = interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [0, 1], {
     extrapolateRight: "clamp"
   });
-  const opacity = scene.transition === "fade" ? transitionProgress : 1;
+  const exitProgress = scene.transition === "fade"
+    ? interpolate(frame, [Math.max(0, scene.durationInFrames - 12), Math.max(1, scene.durationInFrames)], [1, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp"
+      })
+    : 1;
+  const opacity = scene.transition === "fade" ? transitionProgress * exitProgress : 1;
   const rise = scene.transition === "slide"
     ? interpolate(frame, [0, Math.min(22, scene.durationInFrames / 2)], [44, 0], { extrapolateRight: "clamp" })
     : 0;

@@ -36,6 +36,12 @@ Implementation stages (all on `main`, pushed to GitHub):
    (720p, forced 5s chunks exercising the Windows concat fix) into a
    validated 24s MP4; extracted frames visually confirmed comparison
    columns, timeline nodes/dates, concept map, table, and bar chart.
+6a. Audio/video lecture transcription (Groq Whisper first, Gemini audio
+   fallback, ffmpeg audio extraction for video; clear 503 without a key),
+   new `hierarchy` diagram type, fade-transition exit animation,
+   study-tools PDF export, and click-to-seek scene-accurate playback
+   progress. Render-verified hierarchy frames; keyless 503 paths tested
+   for both generated speech audio and a generated video file.
 
 ## Section coverage
 
@@ -44,7 +50,7 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §3 | PDF/DOCX/PPTX/TXT extract | Working | `app/api/documents/extract/route.ts` (pdfjs, mammoth, hand-rolled PPTX zip) |
 | §3 | Markdown / CSV import | Working (Stage 2) | Extract accepts md/markdown/csv; runtime-tested keyless |
 | §3 | Scanned docs / OCR | Partially working | Images: Gemini OCR when `GEMINI_API_KEY` set. Scanned PDFs: automatic whole-PDF Gemini OCR when key set (Stage 2, code-complete; live OCR needs the owner's key to verify). Without a key: clear warning, text-layer behavior preserved |
-| §3 | Audio/video lecture import (transcript) | Missing | Planned: STT via Groq Whisper / Gemini audio when keys configured, ffmpeg audio extraction for video; clear error otherwise |
+| §3 | Audio/video lecture import (transcript) | Partially working (Stage 6a) | Groq Whisper first, Gemini audio fallback, ffmpeg extraction for video; without a key the route returns a clear 503 (both paths runtime-tested with generated media). Live transcription quality needs the owner's Groq/Gemini key to verify |
 | §3 | Review/edit extracted content before production | Working | DocumentReader editable script, merge queue, analyze → storyboard/auto-produce flow |
 | §3 | Topics/concepts/definitions, no invented facts | Working | AI analyze (Grok first) + deterministic local analysis fallback; prompts demand source fidelity; local builders only reorganize source sentences |
 | §4 | Lecture → script → storyboard → scenes → narration → MP4 | Working | Director (`lib/video-director.ts`), storyboard route + local planner fallback, TTS sync, Remotion render |
@@ -53,15 +59,16 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §5 | Comparison / timeline | Working (Stage 5, render-verified) | Two-column A/B model; timeline nodes with parsed date/label prefixes; frame inspection confirmed both in the rendered MP4 |
 | §5 | Concept map / mind map | Implemented (Stage 5) | New `concept-map` type: center node + connected satellites, preview + Remotion |
 | §5 | Tables / charts (incl. math) | Implemented (Stage 5) | New `table` (`a \| b` rows) and `chart` (`Label: value` bars) types, preview + Remotion |
-| §5 | Hierarchy/tree, Venn/matrix, anatomy/grammar-specific diagrams | Missing | No node/edge schema; can be added as further diagram types without breaking existing projects |
+| §5 | Hierarchy/tree diagrams | Working (Stage 6a, render-verified) | New `hierarchy` type: path bullets (`Root / Child / Leaf`) or leading-indent levels render as an indented tree with level badges and trails, preview + Remotion |
+| §5 | Venn/matrix, anatomy/grammar-specific diagrams | Missing | Can be added as further diagram types without breaking existing projects |
 | §6 | Scene order/drag-drop, duplicate/delete/split/merge, duration edit | Working | Editor scene list + inspector actions (preserved) |
 | §6 | Timeline | Partially working (documented) | Scene-aligned tracks (Video/Captions/Audio rows iterate scenes); timeline zoom fixed in Stage 1. Independent clip start/end, trim handles, scrubbing: Missing — progressive improvement only, never faked as a full NLE |
 | §6 | Layers / freeform media positioning & resizing | Missing | Media is layout-driven (one slot per scene). Planned additive `layers[]` schema stage |
 | §6 | Text/subtitle editing | Partially working | Title/visual/bullets/narration editable; captions auto-generated with preview + SRT. Per-cue caption editor: Missing (planned) |
 | §6 | Audio tracks, music volume, fades | Working (Stage 5) | Per-scene narration + background music; narration volume/fades and music fades implemented (render); music preview in editor (Stage 1) |
-| §6 | Transitions / motion | Working (entrance) | fade/slide/zoom/wipe in preview + Remotion. Exit transitions/crossfades: Missing |
+| §6 | Transitions / motion | Partially working | Entrance fade/slide/zoom/wipe; fade transitions now also fade out (Stage 6a). True crossfades/overlaps: Missing |
 | §6 | Keyframes | Missing | Only scene-level transitions + narration-synced step highlights exist |
-| §6 | Zoom, preview/playback | Partially working | Canvas zoom + timeline zoom (Stage 1); playback restarts scene on resume (no seek) — seek/scrub planned with timeline work |
+| §6 | Zoom, preview/playback | Partially working | Canvas zoom + timeline zoom (Stage 1); progress track now seeks scene-accurately on click (Stage 6a). Within-scene audio-offset resume on pause still restarts the scene |
 | §6 | Undo/redo, save/restore | Working | 30-step history + Ctrl/Cmd shortcuts (Stage 1); localStorage autosave (blob media stripped), JSON backup/import (defaults restored, Stage 1) |
 | §7 | Secure bridge auth, permissions, validation, logs | Working | Bearer `BRIDGE_API_KEY` (timing-safe, fail-closed), rate limit, render validation; render progress/error surfacing exists. Full audit-log endpoint: Missing |
 | §7 | Bridge inspect/create/edit scenes | Working (Stage 3) | GET/PATCH/DELETE projects, list, review; create preserves all scene fields + attribution |
@@ -73,7 +80,7 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §9 | Provider fallbacks, free-first, secrets server-side | Working | Grok→Groq→Gemini→local chain; keyless stock/Edge/espeak/local planning; keys never in frontend; attribution fields recorded (bridge fixed in Stage 3) |
 | §10 | TTS voices/languages, timing, SRT, no-narration option | Working | Edge Neural (ar/en/fr) + Groq Orpheus + local espeak-ng fallback (Stage 3); word captions; SRT duration-aligned (Stage 2); `autoVoice:false` |
 | §11 | Lecture Beautifier | Working (preserved + connected) | Draft applies into script; workspace sends lesson/slides to editor (Stage 1); PDF via print; French added |
-| §11 | Study tools (summary/vocab/flashcards/Q&A/concept map/notes) | Partially working | All wired to study-pack; local fallback added (Stage 2/3). Concept map renders  diagrams in video, study page shows Mermaid source. Study-pack PDF export: Missing (Markdown only) |
+| §11 | Study tools (summary/vocab/flashcards/Q&A/concept map/notes) | Partially working | All wired to study-pack; local fallback added (Stage 2/3). PDF export added (Stage 6a, print-based). Concept-map source shows as Mermaid on the study page and renders as a diagram when sent to video scenes |
 | §12 | MP4 export, ratios, resolutions, long lectures, progress, cancel, download | Working | 16:9/9:16/1:1, 720p/1080p, chunked render (≤300s default), concat, ffprobe validation, progress/cancel/download. Burned captions + SRT aligned |
 | §12 | Exported-video QA (no blank/missing scenes) | Partially working | Renderer ffprobe checks duration/streams; visual frame inspection added in Stage 5 test; full Present-Continuous E2E rerun planned in final verification |
 | §13 | UI (dashboard, editor, panels, library, assistant, preview, settings) | Partially working | Existing pages/controls preserved and completed (Stage 1). No separate dashboard route — Projects modal is the substitute. Fake storage bar and dead zoom/Help controls fixed |

@@ -22,7 +22,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -655,6 +655,21 @@ export default function Home() {
       await voiceAllScenes(true);
     }
     if (activeIndex >= scenes.length - 1) setActiveScene(scenes[0].id);
+    setPlaying(true);
+  }
+
+  function seekPlaybackToRatio(ratio: number) {
+    if (!scenes.length || totalSeconds <= 0) return;
+    const targetSec = Math.max(0, Math.min(0.999, ratio)) * totalSeconds;
+    let cursor = 0;
+    for (const scene of scenes) {
+      const dur = durationSeconds(scene.duration);
+      if (targetSec < cursor + dur || scene === scenes[scenes.length - 1]) {
+        setActiveScene(scene.id);
+        break;
+      }
+      cursor += dur;
+    }
     setPlaying(true);
   }
 
@@ -1507,6 +1522,14 @@ export default function Home() {
                           <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent }}><b style={{ color: accent }}>{i < 2 ? "A" : "B"}</b><span>{b}</span></div>
                         ))}
                       </div>
+                    ) : diagramMode === "hierarchy" ? (
+                      <div style={{ display: "grid", gap: 6, width: "100%" }}>
+                        {selectedBullets.slice(0, 3).map((b, i) => {
+                          const parts = b.split(/\s*(?:\/|>)\s*/).map((part) => part.trim()).filter(Boolean);
+                          const depth = parts.length > 1 ? parts.length - 1 : 0;
+                          return <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, marginInlineStart: depth * 18, padding: "7px 10px" }}><b style={{ color: accent }}>L{depth + 1}</b><span>{parts[parts.length - 1] || b}</span></div>;
+                        })}
+                      </div>
                     ) : diagramMode === "cards" ? (
                       <div className="canvas-diagram-grid">
                         {selectedBullets.slice(0, 3).map((b, i) => (
@@ -1551,7 +1574,7 @@ export default function Home() {
               </button>
               <span className="timecode">{playing ? "PLAYING SYNCED" : "READY"} <i>·</i> {formatDuration(elapsedBeforeSelected + sceneElapsedSec)} <i>/</i> {duration}</span>
             </div>
-            <div className="playback-track"><span style={{ width: `${playbackPercent}%` }} /></div>
+            <div className="playback-track" title="Click to jump to that point" style={{ cursor: "pointer" }} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); if (rect.width > 0) seekPlaybackToRatio((event.clientX - rect.left) / rect.width); }}><span style={{ width: `${playbackPercent}%` }} /></div>
             <button className="icon-button small" aria-label="Play or generate scene voice" title="Play or generate scene voice" onClick={() => void playSingleSceneVoice()} disabled={ttsBusy}><Volume2 size={16} /></button>
           </div>
         </section>
@@ -1581,6 +1604,7 @@ export default function Home() {
                     <option value="concept-map">Concept Map (center + connected ideas)</option>
                     <option value="table">Data Table (bullets with | separators)</option>
                     <option value="chart">Bar Chart (bullets like Label: 42)</option>
+                    <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option>
                   </select>
                 </>
               )}

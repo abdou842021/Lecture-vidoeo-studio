@@ -12,7 +12,7 @@ export type LocalStoryboardScene = {
   duration: string;
   kind: "title" | "text" | "diagram" | "caption";
   layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy";
   visualText: string;
   description: string;
   bullets: string[];

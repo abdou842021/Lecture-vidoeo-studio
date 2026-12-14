@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
         assetName: typeof raw?.assetName === "string" ? raw.assetName : undefined,
         mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined,
         layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(raw?.layout) ? raw.layout : undefined,
-        diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart"].includes(raw?.diagramType) ? raw.diagramType : undefined,
+        diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy"].includes(raw?.diagramType) ? raw.diagramType : undefined,
         bullets: Array.isArray(raw?.bullets) ? raw.bullets.map((b: unknown) => String(b).trim().slice(0, 240)).filter(Boolean).slice(0, 4) : undefined,
         accentColor: typeof raw?.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.accentColor) ? raw.accentColor : undefined,
         overlayOpacity: raw?.overlayOpacity !== undefined && Number.isFinite(Number(raw.overlayOpacity)) ? Math.max(0.1, Math.min(0.85, Number(raw.overlayOpacity))) : undefined,

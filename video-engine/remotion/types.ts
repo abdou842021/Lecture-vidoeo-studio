@@ -1,5 +1,5 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
-export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart";
+export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy";
 export type SceneLayout =
   | "hero-title"
   | "split-media"

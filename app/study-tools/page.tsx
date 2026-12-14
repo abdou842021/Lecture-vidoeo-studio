@@ -85,19 +85,32 @@ export default function StudyToolsPage() {
     const a = document.createElement("a"); a.href = url; a.download = "lecture-study-pack.md"; a.click(); URL.revokeObjectURL(url);
   }
 
+  function printPackPdf() {
+    if (!pack) return;
+    const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || c));
+    const list = (items: string[]) => items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p>—</p>";
+    const html = `<!doctype html><html><meta charset="utf-8"><title>${esc(pack.title)}</title><style>body{font-family:Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#1b3440;line-height:1.65}h1{font-size:28px}h2{font-size:19px;margin-top:26px;border-bottom:2px solid #dbe5f7;padding-bottom:6px}li{margin:6px 0}.card{border:1px solid #dbe5f7;border-radius:10px;padding:10px 14px;margin:8px 0;background:#f8fbff}small{color:#66758b}@media print{@page{margin:16mm}}</style><h1>${esc(pack.title)}</h1><h2>Summary</h2><p>${esc(pack.summary)}</p><h2>Key points</h2>${list(pack.keyPoints)}<h2>Lecture outline</h2>${pack.outline.map(o => `<div class="card"><strong>${esc(o.heading)}</strong><br>${esc(o.detail)}</div>`).join("")}<h2>Academic vocabulary</h2>${pack.glossary.map(g => `<div class="card"><strong>${esc(g.term)}</strong> — ${esc(g.meaning)}${g.context ? `<br><small>${esc(g.context)}</small>` : ""}</div>`).join("")}<h2>Flashcards</h2>${pack.flashcards.map(f => `<div class="card"><strong>Q:</strong> ${esc(f.front)}<br><strong>A:</strong> ${esc(f.back)}<br><small>Source: ${esc(f.sourceQuote)}</small></div>`).join("")}<h2>Knowledge check</h2>${pack.quiz.map((q, i) => `<div class="card"><strong>${i + 1}. ${esc(q.question)}</strong><br>${q.options.map((o, j) => `${String.fromCharCode(65 + j)}. ${esc(o)}`).join("<br>")}<br><strong>Answer:</strong> ${esc(q.options[q.answerIndex] ?? "")}<br><small>${esc(q.explanation)}</small></div>`).join("")}${notes ? `<h2>Personal notes</h2><p>${esc(notes).replace(/\n/g, "<br>")}</p>` : ""}</html>`;
+    const w = window.open("", "_blank");
+    if (!w) { setError("Allow popups to export the study pack as PDF."); return; }
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+  }
+
   return <main className="study-shell">
     <header className="study-header">
       <div><span className="study-kicker">LECTURE VIDEO STUDIO · LEARNING WORKSPACE</span><h1>Lecture Study Tools</h1><p>Turn lecture sources into a grounded summary, vocabulary, revision cards and a quiz.</p></div>
       <Link href="/" className="back-link">← Back to Video Studio</Link>
     </header>
     <section className="study-input panel">
-      <div className="section-title"><div><h2>Lecture source</h2><p>Upload PDF, DOCX, PPTX or TXT files, or paste your lecture text.</p></div><label className="upload-button">Import files<input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv" onChange={e=>void importFiles(e.target.files)} /></label></div>
+      <div className="section-title"><div><h2>Lecture source</h2><p>Upload PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video files (audio/video are transcribed when a Groq/Gemini key is configured), or paste your lecture text.</p></div><label className="upload-button">Import files<input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.mov,.webm,.mkv" onChange={e=>void importFiles(e.target.files)} /></label></div>
       <textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste lecture content here…" dir="auto" />
       <div className="input-footer"><span>{wordCount.toLocaleString()} words · {text.length.toLocaleString()} characters</span><div><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="bilingual">English + concise Arabic support</option><option value="en">English</option><option value="ar">Arabic</option><option value="fr">French</option></select><button onClick={()=>void generate()} disabled={busy || text.trim().length<300}>{busy?"Preparing…":"Generate study pack"}</button></div></div>
       {error&&<p className="study-error">{error}</p>}
     </section>
     {pack&&<><section className="study-result panel">
-      <div className="result-heading"><div><span className="study-kicker">SOURCE-GROUNDED STUDY PACK · {pack.provider||"AI"}</span><h2>{pack.title}</h2></div><button className="export-button" onClick={exportPack}>Export study pack (.md)</button></div>
+      <div className="result-heading"><div><span className="study-kicker">SOURCE-GROUNDED STUDY PACK · {pack.provider||"AI"}</span><h2>{pack.title}</h2></div><button className="export-button" onClick={exportPack}>Export study pack (.md)</button><button className="export-button" onClick={printPackPdf}>Export PDF</button></div>
       <article className="summary-card"><h3>Summary</h3><p>{pack.summary}</p></article>
       <div className="study-grid"><article><h3>Key points</h3><ul>{pack.keyPoints.map((x,i)=><li key={i}>{x}</li>)}</ul></article><article><h3>Lecture outline</h3>{pack.outline.map((x,i)=><details key={i}><summary>{x.heading}</summary><p>{x.detail}</p></details>)}</article></div>
       <article className="study-section"><h3>Academic vocabulary</h3><div className="vocab-grid">{pack.glossary.map((x,i)=><div className="vocab-card" key={i}><b>{x.term}</b><strong>{x.meaning}</strong>{x.context&&<small>{x.context}</small>}</div>)}</div></article>
