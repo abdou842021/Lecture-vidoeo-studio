@@ -741,7 +741,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>●</span>
-                    <HighlightedText text={item} title={scene.title} accent={accent} />
+                    <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
                   </div>
                 );
               })}
@@ -815,7 +815,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                   }}
                 >
                   <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
-                  <HighlightedText text={item} title={scene.title} accent={accent} />
+                  <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
                 </div>
               );
             })}
@@ -871,7 +871,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
-                    <HighlightedText text={item} title={scene.title} accent={accent} />
+                    <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
                   </div>
                 );
               })}
