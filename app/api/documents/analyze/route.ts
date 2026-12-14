@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalAnalysis } from "@/lib/local-content";
 
@@ -10,6 +11,7 @@ const MAX_CHUNKS = 12;
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowAiRequest(`analyze:${clientIp(request)}`, 6)) return NextResponse.json({ error: "Analysis limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (text.length < 100) return NextResponse.json({ error: "The extracted document text is too short to analyze." }, { status: 400 });
@@ -27,6 +29,7 @@ export async function POST(request: NextRequest) {
         system: chunkSystem,
         user: `Lecture excerpt ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`,
         temperature: 0.2,
+        timeoutMs: 30_000,
         providerOrder: lectureProviderOrder()
       });
       notes.push(result.text);
@@ -38,6 +41,7 @@ export async function POST(request: NextRequest) {
       system: finalSystem,
       user: notes.map((note, i) => `Part ${i + 1}:\n${note}`).join("\n\n"),
       temperature: 0.2,
+      timeoutMs: 30_000,
       providerOrder: lectureProviderOrder()
     });
     if (!final.text) throw new Error("The AI returned an empty analysis.");

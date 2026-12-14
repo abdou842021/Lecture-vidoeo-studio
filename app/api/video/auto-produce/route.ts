@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { produceVideoFromPromptOrLecture } from "@/lib/video-director";
 
 export const runtime = "nodejs";
@@ -7,6 +8,7 @@ export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowAiRequest(`auto-produce:${clientIp(request)}`, 4)) return NextResponse.json({ error: "Video production limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
     const body = await request.json();
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     const lectureText = typeof body?.lectureText === "string" ? body.lectureText.trim() : "";

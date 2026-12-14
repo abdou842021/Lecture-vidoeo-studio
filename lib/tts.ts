@@ -702,6 +702,8 @@ export async function synthesizeSpeech(options: {
   const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch) ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`) : "+0Hz";
 
   const wantsGroq = requested.startsWith("groq:");
+  let groqFailure = "";
+  if (wantsGroq && !process.env.GROQ_API_KEY) groqFailure = "GROQ_API_KEY is not configured on the server";
   if (wantsGroq && process.env.GROQ_API_KEY) {
     try {
       const groqRes = await synthesizeViaGroqOrpheus(text, requested);
@@ -717,7 +719,8 @@ export async function synthesizeSpeech(options: {
         engine: "groq-orpheus",
         mimeType: groqRes.mimeType
       };
-    } catch {
+    } catch (error) {
+      groqFailure = error instanceof Error ? error.message.slice(0, 240) : "Groq Orpheus request failed";
       // Fall back to free Edge Neural TTS (then local espeak-ng) instead of
       // failing narration when an explicitly requested Groq voice errors.
     }
@@ -751,7 +754,15 @@ export async function synthesizeSpeech(options: {
       // the original Edge error when no local voice is installed either.
       const local = await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch(() => null);
       if (local) return local;
-      throw edgeError;
+      const edgeMessage = edgeError instanceof Error ? edgeError.message : "Edge Neural TTS failed";
+      const parts = [
+        groqFailure ? `Groq Orpheus: ${groqFailure}` : null,
+        `Edge Neural: ${edgeMessage}`,
+        "local espeak-ng fallback is not installed on this host"
+      ].filter(Boolean);
+      throw new Error(
+        `Voice generation failed (${parts.join("; ")}). Add a valid GROQ_API_KEY and choose a Groq voice, or run on a host where Edge TTS is reachable or espeak-ng is installed.`
+      );
     }
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import mammoth from "mammoth";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { inflateRawSync } from "node:zlib";
@@ -294,6 +295,7 @@ async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<s
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowAiRequest(`extract:${clientIp(request)}`, 20)) return NextResponse.json({ error: "Upload limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });

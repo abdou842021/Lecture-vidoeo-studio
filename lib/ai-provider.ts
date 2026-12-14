@@ -40,9 +40,9 @@ export function lectureProviderOrder(): ProviderName[] {
 
 function providers(order?: ProviderName[]): ProviderConfig[] {
   const available: Record<string, ProviderConfig> = {
-    groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile" },
+    groq: { name: "Groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.1-8b-instant" },
     gemini: { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.8-flash" },
-    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-4.7" }
+    grok: { name: "Grok", key: process.env.GROK_API_KEY || process.env.XAI_API_KEY, model: process.env.GROK_MODEL || process.env.XAI_MODEL || "grok-3" }
   };
   const envOrder = parseProviderOrder(process.env.AI_PROVIDER_ORDER);
   const resolvedOrder: ProviderName[] = order?.length ? order : (envOrder.length ? envOrder : ["grok", "groq", "gemini"]);
@@ -68,7 +68,9 @@ async function callOpenAICompatible(provider: ProviderConfig, options: GenerateO
     signal: AbortSignal.timeout(options.timeoutMs ?? 90_000)
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message || `${provider.name} returned HTTP ${response.status}.`);
+  const errorObject = (data as any)?.error;
+  const errorText = typeof errorObject === "string" ? errorObject : errorObject?.message || (data as any)?.message || (data as any)?.detail;
+  if (!response.ok) throw new Error(typeof errorText === "string" && errorText ? errorText.slice(0, 240) : `${provider.name} returned HTTP ${response.status}.`);
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new Error(`${provider.name} returned an empty response.`);
   return text.trim();

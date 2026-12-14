@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { generateWithFallback } from "@/lib/ai-provider";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowAiRequest(`assistant:${clientIp(request)}`, 20)) return NextResponse.json({ error: "Assistant limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
     const body = await request.json();
     const instruction = typeof body?.instruction === "string" ? body.instruction.trim() : "";
     const scenes = Array.isArray(body?.scenes) ? body.scenes : [];

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStoryboard } from "@/lib/local-storyboard";
 
@@ -9,6 +10,7 @@ const allowedKinds = new Set(["title", "text", "diagram", "image", "video", "cap
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowAiRequest(`storyboard:${clientIp(request)}`, 10)) return NextResponse.json({ error: "Storyboard limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (text.length < 250) return NextResponse.json({ error: "The lecture text is too short to build a reliable storyboard." }, { status: 400 });
@@ -21,6 +23,7 @@ export async function POST(request: NextRequest) {
     try {
       result = await generateWithFallback({
       temperature: 0.25,
+      timeoutMs: 25_000,
       json: true,
       providerOrder: lectureProviderOrder(),
       system: "You are an expert educational video instructional designer. Convert the supplied lecture into a coherent, teachable storyboard. Preserve source facts and terminology; do not invent details. Explain concepts rather than merely copying paragraphs. Return a JSON object with a scenes array of exactly " + targetScenes + " scenes covering the whole lecture (do not compress it into fewer scenes). Every scene must have: title (short), duration (mm:ss, 8 to 60 seconds), kind (one of title,text,diagram,image,video,caption), visualText (concise on-screen headline), description (clear explanatory narration notes grounded in the lecture), background (navy,blue,light,dark), transition (fade,slide,zoom,wipe,none). Begin with a learning question/objective, divide the lecture into logical concepts, include process/relationship diagrams where useful, and end with a recap. Keep each scene focused on one idea.",
