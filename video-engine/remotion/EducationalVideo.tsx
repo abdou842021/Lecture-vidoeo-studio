@@ -784,7 +784,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               <div key={nodeIndex} style={{ position: "relative", marginInlineEnd: nodeIndex < totalScenes - 1 ? "auto" : 0, width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, background: isLightTheme ? (nodeIndex <= index ? stickerColor(nodeIndex) : "#ffffff") : nodeIndex <= index ? accent : "transparent", color: isLightTheme ? "#1c2430" : nodeIndex <= index ? "#0b1730" : theme.ink, border: isLightTheme ? "2px solid #1c2430" : `2px solid ${nodeIndex <= index ? accent : `${theme.ink}55`}`, boxShadow: isLightTheme && nodeIndex <= index ? "2px 2px 0 rgba(28,36,48,.85)" : undefined }}>{nodeIndex + 1}</div>
             ))}
             {isLightTheme && !rtl ? (() => {
-              const label = scene.badge || scene.title.split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
+              const label = scene.title.split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
               if (!label) return null;
               return (
                 <div style={{ position: "absolute", top: portrait ? 38 : 32, left: `${Math.max(10, Math.min(90, totalScenes > 1 ? (index / (totalScenes - 1)) * 100 : 0))}%`, transform: "translateX(-50%)", background: stickerColor(index), color: "#1c2430", border: "2px solid #1c2430", borderRadius: 999, boxShadow: "3px 3px 0 rgba(28,36,48,.85)", fontSize: portrait ? 17 : 15, fontWeight: 800, padding: "4px 14px", whiteSpace: "nowrap", maxWidth: "46%", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>{label}</div>
