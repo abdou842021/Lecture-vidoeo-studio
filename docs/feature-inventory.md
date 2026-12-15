@@ -149,6 +149,15 @@ Implementation stages (all on `main`, pushed to GitHub):
    subtitle||title) — frame-verified against those exemplars. Docs
    corrected (provider model defaults, env examples, bridge cap 120 vs
    planner cap 60) and tests grew 28→44. Tests 44/44, cold build green.
+11. NotebookLM-style visual library: following Google's NotebookLM
+   (Gemini Notebook) Video Overview styles, seven more whole-project
+   visual styles joined the templates modal — Classic, Watercolor,
+   Retro Print, Heritage, Paper-Craft, Kawaii, Anime — alongside the
+   existing Whiteboard Course (≈ Whiteboard) and Cinematic Documentary
+   (≈ Cinematic), all implemented natively over existing renderer
+   backgrounds/accents/transitions/media-motion (no new renderer values,
+   no copied assets). Format equivalents already exist: Explainer ≈ the
+   default Director flow, Short ≈ 9:16 with the Shorts Hook template.
 
 ## Section coverage
 

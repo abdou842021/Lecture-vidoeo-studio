@@ -186,6 +186,36 @@ const VISUAL_STYLES: VisualStyle[] = [
   {
     key: "paper-notebook", name: "Paper Notebook", hint: "Cream dotted paper, calm fades, minimal motion", swatch: "#f7f1dd",
     backgroundFor: () => "paper", accentColor: "#b91c1c", transitionFor: () => "fade", mediaMotion: "none"
+  },
+  // NotebookLM / Gemini Notebook Video Overview visual styles, mapped onto
+  // our existing backgrounds/motion (original implementations, no assets).
+  {
+    key: "classic", name: "Classic", hint: "Clean navy/blue professional look, soft fades", swatch: "#1b3b82",
+    backgroundFor: (scene) => (scene.kind === "title" ? "navy" : "blue"), accentColor: "#82aaff", transitionFor: () => "fade", mediaMotion: "zoom-in"
+  },
+  {
+    key: "watercolor", name: "Watercolor", hint: "Soft washed paper tones, gentle floating media", swatch: "#99d5cf",
+    backgroundFor: (scene) => (scene.kind === "image" || scene.kind === "video" ? "light" : "paper"), accentColor: "#0d9488", transitionFor: () => "fade", mediaMotion: "float"
+  },
+  {
+    key: "retro-print", name: "Retro Print", hint: "Vintage cream print with deep-red accents, bold zooms", swatch: "#f3e5c8",
+    backgroundFor: () => "paper", accentColor: "#991b1b", transitionFor: () => "zoom", mediaMotion: "zoom-out"
+  },
+  {
+    key: "heritage", name: "Heritage", hint: "Warm earthy paper tones alternating by scene, calm slides", swatch: "#e7dbc3",
+    backgroundFor: (_scene, index) => (index % 2 === 0 ? "paper" : "light"), accentColor: "#854d0e", transitionFor: () => "slide", mediaMotion: "float"
+  },
+  {
+    key: "paper-craft", name: "Paper-Craft", hint: "Layered cut-paper colors per scene type, floating pieces", swatch: "#14b8a6",
+    backgroundFor: (scene) => scene.kind === "diagram" ? "teal" : scene.kind === "image" || scene.kind === "video" ? "purple" : scene.kind === "title" ? "paper" : "light", accentColor: "#f59e0b", transitionFor: () => "slide", mediaMotion: "float"
+  },
+  {
+    key: "kawaii", name: "Kawaii", hint: "Soft pastel light scenes, pink accents, playful zooms", swatch: "#fbd3e6",
+    backgroundFor: (scene) => (scene.kind === "diagram" ? "paper" : "light"), accentColor: "#ec4899", transitionFor: () => "zoom", mediaMotion: "float"
+  },
+  {
+    key: "anime", name: "Anime", hint: "Vivid purple/teal frames, pink accents, energetic zooms", swatch: "#7c3aed",
+    backgroundFor: (scene) => scene.kind === "diagram" ? "purple" : scene.kind === "image" || scene.kind === "video" ? "teal" : scene.kind === "title" ? "navy" : "purple", accentColor: "#f472b6", transitionFor: () => "zoom", mediaMotion: "pan-right"
   }
 ];
 
