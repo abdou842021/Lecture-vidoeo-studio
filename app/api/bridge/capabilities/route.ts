@@ -15,7 +15,29 @@ export async function GET(request: NextRequest) {
     aiProviders: {
       groq: Boolean(process.env.GROQ_API_KEY),
       gemini: Boolean(process.env.GEMINI_API_KEY),
-      grok: Boolean(process.env.GROK_API_KEY || process.env.XAI_API_KEY)
+      grok: Boolean(process.env.GROK_API_KEY || process.env.XAI_API_KEY),
+      openrouter: Boolean(process.env.OPENROUTER_API_KEY),
+      local: Boolean((process.env.LOCAL_LLM_BASE_URL || "").trim())
+    },
+    diagnostics: {
+      // Booleans only — never secret values. Use this to tell config
+      // problems (missing account/token, wrong model) from quota errors:
+      // generation endpoints surface the upstream API message verbatim.
+      cloudflareImages: {
+        configured: isCloudflareImageConfigured(),
+        accountIdSet: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID),
+        tokenSet: Boolean(process.env.CLOUDFLARE_API_TOKEN),
+        model: "@cf/black-forest-labs/flux-1-schnell",
+        dailyFreeNeurons: 10000
+      },
+      localLlm: {
+        baseUrlSet: Boolean((process.env.LOCAL_LLM_BASE_URL || "").trim()),
+        model: process.env.LOCAL_LLM_MODEL || "llama3.1 (default; only used when base URL is set)"
+      },
+      openRouter: {
+        model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3.1:free (default)",
+        note: "Free variants are capped (about 50 requests/day); treat as planning fallback, not bulk production."
+      }
     },
     mediaProviders: {
       wikimediaCommons: true,

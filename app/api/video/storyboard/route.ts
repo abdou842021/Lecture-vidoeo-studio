@@ -45,6 +45,25 @@ export async function POST(request: NextRequest) {
       .filter((s: string) => s.split(/\s+/).filter(Boolean).length >= 3).length;
     const languageMeta = { language: sourceIsArabic ? "ar" : "en", rtl: sourceIsArabic, coverage: { sentencesTotal } };
 
+    // Attach each planned scene to its best-matching source sentence so the
+    // plan is reviewable against the lecture before any voice/render spend.
+    const sourceSentences = (text.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
+      .map((s: string) => s.replace(/\s+/g, " ").trim())
+      .filter((s: string) => s.split(/\s+/).filter(Boolean).length >= 3);
+    const attachSourceRefs = <T extends { title: string; visualText: string; description: string }>(list: T[]): Array<T & { sourceRef?: string }> =>
+      list.map((scene) => {
+        const haystack = `${scene.title} ${scene.visualText} ${scene.description}`.toLowerCase();
+        let best: string | undefined;
+        let bestScore = 0;
+        for (const sentence of sourceSentences) {
+          const words = new Set<string>((sentence.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? []).filter((w: string) => w.length >= 5));
+          let score = 0;
+          words.forEach((w) => { if (haystack.includes(w)) score += 1; });
+          if (score > bestScore) { bestScore = score; best = sentence; }
+        }
+        return bestScore > 0 && best ? { ...scene, sourceRef: best.slice(0, 400) } : scene;
+      });
+
     const localFallback = (message: string) => {
       const local = buildLocalStoryboard(text, { targetScenes });
       const localScenes = local.scenes.map((scene) => ({
@@ -58,7 +77,7 @@ export async function POST(request: NextRequest) {
       })).filter((scene) => scene.description.trim() && scene.visualText.trim());
       if (localScenes.length < 3) throw new Error(message);
       return NextResponse.json({
-        scenes: localScenes,
+        scenes: attachSourceRefs(localScenes),
         provider: "Local deterministic planner",
         model: "local-storyboard-v1",
         ...languageMeta,
@@ -98,7 +117,7 @@ export async function POST(request: NextRequest) {
       };
     }).filter((scene: any) => scene.description.trim() && scene.visualText.trim());
     if (scenes.length < 3) return localFallback("The AI generated too few usable scenes.");
-    return NextResponse.json({ scenes, provider: result.provider, model: result.model, ...languageMeta });
+    return NextResponse.json({ scenes: attachSourceRefs(scenes), provider: result.provider, model: result.model, ...languageMeta });
   } catch (error) {
     console.error("Storyboard generation failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Storyboard generation failed." }, { status: 502 });

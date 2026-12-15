@@ -1,6 +1,6 @@
-export type AIResult = { text: string; provider: "Groq" | "Gemini" | "Grok" | "Local LLM"; model: string };
+export type AIResult = { text: string; provider: "Groq" | "Gemini" | "Grok" | "OpenRouter" | "Local LLM"; model: string };
 
-export type ProviderName = "groq" | "gemini" | "grok" | "local";
+export type ProviderName = "groq" | "gemini" | "grok" | "openrouter" | "local";
 
 type GenerateOptions = {
   system: string;
@@ -23,7 +23,7 @@ type ProviderConfig = {
 // llama.cpp) reachable from the machine running this app — free, no key,
 // no credits. It is last in the default chain: remote free tiers first,
 // local model as the no-balance fallback, deterministic planner after that.
-const PROVIDER_NAMES: ProviderName[] = ["groq", "gemini", "grok", "local"];
+const PROVIDER_NAMES: ProviderName[] = ["groq", "gemini", "grok", "openrouter", "local"];
 
 function parseProviderOrder(value: string | undefined): ProviderName[] {
   return (value || "")
@@ -57,16 +57,29 @@ function providers(order?: ProviderName[]): ProviderConfig[] {
     // the same machine (or LAN) as the model server.
     local: localBase
       ? { name: "Local LLM", key: "local", model: process.env.LOCAL_LLM_MODEL || "llama3.1", baseUrl: localBase }
-      : { name: "Local LLM", model: process.env.LOCAL_LLM_MODEL || "llama3.1" }
+      : { name: "Local LLM", model: process.env.LOCAL_LLM_MODEL || "llama3.1" },
+    // BYOK via OpenRouter: one key, many models (free variants are tightly
+    // capped — 50 req/day — so treat it as a planning fallback, not bulk).
+    openrouter: {
+      name: "OpenRouter",
+      key: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3.1:free",
+      baseUrl: (process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "")
+    }
   };
   const envOrder = parseProviderOrder(process.env.AI_PROVIDER_ORDER);
-  const resolvedOrder: ProviderName[] = order?.length ? order : (envOrder.length ? envOrder : ["grok", "groq", "gemini", "local"]);
+  const resolvedOrder: ProviderName[] = order?.length ? order : (envOrder.length ? envOrder : ["grok", "groq", "gemini", "openrouter", "local"]);
   return resolvedOrder.map((name) => available[name]).filter((item): item is ProviderConfig => Boolean(item?.key));
 }
 
+function openAiBase(baseUrl: string): string {
+  const trimmed = baseUrl.replace(/\/+$/, "");
+  return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
+}
+
 async function callOpenAICompatible(provider: ProviderConfig, options: GenerateOptions): Promise<string> {
-  const endpoint = provider.name === "Local LLM"
-    ? `${(provider.baseUrl || "http://localhost:11434").replace(/\/v1$/, "")}/v1/chat/completions`
+  const endpoint = provider.name === "Local LLM" || provider.name === "OpenRouter"
+    ? `${openAiBase(provider.baseUrl || (provider.name === "OpenRouter" ? "https://openrouter.ai/api/v1" : "http://localhost:11434"))}/chat/completions`
     : provider.name === "Groq"
       ? "https://api.groq.com/openai/v1/chat/completions"
       : "https://api.x.ai/v1/chat/completions";

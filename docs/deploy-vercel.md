@@ -44,6 +44,7 @@ right home for everything except the final MP4 render.
    | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | AI image generation when no stock photo matches |
    | `GROK_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` | Optional | Model overrides with sensible defaults |
    | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` | Optional | Free local AI (Ollama/LM Studio/llama.cpp OpenAI-compatible server, e.g. `http://localhost:11434` + `llama3.1`). Only reachable when the app itself runs on the same machine/LAN as the model server — i.e. in the local/VPS render setup, not from Vercel. Tried after the remote free tiers, before the deterministic planner. No key or credits needed. |
+   | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional (BYOK) | Bring-your-own-key access to OpenRouter's catalog; free variants are capped (~50 requests/day), so this is a planning fallback, not bulk production. Default model `deepseek/deepseek-chat-v3.1:free`. |
 
    **Persistent voice/image storage (recommended, free):** create a
    **Blob** store in Vercel (Storage → Create Database → Blob) and link it
