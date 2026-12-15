@@ -11,6 +11,7 @@ import {
   useCurrentFrame,
   useVideoConfig
 } from "remotion";
+import { Gif } from "@remotion/gif";
 import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
@@ -25,6 +26,11 @@ const BACKGROUNDS: Record<string, { bg: string; ink: string; subInk: string }> =
   board: { bg: "linear-gradient(135deg, #fdfdf8 0%, #f4f6ec 58%, #e8eedd 100%)", ink: "#1e293b", subInk: "#dc2626" },
   paper: { bg: "linear-gradient(135deg, #f8f3e6 0%, #f3ecd9 58%, #ead9bd 100%)", ink: "#1c2430", subInk: "#b91c1c" }
 };
+
+// Pastel sticker palette cycled per scene/rail node on light themes
+// (reference-reel look: cream dotted paper, black-outlined sticker cards).
+const STICKER_PALETTE = ["#7dd3fc", "#f9a8d4", "#86efac", "#fde68a", "#c4b5fd", "#5eead4"];
+const stickerColor = (i: number) => STICKER_PALETTE[i % STICKER_PALETTE.length];
 
 function resolveRemotionSrc(src?: string): string | undefined {
   if (!src) return undefined;
@@ -81,6 +87,11 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
       </Loop>
     );
   }
+  // Animated GIFs must use Remotion's Gif (frame-synced); a plain Img
+  // would freeze on the first, often dark, frame.
+  if (/\.gif(\?.*)?$/i.test(src)) {
+    return <Gif src={src} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />;
+  }
   return (
     <Img
       src={src}
@@ -122,13 +133,55 @@ const KineticTitle: React.FC<{ text: string; frame: number; accent: string }> = 
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return null;
   const keyIndex = words.reduce((best, word, i) => (word.length > words[best].length ? i : best), 0);
-  if (words.length <= 3) {
+  const textHasArabic = hasArabic(text);
+  // Typewriter only for LTR: slicing Arabic by char breaks letter shaping
+  // mid-animation, so Arabic titles use the word-rise path below instead.
+  if (words.length <= 3 && !textHasArabic) {
     const visibleCount = Math.max(0, Math.min(text.length, Math.floor(frame / 2)));
     const caretOn = Math.floor(frame / 15) % 2 === 0;
     return (
       <>
         <span>{text.slice(0, visibleCount)}</span>
         <span style={{ color: accent, opacity: caretOn ? 1 : 0.15 }}>▍</span>
+      </>
+    );
+  }
+  // Mixed-direction titles (e.g. Arabic headline with an English phrase):
+  // per-word inline-block boxes reverse multi-word Latin runs under bidi.
+  // Animate same-direction runs as single boxes; keep words inline inside
+  // a run so the bidi algorithm orders them correctly.
+  const mixedDirection = textHasArabic && /[A-Za-z]/.test(text);
+  if (mixedDirection) {
+    const runs: Array<{ dir: "rtl" | "ltr"; wordIndexes: number[] }> = [];
+    words.forEach((word, i) => {
+      const dir = hasArabic(word) ? "rtl" : "ltr";
+      const last = runs[runs.length - 1];
+      if (last && last.dir === dir) last.wordIndexes.push(i);
+      else runs.push({ dir, wordIndexes: [i] });
+    });
+    return (
+      <>
+        {runs.map((run, runIndex) => {
+          const prog = interpolate(frame, [runIndex * 5, runIndex * 5 + 13], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+          return (
+            <span
+              key={runIndex}
+              style={{
+                display: "inline-block",
+                opacity: prog,
+                transform: `translateY(${(1 - prog) * 16}px) scale(${0.94 + 0.06 * prog})`,
+                marginInlineEnd: runIndex < runs.length - 1 ? "0.28em" : undefined
+              }}
+            >
+              {run.wordIndexes.map((wi, j) => (
+                <React.Fragment key={wi}>
+                  {j > 0 ? " " : null}
+                  <span style={{ color: wi === keyIndex ? accent : undefined }}>{words[wi]}</span>
+                </React.Fragment>
+              ))}
+            </span>
+          );
+        })}
       </>
     );
   }
@@ -165,7 +218,7 @@ const DiagramBlock: React.FC<{
   lightBg?: boolean;
 }> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg }) => {
   const mode = scene.diagramType ?? "flowchart";
-  const items = scene.bullets.slice(0, mode === "table" || mode === "chart" ? 6 : 4);
+  const items = scene.bullets.slice(0, mode === "table" || mode === "chart" || mode === "quiz" ? 6 : 4);
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
   const itemAnim = (i: number) => {
@@ -174,7 +227,7 @@ const DiagramBlock: React.FC<{
     return {
       opacity: prog,
       transform: `translateY(${(1 - prog) * 18}px) scale(${i === activeStep ? 1.03 : 1})`,
-      boxShadow: i === activeStep ? `0 0 28px ${accent}44` : undefined
+      boxShadow: lightBg ? (i === activeStep ? "6px 6px 0 rgba(28,36,48,.9)" : "4px 4px 0 rgba(28,36,48,.45)") : i === activeStep ? `0 0 28px ${accent}44` : undefined
     };
   };
 
@@ -284,12 +337,12 @@ const DiagramBlock: React.FC<{
           <div
             key={`${i}-${item.slice(0, 24)}`}
             style={{
-              border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
+              border: lightBg ? "3px solid #1c2430" : `2px solid ${i === activeStep ? accent : accent + "55"}`,
               borderRadius: 16,
               // Dark card fills are only readable with light ink on dark themes;
               // on paper/light/board the inherited ink is dark, so use light fills.
               background: lightBg
-                ? (i === activeStep ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.60)")
+                ? (i === activeStep ? "#ffffff" : "rgba(255,255,255,0.72)")
                 : i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
               padding: 18,
               fontSize: portrait ? 23 : 25,
@@ -537,6 +590,52 @@ const DiagramBlock: React.FC<{
     );
   }
 
+  if (mode === "quiz") {
+    // Bullets convention: [question, option, option, ..., "Answer: <correct> — explanation"].
+    // Options prefixed with ✓ (or "Correct") render as the correct choice.
+    const question = items[0] ?? scene.subtitle ?? scene.title;
+    const rest = items.slice(1);
+    const answerIdx = rest.findIndex((b) => /^(answer|correct answer|explanation)\b|الإجابة/i.test(b.trim()));
+    const options = answerIdx >= 0 ? rest.slice(0, answerIdx) : rest;
+    const explanation = answerIdx >= 0 ? rest[answerIdx].replace(/^(answer|correct answer|explanation)\s*[:\-—]\s*/i, "").trim() : undefined;
+    const isCorrect = (option: string) => /^[✓✔]\s/.test(option.trim()) || /^correct[:\s]/i.test(option.trim());
+    const cleanOption = (option: string) => option.replace(/^[✓✔]\s*/, "").trim();
+    return (
+      <div style={{ position: "relative", zIndex: 2, marginTop: 28, display: "grid", gap: 14 }}>
+        <div style={{ border: lightBg ? "3px solid #1c2430" : `2px solid ${accent}`, borderRadius: 18, background: lightBg ? "#ffffff" : "rgba(255,255,255,0.10)", padding: "18px 20px", fontSize: portrait ? 26 : 28, fontWeight: 800, lineHeight: 1.35, ...itemAnim(0) }}>{question}</div>
+        <div style={{ display: "grid", gridTemplateColumns: portrait ? "1fr" : "1fr 1fr", gap: 12 }}>
+          {options.map((option, i) => {
+            const correct = isCorrect(option);
+            return (
+              <div
+                key={`${i}-${option.slice(0, 24)}`}
+                style={{
+                  position: "relative",
+                  border: lightBg ? "3px solid #1c2430" : `2px solid ${correct ? "#22c55e" : accent + "66"}`,
+                  borderRadius: 16,
+                  background: lightBg ? (correct ? "#dcfce7" : "#ffffff") : correct ? "rgba(34,197,94,0.18)" : "rgba(255,255,255,0.07)",
+                  padding: "14px 16px",
+                  fontSize: portrait ? 22 : 24,
+                  fontWeight: 700,
+                  ...itemAnim(i + 1)
+                }}
+              >
+                <span style={{ color: accent, fontWeight: 800, marginInlineEnd: 8 }}>{String.fromCharCode(65 + i)}.</span>
+                {cleanOption(option)}
+                {correct ? <span style={{ position: "absolute", top: -10, insetInlineEnd: -10, width: 28, height: 28, borderRadius: "50%", background: "#22c55e", color: "#ffffff", display: "grid", placeItems: "center", fontSize: 16, fontWeight: 900, border: lightBg ? "2px solid #1c2430" : undefined }}>✓</span> : null}
+              </div>
+            );
+          })}
+        </div>
+        {explanation ? (
+          <div style={{ border: lightBg ? "3px solid #1c2430" : `2px solid ${accent}66`, borderRadius: 16, background: lightBg ? "#fffbeb" : "rgba(255,255,255,0.08)", padding: "14px 18px", fontSize: portrait ? 22 : 24, fontWeight: 600, lineHeight: 1.4, ...itemAnim(options.length + 1) }}>
+            <span style={{ color: accent, fontWeight: 800 }}>Answer: </span>{explanation}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center", gap: 16, marginTop: 34 }}>
       {items.map((item, i, arr) => (
@@ -546,9 +645,9 @@ const DiagramBlock: React.FC<{
               flex: 1,
               width: portrait ? "100%" : undefined,
               minHeight: portrait ? 86 : 118,
-              border: `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              border: lightBg ? "3px solid #1c2430" : `2px solid ${i === activeStep ? accent : accent + "66"}`,
               borderRadius: 20,
-              background: i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
+              background: lightBg ? (i === activeStep ? "#ffffff" : "rgba(255,255,255,0.72)") : i === activeStep ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)",
               display: "grid",
               placeItems: "center",
               padding: 16,
@@ -669,6 +768,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
     >
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: `radial-gradient(ellipse 55% 45% at 12% 8%, ${accent}26, transparent 65%), radial-gradient(ellipse 45% 40% at 88% 92%, ${accent}1f, transparent 65%), radial-gradient(ellipse 30% 25% at 78% 12%, rgba(255,255,255,0.10), transparent 70%)` }} />
       <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.55, backgroundImage: `radial-gradient(${theme.ink}1f 1px, transparent 1px)`, backgroundSize: "34px 34px" }} />
+      {themeKey === "paper" ? (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.5, background: "repeating-conic-gradient(from -6deg at 50% 38%, rgba(250,204,21,0.20) 0deg 7deg, transparent 7deg 15deg)", WebkitMaskImage: "radial-gradient(circle at 50% 38%, black 0%, transparent 60%)", maskImage: "radial-gradient(circle at 50% 38%, black 0%, transparent 60%)" }} />
+      ) : null}
       <div style={{ position: "absolute", width: "34%", aspectRatio: "1", borderRadius: "50%", right: `${6 + 10 * kbProgress}%`, top: `${-12 + 6 * kbProgress}%`, background: `radial-gradient(circle, ${accent}30, transparent 65%)`, pointerEvents: "none" }} />
       {scene.badge ? (
         <div style={{ position: "absolute", top: portrait ? 92 : 76, insetInlineStart: "7%", zIndex: 5, transform: "rotate(-3deg)", background: accent, color: "#0b1730", fontWeight: 800, fontSize: portrait ? 20 : 22, letterSpacing: 1, padding: "8px 20px", borderRadius: 999, boxShadow: "0 10px 24px rgba(0,0,0,0.35)", pointerEvents: "none" }}>{scene.badge.toUpperCase()}</div>
@@ -677,10 +779,17 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         totalScenes <= 12 ? (
           <div style={{ position: "absolute", top: portrait ? 34 : 28, left: "7%", right: "7%", display: "flex", alignItems: "center", zIndex: 3, pointerEvents: "none" }}>
             <div style={{ position: "absolute", left: 0, right: 0, height: 3, borderRadius: 99, background: `${theme.ink}26` }} />
-            <div style={{ position: "absolute", left: 0, width: `${(index / Math.max(1, totalScenes - 1)) * 100}%`, height: 3, borderRadius: 99, background: accent }} />
+            <div style={{ position: "absolute", left: 0, width: `${(index / Math.max(1, totalScenes - 1)) * 100}%`, height: 3, borderRadius: 99, background: isLightTheme ? stickerColor(index) : accent }} />
             {Array.from({ length: totalScenes }).map((_, nodeIndex) => (
-              <div key={nodeIndex} style={{ position: "relative", marginInlineEnd: nodeIndex < totalScenes - 1 ? "auto" : 0, width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, background: nodeIndex <= index ? accent : "transparent", color: nodeIndex <= index ? "#0b1730" : theme.ink, border: `2px solid ${nodeIndex <= index ? accent : `${theme.ink}55`}` }}>{nodeIndex + 1}</div>
+              <div key={nodeIndex} style={{ position: "relative", marginInlineEnd: nodeIndex < totalScenes - 1 ? "auto" : 0, width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, background: isLightTheme ? (nodeIndex <= index ? stickerColor(nodeIndex) : "#ffffff") : nodeIndex <= index ? accent : "transparent", color: isLightTheme ? "#1c2430" : nodeIndex <= index ? "#0b1730" : theme.ink, border: isLightTheme ? "2px solid #1c2430" : `2px solid ${nodeIndex <= index ? accent : `${theme.ink}55`}`, boxShadow: isLightTheme && nodeIndex <= index ? "2px 2px 0 rgba(28,36,48,.85)" : undefined }}>{nodeIndex + 1}</div>
             ))}
+            {isLightTheme && !rtl ? (() => {
+              const label = scene.badge || scene.title.split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
+              if (!label) return null;
+              return (
+                <div style={{ position: "absolute", top: portrait ? 38 : 32, left: `${Math.max(10, Math.min(90, totalScenes > 1 ? (index / (totalScenes - 1)) * 100 : 0))}%`, transform: "translateX(-50%)", background: stickerColor(index), color: "#1c2430", border: "2px solid #1c2430", borderRadius: 999, boxShadow: "3px 3px 0 rgba(28,36,48,.85)", fontSize: portrait ? 17 : 15, fontWeight: 800, padding: "4px 14px", whiteSpace: "nowrap", maxWidth: "46%", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>{label}</div>
+              );
+            })() : null}
           </div>
         ) : (
           <div style={{ position: "absolute", top: portrait ? 34 : 28, left: "7%", right: "7%", height: 6, borderRadius: 99, background: `${theme.ink}26`, zIndex: 3, overflow: "hidden", pointerEvents: "none" }}>
@@ -730,7 +839,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           }}
         >
           <div style={{ transform: `translateY(${rise}px)`, textAlign: align === "center" ? "center" : undefined }}>
-            <div style={{ color: accent, fontSize: 20, fontWeight: 700, letterSpacing: rtl ? 0 : 3 }}>
+            <div style={{ color: isLightTheme ? darkenHex(accent, 0.72) : accent, fontSize: 20, fontWeight: 700, letterSpacing: rtl ? 0 : 3 }}>
               LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
             </div>
             <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
@@ -848,19 +957,24 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         </div>
       ) : (
         <>
-          <div style={{ position: "relative", zIndex: 2, color: accent, fontSize: portrait ? 20 : 22, fontWeight: 700, letterSpacing: rtl ? 0 : 4, textAlign: align === "center" ? "center" : undefined }}>
+          <div style={{ position: "relative", zIndex: 2, color: isLightTheme ? darkenHex(accent, 0.72) : accent, fontSize: portrait ? 20 : 22, fontWeight: 700, letterSpacing: rtl ? 0 : 4, textAlign: align === "center" ? "center" : undefined }}>
             LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
           </div>
 
-          <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)`, marginTop: 22, maxWidth: portrait || align === "center" ? "100%" : "88%", textAlign: align === "center" ? "center" : undefined }}>
-            <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
-              <KineticTitle text={scene.title} frame={frame} accent={accent} />
-            </h1>
-            {scene.subtitle ? (
-              <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 28 : 33) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
-                {scene.subtitle}
-              </h2>
+          <div style={{ position: "relative", zIndex: 2, transform: `translateY(${rise}px)`, marginTop: 22, maxWidth: portrait || align === "center" ? "100%" : "88%", textAlign: align === "center" ? "center" : undefined, display: "flex", alignItems: "center", gap: 18 }}>
+            {isLightTheme && portrait ? (
+              <div style={{ width: 88, height: 88, flexShrink: 0, borderRadius: "50%", background: stickerColor(index), border: "4px solid #1c2430", boxShadow: "5px 5px 0 rgba(28,36,48,.9)", display: "grid", placeItems: "center", fontSize: 42, fontWeight: 900, color: "#1c2430" }}>{index + 1}</div>
             ) : null}
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
+                <KineticTitle text={scene.title} frame={frame} accent={accent} />
+              </h1>
+              {scene.subtitle ? (
+                <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 28 : 33) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
+                  {scene.subtitle}
+                </h2>
+              ) : null}
+            </div>
           </div>
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
@@ -868,8 +982,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)" }}>
                 <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} />
               </div>
-              {activeBulletText ? (
-                <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", boxShadow: "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
+              {activeBulletText && scene.diagramType !== "quiz" ? (
+                <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", border: isLightTheme ? "3px solid #1c2430" : undefined, boxShadow: isLightTheme ? "6px 6px 0 rgba(28,36,48,.9)" : "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
                   <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: 0.35 + 0.65 * activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
                     <HighlightedText text={activeBulletText} title={scene.title} accent={darkenHex(accent)} />
                   </div>
@@ -980,14 +1094,16 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         >
           <div
             style={{
-              color: "#ffffff",
+              color: isLightTheme ? "#1c2430" : "#ffffff",
               fontSize: (portrait ? 40 : 48) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1),
               fontWeight: 800,
               lineHeight: 1.25,
-              textShadow: "0 4px 24px rgba(0,0,0,0.55)",
+              textShadow: isLightTheme ? undefined : "0 4px 24px rgba(0,0,0,0.55)",
               display: "inline-block",
               maxWidth: "100%",
-              background: "rgba(5,10,20,0.45)",
+              background: isLightTheme ? "rgba(255,255,255,0.92)" : "rgba(5,10,20,0.45)",
+              border: isLightTheme ? "2.5px solid #1c2430" : undefined,
+              boxShadow: isLightTheme ? "5px 5px 0 rgba(28,36,48,.85)" : undefined,
               borderRadius: 18,
               padding: "10px 22px"
             }}
@@ -999,9 +1115,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                   return captionCue.text.split(/(\s+)/).map((part, index) => {
                     if (!part.trim()) return part;
                     wordIndex += 1;
-                    if (wordIndex > activeWord) return <span key={index} style={{ opacity: 0.28 }}>{part}</span>;
+                    if (wordIndex > activeWord) return <span key={index} style={{ opacity: isLightTheme ? 0.45 : 0.28 }}>{part}</span>;
                     return wordIndex === activeWord
-                      ? <span key={index} style={{ color: accent, textShadow: `0 0 22px ${accent}88`, display: "inline-block", transform: "scale(1.12) translateY(-2px)", marginInline: "0.12em" }}>{part}</span>
+                      ? isLightTheme
+                        ? <span key={index} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.12) translateY(-2px)" }}>{part}</span>
+                        : <span key={index} style={{ color: accent, textShadow: `0 0 22px ${accent}88`, display: "inline-block", transform: "scale(1.12) translateY(-2px)", marginInline: "0.12em" }}>{part}</span>
                       : <span key={index}>{part}</span>;
                   });
                 })()
@@ -1025,9 +1143,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         >
           <div
             style={{
-              background: "rgba(9, 15, 29, 0.86)",
-              color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.18)",
+              background: isLightTheme ? "#ffffff" : "rgba(9, 15, 29, 0.86)",
+              color: isLightTheme ? "#1c2430" : "#ffffff",
+              border: isLightTheme ? "2.5px solid #1c2430" : "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
               padding: "13px 24px",
               fontSize: (portrait ? 26 : 30) * (scene.captionSize === "sm" ? 0.82 : scene.captionSize === "lg" ? 1.18 : 1),
@@ -1035,7 +1153,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               lineHeight: 1.45,
               textAlign: "center",
               maxWidth: "92%",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.35)"
+              boxShadow: isLightTheme ? "5px 5px 0 rgba(28,36,48,.85)" : "0 10px 30px rgba(0,0,0,0.35)"
             }}
           >
             {scene.captionKaraoke
@@ -1046,7 +1164,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     if (!part.trim()) return part;
                     wordIndex += 1;
                     return wordIndex === activeWord
-                      ? <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66`, display: "inline-block", transform: "scale(1.06) translateY(-2px)", marginInline: "0.18em" }}>{part}</span>
+                      ? isLightTheme
+                        ? <span key={index} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.06) translateY(-2px)" }}>{part}</span>
+                        : <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66`, display: "inline-block", transform: "scale(1.06) translateY(-2px)", marginInline: "0.18em" }}>{part}</span>
                       : <span key={index}>{part}</span>;
                   });
                 })()
@@ -1056,6 +1176,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
       ) : null}
 
       <div
+        dir="ltr"
         style={{
           position: "absolute",
           left: "7%",

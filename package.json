@@ -15,6 +15,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@remotion/bundler": "4.0.548",
+    "@remotion/gif": "^4.0.548",
     "@remotion/renderer": "4.0.548",
     "@vercel/blob": "^2.9.0",
     "lucide-react": "^0.468.0",

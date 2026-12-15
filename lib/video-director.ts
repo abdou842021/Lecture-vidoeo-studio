@@ -20,7 +20,7 @@ export type ProducedScene = {
   duration: string;
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
   visualText: string;
   bullets?: string[];
   description: string;
@@ -200,7 +200,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
-    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets)), " +
+    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets), quiz (bullets: [full question, option, option, option, option, 'Answer: correct option — short explanation'])), " +
     "visualText (short impactful on-screen headline, max 10 words — written in " + languageHint + ", never in English when the narration language is Arabic), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
@@ -329,7 +329,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     // hyphen form so prompt-conformant "concept-map" output survives.
     const canonicalDiagram = DIAGRAM_ALIASES[rawDiagram] || rawDiagram.replace(/_/g, "-");
     if (canonicalDiagram !== rawDiagramInput && rawDiagram) repairCount += 1;
-    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(canonicalDiagram)
+    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz"].includes(canonicalDiagram)
       ? (canonicalDiagram as ProducedScene["diagramType"])
       : (rawDiagram ? repairCount++ : undefined, undefined);
     const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : (raw.background ? repairCount++ : 0, "navy" as ProducedScene["background"]);
@@ -346,7 +346,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     // Renderer capacity: most diagrams show the first 4 bullets, while
     // table/chart renderers show up to 6 — cap per type so AI output is
     // never silently truncated below what the render can display.
-    const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 4;
+    const bulletCap = diagramType === "table" || diagramType === "chart" || diagramType === "quiz" ? 6 : 4;
     const bullets = Array.isArray(raw.bullets)
       ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
       : undefined;
@@ -409,7 +409,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3)
     : [];
   if (lectureText && providerName === "Local deterministic planner") {
-    coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: 0, supplementedScenes: 0 };
+    coverageInfo = { sentencesTotal: lectureSentences.length, sentencesUncovered: 0, supplementedScenes: 0, uncoveredSentences: [] };
   }
   if (lectureText && providerName !== "Local deterministic planner") {
     const coverageStopWords = new Set([

@@ -12,7 +12,7 @@ type SubtitleCue = { startMs: number; endMs: number; text: string };
 
 function parseDurationMs(duration: string): number {
   const match = /^(\d{1,4}):(\d{2})$/.exec(duration);
-  if (!match) return 15_000;
+  if (!match || Number(match[2]) > 59) return 15_000;
   return Math.max(1, Number(match[1]) * 60 + Number(match[2])) * 1000;
 }
 

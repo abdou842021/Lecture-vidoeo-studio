@@ -158,6 +158,23 @@ Implementation stages (all on `main`, pushed to GitHub):
    backgrounds/accents/transitions/media-motion (no new renderer values,
    no copied assets). Format equivalents already exist: Explainer ≈ the
    default Director flow, Short ≈ 9:16 with the Shorts Hook template.
+12. Everything-from-the-audits pass: content-aware local classification
+   (copula definitions → quote-spotlight, multi-example segments →
+   flowchart sequences, Wh-questions with options → new `quiz` diagram
+   type end-to-end — question card, options with ✓ correct marking,
+   trailing Answer explanation — across planner, director, validation,
+   CLI, Bridge, assistant, Remotion, and editor preview, plus a Quiz
+   Question template); sentence-safe splitting (phrase-boundary hard
+   splits, clause-backtrack narration cuts, no trailing clause commas)
+   with a pre-export cut-off-text warning; transport totals unified on
+   effective durations; render-path hardening (concurrency default 2,
+   clamp 4, UI poll deadline 60 min, bundled-compositor ffmpeg/ffprobe
+   fallback in CLI and web renderer, subtitle never duplicates the
+   title); sticker treatment on light themes (per-scene pastel rail
+   nodes + label pill, paper sunburst, numbered circle badge, hard
+   black-outline cards, white/yellow-highlight captions) behind the
+   Sticker Pop style; mixed-direction KineticTitle bidi fix (direction
+   runs); animated GIF scenes via @remotion/gif. Tests 49/49.
 
 ## Section coverage
 

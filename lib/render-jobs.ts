@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -48,11 +49,20 @@ async function persistJob(job: RenderJob) {
   }), "utf8");
 }
 
+// Prefer Remotion's bundled compositor ffprobe so duration probing works
+// on hosts without FFmpeg on PATH; bare "ffprobe" remains the fallback.
+function compositorFfprobe(): string {
+  if (process.platform !== "win32") return "ffprobe";
+  const candidate = path.join(process.cwd(), "node_modules", "@remotion", "compositor-win32-x64-msvc", "ffprobe.exe");
+  try { if (existsSync(candidate)) return candidate; } catch { /* fall through to PATH */ }
+  return "ffprobe";
+}
+
 async function probeAudioDurationSec(filePath: string): Promise<number | null> {
   try {
     const output = await new Promise<string>((resolve, reject) => {
       execFile(
-        "ffprobe",
+        compositorFfprobe(),
         ["-v", "error", "-show_entries", "format=duration", "-of", "json", filePath],
         { timeout: 8000 },
         (err, stdout) => (err ? reject(err) : resolve(stdout))
@@ -109,7 +119,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"];
 
@@ -141,7 +151,7 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (Array.isArray(scene.bullets)) {
       // Match the renderer caps: table/chart show 6 rows/bars, every other
       // diagram/layout shows at most 4 bullets.
-      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" ? 6 : 4;
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" || scene.diagramType === "quiz" ? 6 : 4;
       scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;
@@ -432,7 +442,7 @@ export async function startRender(
     const scriptPath = path.join(process.cwd(), "video-engine", "render-long-lecture.mjs");
     const child = spawn(process.execPath, [scriptPath, projectPath, outputPath], {
       cwd: process.cwd(),
-      env: { ...process.env, RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY || "1" },
+      env: { ...process.env, RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY || "2" },
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32"
     });

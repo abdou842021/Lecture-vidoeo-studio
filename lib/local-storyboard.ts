@@ -12,7 +12,7 @@ export type LocalStoryboardScene = {
   duration: string;
   kind: "title" | "text" | "diagram" | "caption" | "image";
   layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist" | "split-media";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
   visualText: string;
   description: string;
   bullets: string[];
@@ -356,6 +356,27 @@ export function buildLocalStoryboard(
     const title = segment.heading ? clip(segment.heading, 80) : (/\?\s*$/.test(firstSentence.trim()) || /^(which|what|who|whom|whose|why|how|when|where)\b/i.test(firstSentence.trim())) ? trimDanglingWords(clip(firstSentence, 72)) : titleFromSentence(firstSentence, `Section ${index + 1}`);
     const description = narrationFor(segment.sentences, narrationLimit) || firstSentence;
     const bullets = bulletsFor(segment.sentences, title);
+    // Quiz scenes carry the intact question first, then each option, then
+    // an optional trailing "Answer: ..." sentence as the explanation —
+    // the renderer lays them out as question/options/answer cards.
+    const quizBullets = ((): string[] | undefined => {
+      const followUps = segment.sentences.slice(1);
+      const shortOptions = followUps.filter((s) => wordCount(s) <= 12);
+      const isQ = /\?\s*$/.test(firstSentence.trim()) || (/^(which|what|who|whom|whose|why|how|when|where)\b/i.test(firstSentence.trim()) && shortOptions.length >= 2);
+      if (!isQ || shortOptions.length < 2) return undefined;
+      const out = [trimDanglingWords(clip(firstSentence, 160))];
+      for (const option of shortOptions) {
+        const cleaned = trimDanglingWords(clip(option, 120));
+        if (cleaned && !out.includes(cleaned)) out.push(cleaned);
+        if (out.length >= 6) break;
+      }
+      const answerSentence = followUps.find((s) => /^(answer|correct answer|explanation)\b|الإجابة/i.test(s.trim()));
+      if (answerSentence && out.length < 6) {
+        const cleaned = trimDanglingWords(clip(answerSentence, 160));
+        if (cleaned && !out.includes(cleaned)) out.push(cleaned);
+      }
+      return out.length >= 3 ? out : undefined;
+    })();
     const isFirst = index === 0;
     const isLast = index === segments.length - 1;
     const segmentText = segment.sentences.join(" ");
@@ -417,7 +438,7 @@ export function buildLocalStoryboard(
           : isClassification
             ? (bullets.length >= 4 && avgBulletWords <= 8 ? "matrix" : "cards")
             : questionOptions
-              ? "cards"
+              ? "quiz"
               : "flowchart";
 
     // A classification opening (e.g. "economies are classified into four
@@ -450,7 +471,7 @@ export function buildLocalStoryboard(
       ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
       visualText: isQuestion ? clip(firstSentence, 120) : segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
       description,
-      bullets,
+      bullets: quizBullets ?? bullets,
       background: backgroundFor,
       transition: transitions[index % transitions.length],
       mediaQuery: mediaQueryFor(title, firstSentence),

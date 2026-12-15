@@ -489,6 +489,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .canvas-board .canvas-content h1,.canvas-board .canvas-content p,.canvas-board .eyebrow,.canvas-board .canvas-bottom,.canvas-board .canvas-bullets,.canvas-board .canvas-split-copy h1{color:#1e293b}
 .canvas-board .eyebrow span{background:#dc2626}
 .canvas-subtitle{font-size:15px;font-weight:600;line-height:1.4;margin:8px 0 0}
+.canvas-paper .canvas-diagram-box,.canvas-light .canvas-diagram-box{border:2.5px solid #1c2430;box-shadow:4px 4px 0 rgba(28,36,48,.8);background:#fff;color:#1c2430}
+.canvas-paper .canvas-caption-preview,.canvas-light .canvas-caption-preview{background:#fff;color:#1c2430;border:2px solid #1c2430;box-shadow:4px 4px 0 rgba(28,36,48,.85)}
 .progress-rail{position:absolute;top:5%;left:7%;right:7%;display:flex;align-items:center;z-index:3;pointer-events:none}
 .progress-rail-track{position:absolute;left:0;right:0;height:3px;border-radius:99px;background:rgba(127,140,160,.35)}
 .progress-rail-fill{position:absolute;left:0;height:3px;border-radius:99px}

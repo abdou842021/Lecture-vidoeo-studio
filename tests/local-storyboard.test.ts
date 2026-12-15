@@ -419,7 +419,7 @@ test("loosely-defined copula statements route to quote-spotlight definition scen
   assert.ok(definitionScenes.every((s) => s.layout === "quote-spotlight" || s.kind === "title"), `definition routing: ${definitionScenes.map((s) => `${s.kind}/${s.layout}`).join(", ")}`);
 });
 
-test("question with short options routes to a cards diagram with the intact question", () => {
+test("question with short options routes to a quiz diagram with the intact question", () => {
   const text = [
     "# Quiz Time",
     "Let us test your understanding of plot elements with one question now.",
@@ -438,7 +438,7 @@ test("question with short options routes to a cards diagram with the intact ques
   const questionScene = storyboard.scenes.find((s) => s.description.includes("Which element"));
   assert.ok(questionScene, "question scene missing");
   assert.equal(questionScene.kind, "diagram");
-  assert.equal(questionScene.diagramType, "cards");
+  assert.equal(questionScene.diagramType, "quiz");
   assert.ok(questionScene.visualText.includes("Which element"), `question visualText truncated: ${questionScene.visualText}`);
 });
 

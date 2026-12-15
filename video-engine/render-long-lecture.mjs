@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -10,11 +11,23 @@ const configuredChunkSeconds = Number(process.env.RENDER_CHUNK_MAX_SEC);
 const MAX_CHUNK_SECONDS = Number.isInteger(configuredChunkSeconds) && configuredChunkSeconds >= 5 && configuredChunkSeconds <= 300
   ? configuredChunkSeconds
   : 300;
-const configuredConcurrency = Number(process.env.RENDER_CONCURRENCY || 1);
+const configuredConcurrency = Number(process.env.RENDER_CONCURRENCY || 2);
 const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE?.trim() || undefined;
 const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
-  ? Math.max(1, Math.min(2, configuredConcurrency))
-  : 1;
+  ? Math.max(1, Math.min(4, configuredConcurrency))
+  : 2;
+
+// Prefer Remotion's bundled compositor ffmpeg/ffprobe when present so
+// concat/probe steps work on hosts without FFmpeg on PATH; bare names
+// remain the fallback (system FFmpeg is still honored when installed).
+const compositorTool = (name) => {
+  const dirName = process.platform === "win32" ? "compositor-win32-x64-msvc" : process.platform === "darwin" ? "compositor-darwin-arm64" : "compositor-linux-x64-gnu";
+  const candidate = path.join(process.cwd(), "node_modules", "@remotion", dirName, name + (process.platform === "win32" ? ".exe" : ""));
+  try { if (fsSync.existsSync(candidate)) return candidate; } catch { /* fall through to PATH */ }
+  return name;
+};
+const FFMPEG = compositorTool("ffmpeg");
+const FFPROBE = compositorTool("ffprobe");
 
 function parseDuration(value) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
@@ -24,11 +37,11 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   // Match the Remotion renderer caps exactly (table/chart show 6, generic 4).
-  const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 4;
+  const bulletCap = diagramType === "table" || diagramType === "chart" || diagramType === "quiz" ? 6 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
@@ -65,10 +78,13 @@ function toVideoScene(scene, index, showCaptions = true) {
     return scene.kind === "video" ? "video" : "image";
   })();
 
+  const titleText = String(scene.title || "Lecture section " + (index + 1));
+  const subtitleText = String(scene.visualText ?? "");
   return {
     id: String(scene.id ?? index + 1),
-    title: String(scene.title || "Lecture section " + (index + 1)),
-    subtitle: String(scene.visualText ?? ""),
+    title: titleText,
+    // Never render the subtitle when it just duplicates the title.
+    subtitle: subtitleText && subtitleText !== titleText ? subtitleText : undefined,
     bullets: bullets.length ? bullets : ["Key idea", "Explanation"],
     narration: description,
     durationInFrames,
@@ -237,7 +253,7 @@ async function main() {
       const concatArgs = hasSceneAudio
         ? ["-y", "-f", "concat", "-safe", "0", "-i", concatFile, "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-movflags", "+faststart", finalPath]
         : ["-y", "-f", "concat", "-safe", "0", "-i", concatFile, "-c", "copy", "-movflags", "+faststart", finalPath];
-      await run("ffmpeg", concatArgs);
+      await run(FFMPEG, concatArgs);
     }
 
     if (project.audioFile) {
@@ -246,7 +262,7 @@ async function main() {
       const outputParts = path.parse(finalPath);
       const muxedPath = path.join(outputParts.dir, outputParts.name + ".with-audio" + outputParts.ext);
       console.log("Adding project narration audio...");
-      await run("ffmpeg", [
+      await run(FFMPEG, [
         "-y", "-i", finalPath, "-i", audioPath,
         "-map", "0:v:0", "-map", "1:a:0",
         "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
@@ -270,14 +286,14 @@ async function main() {
       console.log("PROGRESS: 93");
       console.log("Mixing background music track...");
       if (hasSceneAudio) {
-        await run("ffmpeg", [
+        await run(FFMPEG, [
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
           "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}${fadeChain}[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
           "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", "-shortest", "-movflags", "+faststart", mixedPath
         ]);
       } else {
-        await run("ffmpeg", [
+        await run(FFMPEG, [
           "-y", "-i", finalPath, "-stream_loop", "-1", "-i", musicPath,
           "-filter_complex", `[1:a]volume=${musicVol.toFixed(2)}${fadeChain}[aout]`,
           "-map", "0:v:0", "-map", "[aout]",
@@ -288,7 +304,7 @@ async function main() {
     }
 
     console.log("PROGRESS: 96");
-    const probeText = await runCapture("ffprobe", [
+    const probeText = await runCapture(FFPROBE, [
       "-v", "error", "-show_entries", "format=duration:stream=codec_type",
       "-of", "json", finalPath
     ]);

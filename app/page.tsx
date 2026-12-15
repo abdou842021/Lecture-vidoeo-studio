@@ -22,7 +22,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -152,7 +152,8 @@ const CANVA_TEMPLATES: Array<{
   { key: "experiment-result", layout: "diagram-visual", name: "Experiment & Result", hint: "Question, action, visible result, then the conclusion", kind: "diagram", diagramType: "flowchart", background: "board", accentColor: "#dc2626", transition: "slide", visualText: "Try It and See", bullets: ["Question: what happens if…?", "Do: the action, step by step", "Observe: the result you can see", "Conclude: what it means"], duration: "00:20", badge: "TRY IT" },
   { key: "timeline-map", layout: "diagram-visual", name: "Timeline Map", hint: "Events land on a timeline in chronological order", kind: "diagram", diagramType: "timeline", background: "teal", accentColor: "#f59e0b", transition: "slide", visualText: "Over Time", bullets: ["1900: the first event", "1950: the turning point", "2024: where we are today"], duration: "00:18", badge: "TIMELINE" },
   { key: "diagram-build", layout: "diagram-visual", name: "Diagram Build-Up", hint: "Concept map that assembles node by node with the narration", kind: "diagram", diagramType: "concept-map", background: "teal", accentColor: "#38bdf8", transition: "zoom", visualText: "How It Fits Together", bullets: ["Center idea: the main concept", "Part one: a connected piece", "Part two: another connected piece", "Part three: how they relate"], duration: "00:18", badge: "BUILD-UP" },
-  { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" }
+  { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" },
+  { key: "quiz-card", layout: "diagram-visual", name: "Quiz Question", hint: "Question card + options, correct choice marked ✓, answer explanation last", kind: "diagram", diagramType: "quiz", background: "light", accentColor: "#ec4899", transition: "zoom", visualText: "Quick Check", bullets: ["Your question here?", "Option A", "✓ Option B (correct)", "Option C", "Answer: Option B — because it matches the rule"], duration: "00:20", badge: "QUIZ" }
 ];
 
 type VisualStyle = {
@@ -216,6 +217,10 @@ const VISUAL_STYLES: VisualStyle[] = [
   {
     key: "anime", name: "Anime", hint: "Vivid purple/teal frames, pink accents, energetic zooms", swatch: "#7c3aed",
     backgroundFor: (scene) => scene.kind === "diagram" ? "purple" : scene.kind === "image" || scene.kind === "video" ? "teal" : scene.kind === "title" ? "navy" : "purple", accentColor: "#f472b6", transitionFor: () => "zoom", mediaMotion: "pan-right"
+  },
+  {
+    key: "sticker-pop", name: "Sticker Pop", hint: "Neo-brutalist sticker cards on dotted cream paper, per-scene pastel colors", swatch: "#f9a8d4",
+    backgroundFor: (scene) => (scene.kind === "image" || scene.kind === "video" ? "light" : "paper"), accentColor: "#ec4899", transitionFor: () => "zoom", mediaMotion: "float"
   }
 ];
 
@@ -1825,7 +1830,7 @@ export default function Home() {
         musicFadeOutSec,
         scenes: portableScenes
       });
-      if (projectJson.length > 1_900_000) throw new Error("Embedded voice audio exceeds the render upload limit (2 MB). Remove some generated voices or render on a local/VPS host (see docs/deploy-vercel.md).");
+      if (projectJson.length > 1_990_000) throw new Error("Embedded voice audio exceeds the render upload limit (2 MB). Remove some generated voices or render on a local/VPS host (see docs/deploy-vercel.md).");
       form.append("project", projectJson);
       if (bgMusicFile) {
         form.append("project-music", bgMusicFile, bgMusicFile.name);
@@ -1851,7 +1856,7 @@ export default function Home() {
       setShowExportModal(false);
 
       let pollFailures = 0;
-      const pollDeadline = Date.now() + 20 * 60 * 1000;
+      const pollDeadline = Date.now() + 60 * 60 * 1000;
       let completed = false;
       while (Date.now() < pollDeadline) {
         await new Promise(resolve => window.setTimeout(resolve, 1400));
@@ -2266,6 +2271,14 @@ export default function Home() {
                           <span key={i} style={{ position: "absolute", left: i === 0 ? "3%" : i === 1 ? "33%" : "18%", top: i === 2 ? "34%" : "4%", width: "50%", height: 138, borderRadius: "50%", border: `2px solid ${accent}`, background: accent + "22", display: "flex", alignItems: "flex-start", justifyContent: i === 1 ? "flex-end" : "flex-start", padding: 12, fontSize: 12, fontWeight: 700, boxSizing: "border-box", lineHeight: 1.25 }}>{b}</span>
                         ))}
                         <span style={{ position: "absolute", left: "50%", top: "46%", transform: "translate(-50%,-50%)", fontSize: 12, fontWeight: 800, maxWidth: "30%", textAlign: "center", lineHeight: 1.25 }}>{selected?.visualText || selected?.title}</span>
+                      </div>
+                    ) : diagramMode === "quiz" ? (
+                      <div style={{ display: "grid", gap: 6, width: "100%" }}>
+                        <div className="canvas-diagram-box" style={{ borderColor: accent, fontWeight: 800 }}>{selectedBullets[0] || selected?.visualText || selected?.title}</div>
+                        {selectedBullets.slice(1, 6).map((b, i) => {
+                          const correct = /^[✓✔]\s/.test(b.trim()) || /^correct[:\s]/i.test(b.trim());
+                          return <div key={i} className={`canvas-diagram-box ${playing && i + 1 === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: correct ? "#22c55e" : accent }}><b style={{ color: accent }}>{String.fromCharCode(65 + i)}.</b><span>{b.replace(/^[✓✔]\s*/, "")}</span></div>;
+                        })}
                       </div>
                     ) : diagramMode === "matrix" ? (
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%" }}>
@@ -2849,7 +2862,7 @@ export default function Home() {
                       if (layout === "quote-spotlight") return 0;
                       if (layout === "diagram-visual" || s.kind === "diagram") {
                         const dt = s.diagramType || "flowchart";
-                        if (dt === "table" || dt === "chart") return 6;
+                        if (dt === "table" || dt === "chart" || dt === "quiz") return 6;
                         if (dt === "venn") return 3;
                         return 4;
                       }
