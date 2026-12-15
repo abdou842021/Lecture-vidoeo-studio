@@ -8,8 +8,9 @@ export const maxDuration = 90;
 
 const ALLOWED_KINDS = new Set(["title", "text", "diagram", "image", "video", "audio", "caption"]);
 const ALLOWED_DIAGRAM_TYPES = new Set(["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"]);
-const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark"]);
+const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"]);
 const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
+const ALLOWED_MEDIA_MOTIONS = new Set(["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"]);
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest) {
       description: String(s.description || ""),
       background: String(s.background || "navy"),
       transition: String(s.transition || "fade"),
+      accentColor: typeof s.accentColor === "string" ? s.accentColor : undefined,
+      mediaMotion: typeof s.mediaMotion === "string" ? s.mediaMotion : undefined,
       hasMedia: Boolean(s.assetUrl),
       hasVoice: Boolean(s.ttsAudioUrl || s.ttsAudioId)
     }));
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
         "explanation (clear summary of what you recommend changing), " +
         "scope ('scene' if only modifying/splitting the selected scene, or 'project' if reordering/improving multiple scenes), " +
         "proposedScenes (array of the COMPLETE updated scene list preserving existing IDs where unchanged, and assigning new unique numeric IDs if splitting/adding scenes). " +
-        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix), duration (mm:ss), visualText, description, background (navy|blue|light|dark), transition (fade|slide|zoom|wipe|none).",
+        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix), duration (mm:ss), visualText, description, background (navy|blue|light|dark|paper|teal|purple|board), transition (fade|slide|zoom|wipe|none), and preserve accentColor (hex like #dc2626) and mediaMotion (none|zoom-in|zoom-out|pan-left|pan-right|float) when present in the current scenes.",
       user:
         `Project: ${projectName}\nSelected scene ID: ${String(selectedSceneId ?? "")}\nUser instruction: ${instruction}\n\nCurrent scenes:\n${JSON.stringify(compactScenes)}`
     });
@@ -92,6 +95,12 @@ export async function POST(request: NextRequest) {
       const duration = typeof item?.duration === "string" && /^\d{1,4}:\d{2}$/.test(item.duration)
         ? item.duration
         : (orig?.duration ?? "00:15");
+      const accentColor = typeof item?.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(item.accentColor)
+        ? item.accentColor
+        : (typeof orig?.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(orig.accentColor) ? orig.accentColor : undefined);
+      const mediaMotion = ALLOWED_MEDIA_MOTIONS.has(String(item?.mediaMotion))
+        ? String(item.mediaMotion)
+        : (ALLOWED_MEDIA_MOTIONS.has(String(orig?.mediaMotion)) ? String(orig.mediaMotion) : undefined);
 
       return {
         ...(orig ?? {}),
@@ -103,7 +112,9 @@ export async function POST(request: NextRequest) {
         visualText: String(item?.visualText ?? orig?.visualText ?? "").slice(0, 1500),
         description: String(item?.description ?? orig?.description ?? "").slice(0, 4000),
         background,
-        transition
+        transition,
+        ...(accentColor ? { accentColor } : {}),
+        ...(mediaMotion ? { mediaMotion } : {})
       };
     });
 

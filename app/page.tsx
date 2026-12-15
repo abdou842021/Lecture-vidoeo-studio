@@ -111,7 +111,7 @@ type SavedProjectRecord = {
   updatedAt: string;
 };
 
-const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8"];
+const ACCENT_SWATCHES = ["#82aaff", "#55c7ad", "#f2bd68", "#f472b6", "#a78bfa", "#38bdf8", "#dc2626", "#f59e0b", "#b91c1c"];
 
 const CANVA_TEMPLATES: Array<{
   key: string;
@@ -1131,7 +1131,7 @@ export default function Home() {
       background: style.backgroundFor(scene, index),
       accentColor: style.accentColor,
       transition: style.transitionFor(scene, index),
-      ...(scene.assetUrl || scene.kind === "image" || scene.kind === "video" ? { mediaMotion: style.mediaMotion } : {})
+      mediaMotion: style.mediaMotion
     }));
     commit(styled);
     setShowTemplatesModal(false);

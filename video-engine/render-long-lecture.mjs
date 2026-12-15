@@ -40,7 +40,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? String(scene.layout)
     : undefined;
   const background = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(scene.background)) ? String(scene.background) : "navy";
-  const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68" };
+  const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68", paper: "#b91c1c", teal: "#f59e0b", purple: "#f59e0b", board: "#dc2626" };
   const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
     ? scene.accentColor
     : accents[background] ?? accents.navy;

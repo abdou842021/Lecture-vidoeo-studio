@@ -165,7 +165,14 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   // English script/narration regardless of the prompt language. Arabic is
   // used when the lecture itself is Arabic (or for an Arabic prompt-only
   // command). An explicit UI language choice still overrides everything.
-  const lectureIsArabic = /[\u0600-\u06FF]/.test(lectureText);
+  // Majority heuristic (same as the storyboard route): a quoted Arabic
+  // term inside an otherwise English lecture must not flip the output
+  // language — Arabic only when Arabic script is substantial in the text.
+  const lectureIsArabic = (() => {
+    const arabic = (lectureText.match(/[\u0600-\u06FF]/g) || []).length;
+    const latin = (lectureText.match(/[A-Za-z]/g) || []).length;
+    return arabic >= 20 && arabic >= latin * 0.5;
+  })();
   const languageHint = options.language && options.language !== "auto"
     ? options.language
     : lectureText
@@ -337,6 +344,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const bullets = Array.isArray(raw.bullets)
       ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
       : undefined;
+    const accentColor = typeof raw.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.accentColor) ? raw.accentColor : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
@@ -354,6 +362,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       description,
       background: bg,
       transition: styledTransition,
+      ...(accentColor ? { accentColor } : {}),
       mediaQuery,
       mediaMotion: styledMediaMotion,
       captionStyle: "big" as const,

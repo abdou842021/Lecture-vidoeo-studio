@@ -78,7 +78,13 @@ Implementation stages (all on `main`, pushed to GitHub):
    prompt language (explicit UI language still overrides), and auto voice
    already defaults to `en-US-AriaNeural` for non-Arabic text. A long
    written prompt/explanation (≥250 chars) now plans scenes locally from its
-   own sentences when no AI key is available, instead of failing.
+   own sentences when no AI key is available, instead of failing. Documented
+   ceiling: the 60-scene cap × 140-word narration budget covers ~8,400
+   words; beyond that the local planner truncates the narration tail
+   silently (unit tests currently cover ≤~1,300-word lectures). Lecture
+   language detection uses a majority-script heuristic (≥20 Arabic chars
+   and ≥50% of Latin count), so a quoted Arabic term in an English
+   lecture no longer flips the output language.
 9. Visual styles + export-check depth + director hardening (qa-styles):
    whole-project visual styles in the templates modal (Whiteboard Course,
    Cinematic Documentary, Bold Reel Signals, Paper Notebook) restyle every
@@ -88,12 +94,23 @@ Implementation stages (all on `main`, pushed to GitHub):
    table/chart), missing-media-asset, and narration-pace rows computed live
    from the project; the AI Director prompt caps diagram bullets per type
    (comparison/cards 4, table/chart 6 — matching the Remotion renderer
-   slices, with editor preview and the CLI renderer aligned to the same
-   caps) and now lists all 8 backgrounds; director normalization maps
+   slices; editor preview table/chart were raised to the same 6, other
+   preview diagrams stay compact at 3, and the CLI passes up to 6 for
+   table/chart and 5 generically with the renderer's 4-cap applying
+   downstream) and now lists all 8 backgrounds; director normalization maps
    template aliases (bar_chart→chart, bullet_list→cards, mindmap→
    concept-map, etc.) to canonical diagram types with the repair count
    surfaced in produce warnings, and hyphenated `concept-map` output is
-   normalized correctly instead of being dropped. Tests 28/28, build green.
+   normalized correctly instead of being dropped. A parity audit then
+   widened the Bridge explicit-scenes and AI-assistant background
+   allowlists from 4 to all 8 values (assistant also preserves
+   accentColor/mediaMotion on edited and newly split scenes; Bridge now
+   caps table/chart bullets at 6 like the renderer), the director passes
+   through a valid planner accentColor, style media motion applies to
+   every scene (not only media-bearing ones), and the three style accent
+   hexes joined the inspector swatches. Full-bleed media scenes keep the
+   renderer's dark scrim/light ink by design (the photo covers the
+   background surface). Tests 28/28, build green.
 
 ## Section coverage
 
