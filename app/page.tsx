@@ -240,6 +240,17 @@ function durationSeconds(value: string) {
   return Math.max(1, minutes * 60 + seconds);
 }
 
+// Effective scene length used by the renderer/CLI/subtitles:
+// max(manual duration, narration audio + 0.4s pad) at 30fps frames.
+// Transport totals and the pre-export checklist use this same value so
+// the displayed total always matches the exported MP4 length.
+function effectiveSceneSeconds(scene: Scene): number {
+  const manual = durationSeconds(scene.duration);
+  const audio = Number(scene.audioDurationSec);
+  if (!Number.isFinite(audio) || audio <= 0) return manual;
+  return Math.max(manual, Math.ceil((audio + 0.4) * 30) / 30);
+}
+
 function formatDuration(total: number) {
   const safe = Math.max(1, Math.round(total));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
@@ -495,9 +506,9 @@ export default function Home() {
   const selected = scenes.find((scene) => scene.id === activeScene) ?? scenes[0];
   const activeIndex = Math.max(0, scenes.findIndex((scene) => scene.id === activeScene));
   const nextScene = activeIndex < scenes.length - 1 ? scenes[activeIndex + 1] : undefined;
-  const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + durationSeconds(scene.duration), 0), [scenes]);
+  const totalSeconds = useMemo(() => scenes.reduce((sum, scene) => sum + effectiveSceneSeconds(scene), 0), [scenes]);
   const elapsedBeforeSelected = useMemo(
-    () => scenes.slice(0, activeIndex).reduce((sum, scene) => sum + durationSeconds(scene.duration), 0),
+    () => scenes.slice(0, activeIndex).reduce((sum, scene) => sum + effectiveSceneSeconds(scene), 0),
     [scenes, activeIndex]
   );
   const playbackPercent = totalSeconds > 0 ? Math.min(100, ((elapsedBeforeSelected + sceneElapsedSec) / totalSeconds) * 100) : 0;
@@ -2148,7 +2159,6 @@ export default function Home() {
               {selected?.assetUrl && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(10,18,35,${overlayAlpha}) 0%, rgba(10,18,35,${Math.min(0.9, overlayAlpha + 0.2)}) 100%)` }} />
               )}
-              <div className="canvas-glow" />
 
               {resolvedLayout === "split-media" && selected?.assetUrl && selected.kind !== "audio" ? (
                 <div className="canvas-split-grid">
@@ -2298,7 +2308,6 @@ export default function Home() {
                   <div key={`${selected?.id}-${layer.id}-${layerReplayNonce}`} style={{ position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, height: 56, borderRadius: 14, background: layer.color || accent, opacity: layer.opacity ?? 0.9, zIndex: 6, pointerEvents: "none", ...layerPreviewAnimation(layer) }} />
                 )
               ))}
-              <div className="canvas-shape shape-one" /><div className="canvas-shape shape-two" />
             </div>
           </div>
           <div className="playback-bar">
@@ -2786,7 +2795,7 @@ export default function Home() {
                 // The renderer gives a scene max(manual duration, narration
                 // audio + 0.4s tail) — pace/total must use that effective
                 // length, not the manual duration alone.
-                const effectiveSec = (s: Scene) => Math.max(durationSeconds(s.duration), Number.isFinite(Number(s.audioDurationSec)) && Number(s.audioDurationSec) > 0 ? Number(s.audioDurationSec) + 0.4 : 0);
+                const effectiveSec = effectiveSceneSeconds;
                 const totalSec = Math.round(scenes.reduce((sum, s) => sum + effectiveSec(s), 0));
                 const longTitles = scenes.filter((s) => s.title.trim().split(/\s+/).filter(Boolean).length > 8).length;
                 const row = (ok: boolean, label: string) => (
@@ -2824,11 +2833,27 @@ export default function Home() {
                       const words = (s.description || "").trim().split(/\s+/).filter(Boolean).length;
                       return secs >= 4 && words > 0 && (words / secs < 1.1 || words / secs > 3.2);
                     }).length;
+                    // Cut-off detection: narration ending on a dangling
+                    // connector/preposition or a trailing clause comma, or
+                    // a long title that is just a prefix of the narration
+                    // (quiz/lecture text split mid-sentence at a word cap).
+                    const DANGLING_END_WORDS = new Set(["the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "for", "with", "by", "at", "as", "is", "are", "was", "were", "which", "that", "who", "when", "while", "because", "than", "then", "so", "if"]);
+                    const lastWordOf = (t: string) => (t.trim().split(/\s+/).filter(Boolean).pop() || "").toLowerCase().replace(/[^\p{L}]/gu, "");
+                    const cutOffScenes = scenes.filter((s) => {
+                      const desc = (s.description || "").trim();
+                      const descWords = desc.split(/\s+/).filter(Boolean);
+                      const descCut = descWords.length >= 8 && (DANGLING_END_WORDS.has(lastWordOf(desc)) || /[,;:،؛]$/.test(desc));
+                      const title = (s.title || "").trim();
+                      const titleWords = title.split(/\s+/).filter(Boolean);
+                      const titleCut = titleWords.length >= 7 && desc.toLowerCase().startsWith(title.toLowerCase()) && desc.length > title.length + 8;
+                      return descCut || titleCut;
+                    }).length;
                     return (<>
                       {row(longBullets === 0, longBullets === 0 ? "No bullet text risks overflowing its card" : `${longBullets} scene(s) have bullets over 160 characters — shorten or split them`)}
                       {row(overflowRisk === 0 && thinDiagrams === 0, overflowRisk === 0 && thinDiagrams === 0 ? "Diagram/detail capacity looks healthy" : `${overflowRisk} scene(s) exceed their on-screen bullet cap for their layout/type (venn 3 sets, 4 generally, 6 table/chart, quote scenes show no bullets)${thinDiagrams ? `, ${thinDiagrams} diagram scene(s) have under 2 bullets` : ""}`)}
                       {row(imageNoAsset === 0, imageNoAsset === 0 ? "Every media scene has artwork" : `${imageNoAsset} image/video scene(s) have no asset yet — pick stock or switch the layout`)}
                       {row(paceIssues === 0, paceIssues === 0 ? "Narration pace looks consistent across scenes" : `${paceIssues} scene(s) read unusually slow or fast for their duration — check voice/rate settings`)}
+                      {row(cutOffScenes === 0, cutOffScenes === 0 ? "No scene text looks cut off mid-sentence" : `${cutOffScenes} scene(s) look cut off mid-sentence (dangling ending or truncated title) — review the narration/title text`)}
                     </>);
                   })()}
                   {(() => {

@@ -123,12 +123,29 @@ function splitLongSentences(sentences: string[], limit: number): string[] {
     // almost no periods. Split at clause boundaries, then hard-split any
     // remaining over-long clause by words, so no scene narrates for minutes.
     let chunk: string[] = [];
-    const flush = () => { if (chunk.length) out.push(chunk.join(" ")); chunk = []; };
+    // Flushed chunks end at clause boundaries: strip the trailing clause
+    // comma/semicolon so no fragment reads as cut off mid-sentence.
+    const flush = () => { if (chunk.length) out.push(chunk.join(" ").replace(/[,;:،؛]+$/, "").trim()); chunk = []; };
     for (const clause of sentence.split(/(?<=[,;:])\s+/)) {
       const clauseWords = clause.split(/\s+/).filter(Boolean);
       if (clauseWords.length > limit) {
         flush();
-        for (let i = 0; i < clauseWords.length; i += limit) out.push(clauseWords.slice(i, i + limit).join(" "));
+        // Hard-split long clauses at phrase boundaries when possible:
+        // break before a conjunction/preposition near the limit so no
+        // chunk ends mid-phrase ("...blowing open of the"). Dangling
+        // starters carry over to the next chunk instead of ending this one.
+        let rest = clauseWords;
+        while (rest.length > limit) {
+          let end = limit;
+          const windowStart = Math.max(4, limit - 8);
+          for (let i = end; i >= windowStart; i -= 1) {
+            const next = (rest[i] ?? "").toLowerCase().replace(/[^\p{L}]/gu, "");
+            if (DANGLING_TITLE_ENDINGS.has(next)) { end = i; break; }
+          }
+          out.push(rest.slice(0, end).join(" "));
+          rest = rest.slice(end);
+        }
+        if (rest.length) out.push(rest.join(" "));
         continue;
       }
       if (chunk.length && wordCount(chunk.join(" ")) + clauseWords.length > limit) flush();
@@ -211,7 +228,17 @@ function narrationFor(sentences: string[], maxWords = 65): string {
   }
   const joined = parts.join(" ").trim();
   const maxChars = Math.max(700, maxWords * 9);
-  return joined.length > maxChars ? clip(joined, maxChars) : joined;
+  if (joined.length <= maxChars) return joined.replace(/[,;:،؛]+$/, "").trim();
+  // Never cut mid-phrase: backtrack to the last clause/sentence boundary
+  // in the retained head (and strip any dangling tail words), falling
+  // back to a word-boundary clip only when no boundary exists.
+  const head = joined.slice(0, maxChars);
+  const boundary = Math.max(
+    head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf(", "),
+    head.lastIndexOf("; "), head.lastIndexOf(": "), head.lastIndexOf("، "), head.lastIndexOf("؛ ")
+  );
+  const cut = boundary >= maxChars * 0.55 ? head.slice(0, boundary + 1).trim() : clip(joined, maxChars);
+  return trimDanglingWords(cut);
 }
 
 const DANGLING_TITLE_ENDINGS = new Set([
@@ -326,7 +353,7 @@ export function buildLocalStoryboard(
 
   const scenes: LocalStoryboardScene[] = segments.map((segment, index) => {
     const firstSentence = segment.sentences[0] ?? segment.heading ?? "Key concept";
-    const title = segment.heading ? clip(segment.heading, 80) : titleFromSentence(firstSentence, `Section ${index + 1}`);
+    const title = segment.heading ? clip(segment.heading, 80) : (/\?\s*$/.test(firstSentence.trim()) || /^(which|what|who|whom|whose|why|how|when|where)\b/i.test(firstSentence.trim())) ? trimDanglingWords(clip(firstSentence, 72)) : titleFromSentence(firstSentence, `Section ${index + 1}`);
     const description = narrationFor(segment.sentences, narrationLimit) || firstSentence;
     const bullets = bulletsFor(segment.sentences, title);
     const isFirst = index === 0;
@@ -357,7 +384,27 @@ export function buildLocalStoryboard(
     const isProcess = PROCESS_MARKERS.test(segmentText);
     const isDefinition = DEFINITION_MARKERS.test(segmentText);
     const isExample = /\b(for example|such as|for instance)\b/i.test(segmentText) || /على سبيل المثال|مثال على/u.test(segmentText);
-    const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess;
+    // Quiz/question scenes: a Wh-question opening (or "...?") followed by
+    // short option-like sentences. Routed to a cards diagram (question +
+    // options) or a hero-title scene carrying the intact question — never
+    // a generic split-media/text card that truncates the question.
+    const shortFollowUps = segment.sentences.slice(1).filter((s) => wordCount(s) <= 12).length;
+    const isQuestion = /\?\s*$/.test(firstSentence.trim())
+      || (/^(which|what|who|whom|whose|why|how|when|where)\b/i.test(firstSentence.trim()) && shortFollowUps >= 2);
+    const questionOptions = isQuestion && shortFollowUps >= 2;
+    // Loose definitions: short copula-opening statements ("A folktale is
+    // traditionally passed down...") are definitions even without an
+    // explicit "means/defined as" marker (common in quiz/literature text).
+    const isDefinitionLoose = isDefinition
+      || (/^(a|an|the)\s+[\p{L}\s-]{2,40}?\s+(is|are|was|were|means|refers|remains|becomes|changes|represents|describes|consists|involves|includes)\b/iu.test(firstSentence.trim()) && wordCount(firstSentence) <= 22);
+    // Examples that enumerate several items read as a sequence: diagram
+    // them as a flowchart instead of a single stock image. Segments are
+    // often split before classification, so two example sentences in one
+    // scene already qualify (a lone example stays a media scene).
+    const enumeratedSentences = segment.sentences.filter((s) => /^\s*(\d+[.)]|[-•*])\s+/.test(s)).length;
+    const exampleSentenceCount = segment.sentences.filter((s) => /\b(for example|such as|for instance)\b/i.test(s) || /على سبيل المثال|مثال على/u.test(s)).length;
+    const isExampleSequence = isExample && (exampleSentenceCount >= 2 || enumeratedSentences >= 2 || (segment.sentences.length >= 3 && exampleSentenceCount >= 1));
+    const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess || questionOptions || isExampleSequence;
     const avgBulletWords = bullets.length
       ? bullets.reduce((sum, b) => sum + b.split(/\s+/).filter(Boolean).length, 0) / bullets.length
       : 0;
@@ -369,24 +416,31 @@ export function buildLocalStoryboard(
           ? (bullets.filter((b) => b.includes("/")).length >= 2 ? "hierarchy" : "cards")
           : isClassification
             ? (bullets.length >= 4 && avgBulletWords <= 8 ? "matrix" : "cards")
-            : "flowchart";
+            : questionOptions
+              ? "cards"
+              : "flowchart";
 
     // A classification opening (e.g. "economies are classified into four
     // types...") is shown as its diagram even in first position; other
     // openings keep the hero-title treatment.
     const firstAsDiagram = isFirst && isClassification && !isComparison;
-    const kind: LocalStoryboardScene["kind"] = isFirst && !firstAsDiagram ? "title" : isLast ? "text" : isDiagram ? "diagram" : isDefinition ? "caption" : isExample ? "image" : "text";
+    // Strong visuals (comparison/timeline/question+options) keep their
+    // diagram even in last position instead of collapsing to a recap.
+    const strongVisual = isComparison || isTimeline || questionOptions;
+    const kind: LocalStoryboardScene["kind"] = isFirst && !firstAsDiagram ? "title" : isLast && !strongVisual ? "text" : isDiagram ? "diagram" : isQuestion ? "title" : isDefinitionLoose ? "caption" : isExample ? "image" : "text";
     const layout: LocalStoryboardScene["layout"] = isFirst && !firstAsDiagram
       ? "hero-title"
-      : isLast && !isFirst
+      : isLast && !isFirst && !strongVisual
         ? "recap-checklist"
         : isDiagram || firstAsDiagram
           ? "diagram-visual"
-          : isDefinition
-            ? "quote-spotlight"
-            : "split-media";
+          : isQuestion
+            ? "hero-title"
+            : isDefinitionLoose
+              ? "quote-spotlight"
+              : "split-media";
 
-    const backgroundFor = isFirst ? "navy" : isComparison ? "purple" : isTimeline ? "teal" : isDefinition ? "paper" : isExample ? "teal" : isDiagram ? backgrounds[index % 3] : isLast ? "dark" : backgrounds[index % backgrounds.length];
+    const backgroundFor = isFirst ? "navy" : isComparison ? "purple" : isTimeline ? "teal" : isDefinitionLoose ? "paper" : isExample ? "teal" : isDiagram ? backgrounds[index % 3] : isLast ? "dark" : backgrounds[index % backgrounds.length];
 
     return {
       title,
@@ -394,7 +448,7 @@ export function buildLocalStoryboard(
       kind,
       layout,
       ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
-      visualText: segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
+      visualText: isQuestion ? clip(firstSentence, 120) : segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
       description,
       bullets,
       background: backgroundFor,

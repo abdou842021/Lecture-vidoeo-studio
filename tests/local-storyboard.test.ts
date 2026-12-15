@@ -374,3 +374,90 @@ test("Arabic lectures get English stock-search queries", () => {
     assert.ok(!/[\u0600-\u06FF]/.test(scene.mediaQuery), `Arabic mediaQuery: ${scene.mediaQuery}`);
   }
 });
+
+test("over-long comma-less sentences split without dangling endings", () => {
+  // One giant sentence (quiz-style text often arrives with almost no
+  // punctuation): hard word-splitting must break at phrase boundaries,
+  // never ending a scene on "of the" / "and a" style fragments.
+  const words: string[] = [];
+  for (let i = 0; i < 90; i += 1) words.push(`token${i}`);
+  const giant = `Which element of the plot does the opening of the letter and the blowing open of the window reveal about the character and the hidden message in the seal`;
+  const text = [giant, ...words.slice(0, 40).join(" "), "final closing sentence that ends properly here."].join(" ");
+  const storyboard = buildLocalStoryboard(text);
+  const dangling = /\b(the|a|an|of|to|in|on|for|with|and|or|but)\s*$/i;
+  for (const scene of storyboard.scenes) {
+    assert.ok(!dangling.test(scene.description.trim()), `dangling narration ending: ${scene.description.slice(-50)}`);
+  }
+});
+
+test("narration over the char budget cuts at a clause boundary, not mid-phrase", () => {
+  const clause = "the wax seal on the letter bore his family mark clearly";
+  const longSentence = `${Array.from({ length: 12 }, () => clause).join(", ")} and shown to every guest in the hall today.`;
+  const storyboard = buildLocalStoryboard(longSentence);
+  const dangling = /\b(the|a|an|of|to|in|on|for|with|and|or|but)\s*$/i;
+  for (const scene of storyboard.scenes) {
+    assert.ok(!dangling.test(scene.description.trim()), `mid-phrase cut: ${scene.description.slice(-60)}`);
+    assert.ok(!/[,;:]$/.test(scene.description.trim()), `trailing clause comma: ${scene.description.slice(-60)}`);
+  }
+});
+
+test("loosely-defined copula statements route to quote-spotlight definition scenes", () => {
+  const text = [
+    "# Lesson Opening",
+    "This lesson reviews key literary terms that appear frequently in examinations today.",
+    "",
+    "# Definitions",
+    "A folktale is a traditional story passed down through generations by word of mouth.",
+    "A dynamic character changes significantly during the course of a story's events.",
+    "",
+    "# Closing",
+    "Review these definitions before the examination session begins tomorrow."
+  ].join("\n");
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const definitionScenes = storyboard.scenes.filter((s) => /folktale|dynamic character/.test(s.description));
+  assert.ok(definitionScenes.length >= 1, "expected at least one definition scene");
+  assert.ok(definitionScenes.every((s) => s.layout === "quote-spotlight" || s.kind === "title"), `definition routing: ${definitionScenes.map((s) => `${s.kind}/${s.layout}`).join(", ")}`);
+});
+
+test("question with short options routes to a cards diagram with the intact question", () => {
+  const text = [
+    "# Quiz Time",
+    "Let us test your understanding of plot elements with one question now.",
+    "",
+    "# Question One",
+    "Which element of the plot does the opening blow of wind reveal?",
+    "Foreshadowing the storm ahead.",
+    "The climax of the story.",
+    "The theme of survival.",
+    "The falling action scene.",
+    "",
+    "# Wrap Up",
+    "Check your answers against the key before you leave the classroom today."
+  ].join("\n");
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const questionScene = storyboard.scenes.find((s) => s.description.includes("Which element"));
+  assert.ok(questionScene, "question scene missing");
+  assert.equal(questionScene.kind, "diagram");
+  assert.equal(questionScene.diagramType, "cards");
+  assert.ok(questionScene.visualText.includes("Which element"), `question visualText truncated: ${questionScene.visualText}`);
+});
+
+test("enumerated examples route to a flowchart sequence, single example stays media", () => {
+  const text = [
+    "# Opening",
+    "Water changes state in several familiar ways around us every day here.",
+    "",
+    "# Examples In Daily Life",
+    "For example, ice melts into water when the kitchen warms up slowly.",
+    "For example, water boils into steam when the kettle reaches full heat.",
+    "For example, steam condenses into droplets on a cold window pane.",
+    "",
+    "# Closing",
+    "Observe these changes carefully during your next science lesson at school."
+  ].join("\n");
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const exampleScene = storyboard.scenes.find((s) => s.description.includes("For example"));
+  assert.ok(exampleScene, "example scene missing");
+  assert.equal(exampleScene.kind, "diagram");
+  assert.equal(exampleScene.diagramType, "flowchart");
+});

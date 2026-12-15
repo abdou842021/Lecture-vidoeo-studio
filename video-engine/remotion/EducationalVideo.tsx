@@ -162,7 +162,8 @@ const DiagramBlock: React.FC<{
   portrait: boolean;
   frame: number;
   activeStep: number;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
+  lightBg?: boolean;
+}> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg }) => {
   const mode = scene.diagramType ?? "flowchart";
   const items = scene.bullets.slice(0, mode === "table" || mode === "chart" ? 6 : 4);
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
@@ -285,7 +286,11 @@ const DiagramBlock: React.FC<{
             style={{
               border: `2px solid ${i === activeStep ? accent : accent + "55"}`,
               borderRadius: 16,
-              background: i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
+              // Dark card fills are only readable with light ink on dark themes;
+              // on paper/light/board the inherited ink is dark, so use light fills.
+              background: lightBg
+                ? (i === activeStep ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.60)")
+                : i === activeStep ? "rgba(22,38,72,0.75)" : "rgba(15,23,42,0.45)",
               padding: 18,
               fontSize: portrait ? 23 : 25,
               fontWeight: 600,
@@ -371,9 +376,11 @@ const DiagramBlock: React.FC<{
                       padding: "14px 16px",
                       borderBottom: rowIndex < rows.length - 1 ? `1px solid ${accent}44` : undefined,
                       borderInlineEnd: colIndex < cols - 1 ? `1px solid ${accent}44` : undefined,
-                      background: rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
+                      background: rowIndex === activeStep
+                        ? accent + "55"
+                        : rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
                       fontSize: portrait ? 20 : 23,
-                      fontWeight: rowIndex === 0 && rows.length > 1 ? 800 : 600,
+                      fontWeight: rowIndex === activeStep || (rowIndex === 0 && rows.length > 1) ? 800 : 600,
                       lineHeight: 1.4
                     }}
                   >
@@ -614,6 +621,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
 
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
   const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
+  const isLightTheme = themeKey === "paper" || themeKey === "light" || themeKey === "board";
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
   const captionCue = activeCaptionCue(scene, frameMs);
@@ -631,8 +639,15 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
     }
     return Math.min(bulletCount - 1, Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount));
   })();
-  const activeBulletStart = activeStep * Math.max(8, Math.floor(scene.durationInFrames / 4));
+  const activeBulletStart = activeStep * Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, bulletCount)));
   const activeBulletProg = interpolate(frame, [activeBulletStart, activeBulletStart + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // Table rows are stored as "cell | cell" syntax; the white pill below a
+  // diagram must show readable text, never the raw pipe separators.
+  const activeBulletText = scene.bullets[activeStep]
+    ? scene.diagramType === "table"
+      ? scene.bullets[activeStep].split("|").map((cell) => cell.trim()).filter(Boolean).join(" · ")
+      : scene.bullets[activeStep]
+    : undefined;
   // Reserve vertical space for big center captions so they never cover the
   // diagram/bullets above them (static per scene — no layout jump when a
   // cue appears or disappears).
@@ -779,13 +794,15 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             border: `2px solid ${accent}66`,
             borderRadius: 28,
             padding: "46px 52px",
-            background: "rgba(12,22,42,0.74)",
+            // On light themes the inherited ink is dark, so a dark card makes
+            // the quote unreadable; use a light card there instead.
+            background: isLightTheme ? "rgba(255,255,255,0.85)" : "rgba(12,22,42,0.74)",
             boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
             transform: `translateY(${rise}px)`
           }}
         >
           <div style={{ color: accent, fontSize: 54, fontWeight: 800, lineHeight: 0.7 }}>&ldquo;</div>
-          <h1 style={{ fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
+          <h1 style={{ color: isLightTheme ? theme.ink : "#f6f8fc", fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
             <KineticTitle text={scene.subtitle || scene.title} frame={frame} accent={accent} />
           </h1>
           <div style={{ color: accent, fontSize: Math.round(26 * fScale), fontWeight: 700, marginTop: 18 }}>
@@ -849,12 +866,12 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
             <>
               <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)" }}>
-                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} />
+                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} />
               </div>
-              {scene.bullets[activeStep] ? (
+              {activeBulletText ? (
                 <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", boxShadow: "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
-                  <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
-                    <HighlightedText text={scene.bullets[activeStep]} title={scene.title} accent={darkenHex(accent)} />
+                  <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: 0.35 + 0.65 * activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
+                    <HighlightedText text={activeBulletText} title={scene.title} accent={darkenHex(accent)} />
                   </div>
                 </div>
               ) : null}

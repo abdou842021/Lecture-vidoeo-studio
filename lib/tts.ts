@@ -184,20 +184,54 @@ function buildCaptionsFromTimings(timings: WordTiming[], fallbackText: string, t
         currentWords = [];
       }
     }
-    if (cues.length > 0) return cues;
+    if (cues.length > 0) {
+      // The 350ms minimum above can push a cue past the probed audio
+      // duration (the normalized tail is only 220ms), and a forced minimum
+      // can overlap the next cue. Clamp every cue inside [0, totalMs] and
+      // end each cue no later than the next cue's start, preserving text.
+      const endBound = Math.max(1, Math.round(totalMs));
+      const safe = cues.map((cue) => {
+        const startMs = Math.min(Math.max(0, cue.startMs), endBound - 1);
+        const endMs = Math.min(Math.max(startMs + 1, cue.endMs), endBound);
+        return { startMs, endMs: Math.max(startMs + 1, endMs), text: cue.text };
+      });
+      for (let i = 0; i < safe.length - 1; i += 1) {
+        if (safe[i].endMs > safe[i + 1].startMs && safe[i + 1].startMs > safe[i].startMs) {
+          safe[i].endMs = safe[i + 1].startMs;
+        }
+      }
+      return safe;
+    }
   }
 
   const parts = splitIntoSpeechChunks(fallbackText, 48);
   const totalChars = parts.reduce((sum, item) => sum + Math.max(1, item.length), 0);
   const cues: TtsCaptionCue[] = [];
-  let cursor = leadInMs;
+  const endBound = Math.max(1, Math.round(totalMs));
+  let cursor = Math.min(leadInMs, endBound - 1);
   const usableMs = Math.max(1000, totalMs - leadInMs - 180);
   for (const part of parts) {
     const share = Math.max(700, Math.round((Math.max(1, part.length) / totalChars) * usableMs));
-    cues.push({ startMs: cursor, endMs: Math.min(totalMs, cursor + share), text: part });
-    cursor += share;
+    // The 700ms floor can make cumulative shares overrun totalMs (advancing
+    // cursor by the unclamped share emitted inverted startMs>endMs cues).
+    // Cap the cursor at the cue end instead; once the timeline is spent,
+    // fold remaining parts into the previous cue so no text is lost and
+    // every cue keeps startMs < endMs <= totalMs.
+    if (cursor >= endBound) {
+      const prev = cues[cues.length - 1];
+      if (prev) {
+        prev.text = prev.text ? `${prev.text} ${part}` : part;
+        prev.endMs = endBound;
+      } else {
+        cues.push({ startMs: endBound - 1, endMs: endBound, text: part });
+      }
+      continue;
+    }
+    const endMs = Math.min(endBound, cursor + share);
+    cues.push({ startMs: cursor, endMs: Math.max(cursor + 1, endMs), text: part });
+    cursor = cues[cues.length - 1].endMs;
   }
-  if (cues.length > 0) cues[cues.length - 1].endMs = Math.max(cues[cues.length - 1].endMs, Math.round(totalMs));
+  if (cues.length > 0) cues[cues.length - 1].endMs = Math.max(cues[cues.length - 1].endMs, endBound);
   return cues;
 }
 
