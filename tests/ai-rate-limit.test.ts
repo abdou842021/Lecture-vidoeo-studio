@@ -31,6 +31,61 @@ test("expired timestamps free up quota", () => {
   assert.equal(allowAiRequest(key, 1, 30), true);
 });
 
+function busyWait(ms: number) {
+  const start = Date.now();
+  while (Date.now() - start < ms) { /* spin */ }
+}
+
+test("a zero limit blocks every request immediately", () => {
+  const key = `test-zero:${Math.random()}`;
+  assert.equal(allowAiRequest(key, 0), false);
+  assert.equal(allowAiRequest(key, 0), false);
+  // The blocked calls must not consume quota for a later positive limit.
+  assert.equal(allowAiRequest(key, 1), true);
+  assert.equal(allowAiRequest(key, 1), false);
+});
+
+test("only the oldest timestamps expire out of a multi-request window", () => {
+  const key = `test-partial-expiry:${Math.random()}`;
+  assert.equal(allowAiRequest(key, 2, 300), true);
+  busyWait(180);
+  assert.equal(allowAiRequest(key, 2, 300), true);
+  // ~180ms later the first stamp (age ~360ms) has left the 300ms window,
+  // but the second (age ~180ms) has not: exactly one slot frees up.
+  busyWait(180);
+  assert.equal(allowAiRequest(key, 2, 300), true);
+  assert.equal(allowAiRequest(key, 2, 300), false);
+});
+
+test("the window is per-call: a shorter window expires stamps a longer one still counts", () => {
+  const key = `test-per-call-window:${Math.random()}`;
+  assert.equal(allowAiRequest(key, 1, 60_000), true);
+  assert.equal(allowAiRequest(key, 1, 60_000), false);
+  busyWait(5);
+  // Same bucket, 1ms window: the stamp above is already expired here.
+  assert.equal(allowAiRequest(key, 1, 1), true);
+  // ...while the default minute window still sees both stamps and blocks.
+  assert.equal(allowAiRequest(key, 1, 60_000), false);
+});
+
+test("an empty key is a single shared bucket", () => {
+  // Callers always pass a namespaced key, but pin the degenerate case so a
+  // future refactor cannot silently turn "" into unlimited allowance.
+  assert.equal(allowAiRequest("", 1), true);
+  assert.equal(allowAiRequest("", 1), false);
+});
+
+test("clientIp handles a single address and a blank header", () => {
+  const single = new Request("https://example.com/api", {
+    headers: { "x-forwarded-for": "198.51.100.9" }
+  });
+  assert.equal(clientIp(single), "198.51.100.9");
+  const blank = new Request("https://example.com/api", {
+    headers: { "x-forwarded-for": "   " }
+  });
+  assert.equal(clientIp(blank), "unknown");
+});
+
 test("clientIp takes the first forwarded address", () => {
   const req = new Request("https://example.com/api", {
     headers: { "x-forwarded-for": "203.0.113.7, 198.51.100.2" }

@@ -39,7 +39,9 @@ function hasArabic(text: string): boolean {
 function activeCaptionCue(scene: VideoScene, frameMs: number): { text: string; startMs: number; endMs: number } | null {
   if (scene.showCaptions === false) return null;
   if (scene.captions && scene.captions.length > 0) {
-    const match = scene.captions.find((cue) => frameMs >= cue.startMs && frameMs <= cue.endMs + 250);
+    // Prefer the newest cue that has started: the +250ms grace for the
+    // previous cue must not shadow the cue SRT/VTT shows from its startMs.
+    const match = [...scene.captions].reverse().find((cue) => frameMs >= cue.startMs && frameMs <= cue.endMs + 250);
     if (match?.text) return match;
   }
   return null;
@@ -162,7 +164,7 @@ const DiagramBlock: React.FC<{
   activeStep: number;
 }> = ({ scene, accent, rtl, portrait, frame, activeStep }) => {
   const mode = scene.diagramType ?? "flowchart";
-  const items = scene.bullets.slice(0, 4);
+  const items = scene.bullets.slice(0, mode === "table" || mode === "chart" ? 6 : 4);
   const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
   const itemAnim = (i: number) => {
@@ -620,7 +622,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
   const mediaFit = scene.mediaFit ?? "cover";
 
-  const bulletCount = Math.max(1, Math.min(4, scene.bullets.length));
+  const bulletCount = Math.max(1, Math.min(scene.diagramType === "table" || scene.diagramType === "chart" ? 6 : 4, scene.bullets.length));
   const activeStep = (() => {
     if (scene.captions && scene.captions.length >= bulletCount) {
       let cueIndex = 0;
@@ -631,6 +633,10 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   })();
   const activeBulletStart = activeStep * Math.max(8, Math.floor(scene.durationInFrames / 4));
   const activeBulletProg = interpolate(frame, [activeBulletStart, activeBulletStart + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // Reserve vertical space for big center captions so they never cover the
+  // diagram/bullets above them (static per scene — no layout jump when a
+  // cue appears or disappears).
+  const captionReservePad = scene.captionStyle === "big" ? (portrait ? "27%" : "23%") : (portrait ? "16%" : "11.5%");
 
   return (
     <AbsoluteFill
@@ -638,7 +644,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
       style={{
         background: theme.bg,
         color: theme.ink,
-        padding: portrait ? "8% 7% 16%" : "6.5% 7.5% 11.5%",
+        padding: portrait ? `8% 7% ${captionReservePad}` : `6.5% 7.5% ${captionReservePad}`,
         fontFamily: font,
         justifyContent: "center",
         opacity,
@@ -721,7 +727,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               </h2>
             ) : null}
             <div style={{ marginTop: 22, display: "grid", gap: 10 }}>
-              {scene.bullets.slice(0, 3).map((item, i) => {
+              {scene.bullets.slice(0, 4).map((item, i) => {
                 const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
                 const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
                 const isActive = i === activeStep;
@@ -947,7 +953,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             position: "absolute",
             left: "6%",
             right: "6%",
-            bottom: portrait ? "20%" : "21%",
+            ...(scene.captionPosition === "top"
+              ? { top: portrait ? "8%" : "7%" }
+              : { bottom: portrait ? "20%" : "21%" }),
             zIndex: 4,
             textAlign: "center",
             pointerEvents: "none"

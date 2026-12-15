@@ -50,10 +50,12 @@ function buildCues(scenes: TimedSceneInput[]): SubtitleCue[] {
     const sceneMs = sceneDurationMs(scene);
     if (scene.captions && scene.captions.length > 0) {
       for (const cue of scene.captions) {
-        const start = offsetMs + Math.max(0, cue.startMs);
-        const end = offsetMs + Math.min(sceneMs, Math.max(cue.startMs + 400, cue.endMs));
-        if (!cue.text.trim()) continue;
-        cues.push({ startMs: start, endMs: end, text: cue.text.trim() });
+        const startRel = Math.max(0, cue.startMs);
+        // A cue starting at/after the scene end (renderer cuts the scene
+        // there) would otherwise be emitted with endMs < startMs.
+        if (!cue.text.trim() || startRel >= sceneMs) continue;
+        const endRel = Math.min(sceneMs, Math.max(startRel + 400, cue.endMs));
+        cues.push({ startMs: offsetMs + startRel, endMs: offsetMs + endRel, text: cue.text.trim() });
       }
     } else if (scene.description?.trim()) {
       cues.push({ startMs: offsetMs, endMs: offsetMs + sceneMs, text: scene.description.trim() });

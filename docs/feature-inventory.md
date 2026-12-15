@@ -5,9 +5,16 @@ Baseline established 2026-12-13 by direct audit of this repository
 Classification legend: **Working** · **Partially working** ·
 **Present but disconnected** · **Broken** · **Missing**.
 Every directive section is tracked below; nothing is dropped silently.
-Hosting is **Lovable + GitHub** (unchanged): pushes to `main` reach
-Lovable through the existing GitHub sync. No hosting migration, no
-database/storage changes, no Supabase project is connected.
+Hosting at the 2026-12-13 baseline was **Lovable + GitHub**: pushes to
+`main` reach Lovable through the existing GitHub sync, and Stages 1–9 made
+no hosting migration, no database/storage changes, and no Supabase project
+is connected. Note `docs/deploy-vercel.md` (added 2026-12-14, after this
+baseline) supersedes that hosting guidance for this Next.js app — Vercel
+for the studio/API plus a local/VPS render host, explicitly warning
+against force-syncing this codebase into the older Lovable TanStack
+project. Which hosts the owner has actually enabled since is not recorded
+in the repo, so the deploy doc and the Lovable-sync notes here can both
+be read as current; treat the deploy doc as the newer recommendation.
 
 Implementation stages (all on `main`, pushed to GitHub):
 1. Wired disconnected editor controls, persisted studio defaults/`quality`,
@@ -67,7 +74,9 @@ Implementation stages (all on `main`, pushed to GitHub):
    the local planner and subtitle builders, and a GitHub Actions CI workflow
    (Node 24: `npm ci`, `npm test`, `npm run build`).
 8. Long-lecture coverage + English-first: the local planner now scales scene
-   count with lecture length (up to the 60-scene bridge cap; per-scene
+   count with lecture length (up to the planner's own 60-scene cap — the
+   bridge/render limit is 120 scenes, so 60 is a planner choice, not a
+   bridge limit; per-scene
    narration budget widens beyond ~3,900 words) and splits any segment that
    exceeds one scene's narration budget, so every source sentence is spoken
    instead of being dropped beyond ~65 words/scene or 20 scenes (unit-tested
@@ -79,9 +88,11 @@ Implementation stages (all on `main`, pushed to GitHub):
    already defaults to `en-US-AriaNeural` for non-Arabic text. A long
    written prompt/explanation (≥250 chars) now plans scenes locally from its
    own sentences when no AI key is available, instead of failing. Documented
-   ceiling: the 60-scene cap × 140-word narration budget covers ~8,400
-   words; beyond that the local planner truncates the narration tail
-   silently (unit tests currently cover ≤~1,300-word lectures). Lecture
+   ceiling: the planner's 60-scene cap × 140-word narration budget covers
+   ~8,400 words; beyond that the local planner truncates the narration tail
+   silently (unit tests cover the ~1,300-word lecture, a >3,900-word
+   lecture proving the widening keeps full coverage, and the >8,400-word
+   truncation ceiling). Lecture
    language detection uses a majority-script heuristic (≥20 Arabic chars
    and ≥50% of Latin count), so a quoted Arabic term in an English
    lecture no longer flips the output language.
@@ -95,9 +106,9 @@ Implementation stages (all on `main`, pushed to GitHub):
    from the project; the AI Director prompt caps diagram bullets per type
    (comparison/cards 4, table/chart 6 — matching the Remotion renderer
    slices; editor preview table/chart were raised to the same 6, other
-   preview diagrams stay compact at 3, and the CLI passes up to 6 for
-   table/chart and 5 generically with the renderer's 4-cap applying
-   downstream) and now lists all 8 backgrounds; director normalization maps
+   preview diagrams stay compact at 3, and the CLI caps identically at
+   4 generic / 6 table-chart since Stage 10) and now lists all 8
+   backgrounds; director normalization maps
    template aliases (bar_chart→chart, bullet_list→cards, mindmap→
    concept-map, etc.) to canonical diagram types with the repair count
    surfaced in produce warnings, and hyphenated `concept-map` output is
@@ -110,7 +121,34 @@ Implementation stages (all on `main`, pushed to GitHub):
    every scene (not only media-bearing ones), and the three style accent
    hexes joined the inspector swatches. Full-bleed media scenes keep the
    renderer's dark scrim/light ink by design (the photo covers the
-   background surface). Tests 28/28, build green.
+   background surface). Tests 28/28 at that commit, build green.
+10. Six-agent audit + exemplar parity + storage safety: parallel audits
+   (build/tests, API smoke, Bridge/MCP, editor UI, render pipeline,
+   docs/tests) landed: uniform 4/6 bullet caps across director,
+   validation, CLI, and renderer; split-media 4th bullet restored;
+   table/chart step-highlight extended to 6; big captions honor top
+   position and reserve layout space so they never cover diagrams;
+   caption-cue normalization (clamp negative/inverted cues) consistent
+   across validation, CLI, and SRT with newest-started-wins in the
+   renderer; `resolveVoice` uses majority-script detection; media-matched
+   scenes keep their styled mediaMotion; data-URL narration is
+   duration-probed; the layer-host http bypass is closed. Editor:
+   undo/redo no longer strands inspector edits on a missing scene id,
+   `normalizeScenes` sanitizes durations/bullets/layers to renderer
+   allowlists, the checklist uses effective bullets and effective
+   durations, caption preview mirrors renderer cue windows, autosave is
+   quota-safe (the `localStorage.setItem` moved out of the state updater
+   — a full browser storage now keeps in-memory editing with backup
+   guidance instead of crashing the page), and the footer copy reflects
+   actual render capability. Bridge explicit scenes honor per-scene
+   narrationVoice/Rate/Pitch. The local study-pack builder tops up key
+   points/flashcards/outline for headingless lectures. Preview headlines
+   now match the renderer and the reference renders in
+   `output/exemplars/` (title headline + visualText subtitle; quote
+   headlines the visualText; concept-map/venn centres use
+   subtitle||title) — frame-verified against those exemplars. Docs
+   corrected (provider model defaults, env examples, bridge cap 120 vs
+   planner cap 60) and tests grew 28→44. Tests 44/44, cold build green.
 
 ## Section coverage
 
@@ -154,8 +192,8 @@ Implementation stages (all on `main`, pushed to GitHub):
 | §12 | MP4 export, ratios, resolutions, long lectures, progress, cancel, download | Working (Stage 7) | 16:9/9:16/1:1, 720p/1080p, chunked render (≤300s default), concat, ffprobe validation, progress/cancel/download. Burned captions + SRT/VTT aligned; YouTube chapters + description pack downloads from the export hub; render failures now persist in the hub with the error message and a Retry button instead of vanishing into a transient notice |
 | §12 | Exported-video QA (no blank/missing scenes) | Working (final E2E) | Renderer ffprobe checks duration/streams; final `scripts/verify-e2e.mjs` run produced a 76.80s / 4.24 MB MP4 with video+audio for all 7 Present Continuous scenes (local espeak narration because Edge TTS is 403 on this network), with a real Wikimedia stock image attached to Scene 4; extracted frames confirm titles, diagrams, captions and media are present, not blank |
 | §13 | UI (dashboard, editor, panels, library, assistant, preview, settings) | Partially working | Existing pages/controls preserved and completed (Stage 1). No separate dashboard route — Projects modal is the substitute. Fake storage bar and dead zoom/Help controls fixed |
-| §14 | Hosting/code architecture (Lovable + GitHub, React/TS, Remotion) | Working (unchanged) | No migration; Supabase: no code or connection present, nothing altered |
-| §15 | Tests: build/types, runtime smokes, bridge ops, TTS, extract, SRT timing, MCP | Working (Stage 7) | `npm run build` after every stage; keyless API smokes; diagram render test (Stage 5). Stage 7 adds `node --test` unit tests (`tests/subtitles.test.ts`, `tests/local-storyboard.test.ts` — SRT/VTT timing, chapters incl. narration tail, planner determinism/source-fidelity/Arabic/min-scenes) run via `npm test`, plus `.github/workflows/ci.yml` (Node 24: `npm ci` → `npm test` → `npm run build`) |
+| §14 | Hosting/code architecture (Lovable + GitHub, React/TS, Remotion) | Superseded guidance (see header note) | Stages 1–9 made no hosting migration; Supabase: no code or connection present, nothing altered. `docs/deploy-vercel.md` (2026-12-14) now recommends Vercel (studio/API) + a local/VPS host (MP4 renders) for this Next.js codebase and advises against force-syncing it into the Lovable TanStack project |
+| §15 | Tests: build/types, runtime smokes, bridge ops, TTS, extract, SRT timing, MCP | Working (Stage 7) | `npm run build` after every stage; keyless API smokes; diagram render test (Stage 5). Stage 7 adds `node --test` unit tests run via `npm test`, plus `.github/workflows/ci.yml` (Node 24: `npm ci` → `npm test` → `npm run build`). Current suite (44 tests): `tests/subtitles.test.ts` (SRT/VTT timing incl. blank/clamped cues, invalid/zero durations, hours formatting, chapters incl. narration tail and `Scene N` fallback), `tests/local-storyboard.test.ts` (planner determinism/source-fidelity/Arabic/min-scenes, full-coverage long lectures incl. the >3,900-word budget widening and the >8,400-word ceiling), and `tests/ai-rate-limit.test.ts` (per-key limits, zero limit, partial/per-call window expiry, `clientIp` edges) |
 | §15 | Full sample-lesson E2E → real MP4 playback | Working (Stage 6c) | `scripts/verify-e2e.mjs` passed: 7 scenes, real Wikimedia stock image, narration + captions, 76.80s video+audio MP4 validated by ffprobe and frame inspection. MCP `studio_produce_from_lecture` also runtime-tested keyless (local planner, review 0 issues) |
 | §16 | Work on intended branch, test per stage, commit, document, merge verified work to main | Working | Stages 1-4 committed and pushed to `main` + `feature/master-development-directive`; Lovable syncs GitHub `main` |
 | §17 | Final acceptance report | Pending final stage | This file is updated per stage; final report issued at completion with commit/branch/test evidence |

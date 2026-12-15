@@ -294,6 +294,79 @@ test("Arabic health-claim lecture maps to topical English media queries, not gen
   assert.ok(!/^teacher classroom education$/.test(storyboard.scenes[0].mediaQuery));
 });
 
+test("lecture over 3,900 words widens the per-scene narration budget instead of dropping sentences", () => {
+  // 60 headings x 7 sentences x 10 words = 4,200 narration words, plus
+  // 60 x 3 heading words ("# Part N") = 4,380 words in total (> 3,900).
+  // The 60-scene planner cap then binds, so the narration budget widens to
+  // ceil(4380 / 60) = 73 words/scene. Each 70-word segment would lose its
+  // last sentence at the old 65-word budget, so full coverage here proves
+  // the widening path in buildLocalStoryboard.
+  const sections: string[] = [];
+  const allSentences: string[] = [];
+  let n = 0;
+  for (let h = 1; h <= 60; h += 1) {
+    const sentences: string[] = [];
+    for (let s = 1; s <= 7; s += 1) {
+      n += 1;
+      const sentence = `Fact ${n} explains concept ${n} clearly in simple words today.`;
+      sentences.push(sentence);
+      allSentences.push(sentence);
+    }
+    sections.push(`# Part ${h}\n${sentences.join(" ")}`);
+  }
+  const lectureText = sections.join("\n\n");
+  const totalWords = lectureText.trim().split(/\s+/).filter(Boolean).length;
+  assert.ok(totalWords > 3900, `fixture must exceed 3,900 words, got ${totalWords}`);
+  const widenedBudget = Math.min(140, Math.ceil(totalWords / 60));
+  assert.ok(widenedBudget > 65, `fixture must widen the budget past 65, got ${widenedBudget}`);
+
+  const storyboard = buildLocalStoryboard(lectureText);
+  assert.equal(storyboard.scenes.length, 60);
+  const narration = storyboard.scenes.map((scene) => scene.description).join(" ");
+  for (const sentence of allSentences) {
+    assert.ok(narration.includes(sentence), `dropped sentence over 3,900 words: ${sentence}`);
+  }
+  let maxSceneWords = 0;
+  for (const scene of storyboard.scenes) {
+    const words = scene.description.split(/\s+/).filter(Boolean).length;
+    maxSceneWords = Math.max(maxSceneWords, words);
+    assert.ok(words <= widenedBudget, `scene narration ${words} words exceeds widened budget ${widenedBudget}`);
+  }
+  // Some scenes must actually use the widened budget (> 65 words), which is
+  // the behaviour that differs from the <= 3,900-word path.
+  assert.ok(maxSceneWords > 65, `expected a scene to use the widened budget, max was ${maxSceneWords}`);
+});
+
+test("beyond the 60 x 140-word ceiling the planner caps scenes and truncates the tail", () => {
+  // 60 headings x 15 sentences x 10 words = 9,000 narration words (+180
+  // heading words) > 60 x 140 = 8,400-word ceiling. The documented
+  // behaviour (feature-inventory Stage 8) is silent tail truncation at the
+  // cap, so pin it: 60 scenes of at most 140 words, opening kept, closing
+  // sentences of the last segment dropped.
+  const sections: string[] = [];
+  const allSentences: string[] = [];
+  let n = 0;
+  for (let h = 1; h <= 60; h += 1) {
+    const sentences: string[] = [];
+    for (let s = 1; s <= 15; s += 1) {
+      n += 1;
+      const sentence = `Fact ${n} explains concept ${n} clearly in simple words today.`;
+      sentences.push(sentence);
+      allSentences.push(sentence);
+    }
+    sections.push(`# Part ${h}\n${sentences.join(" ")}`);
+  }
+  const storyboard = buildLocalStoryboard(sections.join("\n\n"));
+  assert.equal(storyboard.scenes.length, 60);
+  for (const scene of storyboard.scenes) {
+    const words = scene.description.split(/\s+/).filter(Boolean).length;
+    assert.ok(words <= 140, `scene narration ${words} words exceeds the 140-word ceiling`);
+  }
+  const narration = storyboard.scenes.map((scene) => scene.description).join(" ");
+  assert.ok(narration.includes(allSentences[0]), "opening sentence must survive truncation");
+  assert.ok(!narration.includes(allSentences[allSentences.length - 1]), "final sentence should be truncated beyond the ceiling");
+});
+
 test("Arabic lectures get English stock-search queries", () => {
   const arabic = "المضارع التام هو زمن يربط الماضي بالحاضر ويستعمل للأحداث التي لها أثر باق إلى الآن في حياة المتكلم. يتكون المضارع التام من الفاعل ثم have أو has ثم التصريف الثالث للفعل نفسه.";
   const storyboard = buildLocalStoryboard(arabic);

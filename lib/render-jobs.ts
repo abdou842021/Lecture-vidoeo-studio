@@ -139,7 +139,10 @@ export function validateProjectPayload(project: Record<string, any>) {
     totalSeconds += seconds;
 
     if (Array.isArray(scene.bullets)) {
-      scene.bullets = scene.bullets.slice(0, 6).map((b: unknown) => String(b).slice(0, 240)).filter(Boolean);
+      // Match the renderer caps: table/chart show 6 rows/bars, every other
+      // diagram/layout shows at most 4 bullets.
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" ? 6 : 4;
+      scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;
     }
@@ -154,16 +157,27 @@ export function validateProjectPayload(project: Record<string, any>) {
       scene.captions = scene.captions
         .slice(0, 120)
         .filter((cue: any) => Number.isFinite(cue?.startMs) && Number.isFinite(cue?.endMs) && typeof cue?.text === "string")
-        .map((cue: any) => ({
-          startMs: Math.max(0, Number(cue.startMs)),
-          endMs: Math.max(0, Number(cue.endMs)),
-          text: String(cue.text).slice(0, 240)
-        }));
+        .map((cue: any) => {
+          const startMs = Math.max(0, Number(cue.startMs));
+          return {
+            startMs,
+            endMs: Math.max(startMs, Number(cue.endMs)),
+            text: String(cue.text).slice(0, 240)
+          };
+        });
     } else {
       delete scene.captions;
     }
 
     if (Array.isArray(scene.layers)) {
+      // Same approved-host rule as scene media: an absolute layer image URL
+      // must be renderable (startRender already rejects https offenders;
+      // this also closes the http path before it reaches the renderer).
+      for (const layer of scene.layers) {
+        if (layer && typeof layer.assetUrl === "string" && /^https?:\/\//i.test(layer.assetUrl) && !isRenderableMediaUrl(layer.assetUrl)) {
+          throw new Error("A layer image host is not on the approved media host list.");
+        }
+      }
       scene.layers = scene.layers
         .filter((layer: any) => layer && ["image", "text", "shape"].includes(String(layer.kind)))
         .slice(0, 12)
@@ -297,7 +311,12 @@ export async function startRender(
         const commaIndex = scene.ttsAudioUrl.indexOf(",");
         const dataBytes = Buffer.from(scene.ttsAudioUrl.slice(commaIndex + 1), "base64");
         const dataExt = scene.ttsAudioUrl.startsWith("data:audio/wav") ? ".wav" : ".mp3";
-        await saveAsset(scene, dataBytes, "tts-" + String(scene.id) + dataExt, "audioSrc");
+        const dataFilename = "tts-" + String(scene.id) + dataExt;
+        await saveAsset(scene, dataBytes, dataFilename, "audioSrc");
+        // Sync scene length to the embedded narration even when the payload
+        // carried no audioDurationSec (same probe as attached audio files).
+        const probed = await probeAudioDurationSec(path.join(assetDir, dataFilename));
+        if (probed) scene.audioDurationSec = probed;
       } else if (isValidAssetId(scene.ttsAudioId) || (typeof scene.ttsAudioUrl === "string" && scene.ttsAudioUrl.startsWith("/api/video/tts/"))) {
         const derivedTtsId = isValidAssetId(scene.ttsAudioId) ? scene.ttsAudioId : scene.ttsAudioUrl.slice("/api/video/tts/".length).split(/[?#]/)[0];
         const ttsItem = isValidAssetId(derivedTtsId) ? await readTtsAudio(derivedTtsId) : null;

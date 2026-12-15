@@ -119,7 +119,7 @@ export default function FreeMediaLibrary({
 
         <form className="media-search-form" onSubmit={search}>
           <Search size={17} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search a topic, object, place or action…" autoFocus />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search a topic, object, place or action…" aria-label="Search stock media" autoFocus />
           <button type="submit" disabled={loading || query.trim().length < 2}>{loading ? <LoaderCircle className="media-spin" size={16} /> : "Search"}</button>
         </form>
 

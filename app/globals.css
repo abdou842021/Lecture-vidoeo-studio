@@ -63,9 +63,9 @@
 .canvas-caption-split{position:absolute;left:8%;right:8%;bottom:8%;z-index:4;background:rgba(9,15,29,.86);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:7px 14px;font-size:clamp(10px,1.1vw,13px);font-weight:600;text-align:center}
 .canvas-caption-preview.caption-top{position:absolute;top:9%;left:8%;right:8%;margin:0;z-index:5;align-self:stretch;max-width:none}
 .canvas-caption-split.caption-top{top:8%;bottom:auto}
-@keyframes layer-fade-in{from{opacity:0}to{opacity:1}}
-@keyframes layer-slide-in{from{opacity:0;transform:translateY(38px)}to{opacity:1;transform:translateY(0)}}
-@keyframes layer-zoom-in{from{opacity:0;transform:scale(.84)}to{opacity:1;transform:scale(1)}}
+@keyframes layer-fade-in{from{opacity:0}to{opacity:var(--layer-opacity,1)}}
+@keyframes layer-slide-in{from{transform:translateY(54px)}to{transform:translateY(0)}}
+@keyframes layer-zoom-in{from{transform:scale(.84)}to{transform:scale(1)}}
 @keyframes kb-zoom-in{from{transform:scale(1)}to{transform:scale(1.07)}}
 @keyframes kb-zoom-out{from{transform:scale(1.07)}to{transform:scale(1)}}
 @keyframes kb-pan-left{from{transform:scale(1.08) translateX(2%)}to{transform:scale(1.08) translateX(-2%)}}
@@ -488,6 +488,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .canvas-board{background:linear-gradient(135deg,#fdfdf8,#f4f6ec 58%,#e8eedd);color:#1e293b}
 .canvas-board .canvas-content h1,.canvas-board .canvas-content p,.canvas-board .eyebrow,.canvas-board .canvas-bottom,.canvas-board .canvas-bullets,.canvas-board .canvas-split-copy h1{color:#1e293b}
 .canvas-board .eyebrow span{background:#dc2626}
+.canvas-subtitle{font-size:15px;font-weight:600;line-height:1.4;margin:8px 0 0}
 .progress-rail{position:absolute;top:5%;left:7%;right:7%;display:flex;align-items:center;z-index:3;pointer-events:none}
 .progress-rail-track{position:absolute;left:0;right:0;height:3px;border-radius:99px;background:rgba(127,140,160,.35)}
 .progress-rail-fill{position:absolute;left:0;height:3px;border-radius:99px}
@@ -515,6 +516,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:1100px){
   .canvas-toolbar{flex-wrap:wrap;height:auto;padding:8px 12px;row-gap:6px}
 }
+.playback-track:focus-visible{outline:2px solid #65a30d;outline-offset:4px}
+.canvas-caption-split.caption-top.big-caption{bottom:auto}
+.canvas-caption-preview.caption-top.big-caption{margin:0}
 .canvas-stage:fullscreen{display:grid;place-items:center;background:#0b1730;padding:24px}
 .canvas-stage:fullscreen .video-canvas{transform:none!important;width:min(96vw,170vh)}
 .canvas-stage:fullscreen .video-canvas.ratio-portrait{width:min(96vw,56vh)}

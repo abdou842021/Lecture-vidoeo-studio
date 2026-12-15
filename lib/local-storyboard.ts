@@ -311,8 +311,9 @@ export function buildLocalStoryboard(
   // Coverage first: a long lecture needs enough scenes that every source
   // sentence can be narrated (~65 spoken words per scene). A requested count
   // is a floor for short lectures, never a ceiling that drops content.
-  // Above ~3,900 words the 60-scene bridge cap binds, so the per-scene
-  // narration budget widens instead of truncating the lecture.
+  // Above ~3,900 words this planner's own 60-scene cap binds (the
+  // bridge/render cap is 120 scenes), so the per-scene narration budget
+  // widens instead of truncating the lecture.
   const requiredForCoverage = Math.ceil(totalWords / 65);
   const autoTarget = Math.max(4, requiredForCoverage);
   const requested = options?.targetScenes && Number.isFinite(options.targetScenes) ? Math.round(options.targetScenes) : 0;

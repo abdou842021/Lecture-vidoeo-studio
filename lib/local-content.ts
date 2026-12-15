@@ -194,11 +194,32 @@ export function buildLocalStudyPack(text: string): LocalStudyPack {
     if (first && !keyPoints.includes(first)) keyPoints.push(clip(first, 300));
     if (keyPoints.length >= 8) break;
   }
+  // Headingless lectures collapse into one inferred section, yielding a
+  // single section-opening key point. Top up from later source sentences
+  // (source-only, no invented facts) so thin lectures still get a usable
+  // key-point list — the study-pack route's fallback gate needs >= 2.
+  if (keyPoints.length < 8) {
+    for (const sentence of sentences) {
+      const clipped = clip(sentence, 300);
+      if (clipped && !keyPoints.includes(clipped)) keyPoints.push(clipped);
+      if (keyPoints.length >= 8) break;
+    }
+  }
 
   const outline = sections.slice(0, 12).map((s) => ({
     heading: s.heading || "Lecture",
     detail: clip(s.sentences[0] ?? "", 300)
   }));
+  if (outline.length < 3 && sentences.length >= 3) {
+    // Single-section lectures: chunk the sentences into up to 3 outline
+    // parts instead of one thin entry.
+    const partCount = Math.min(3, sentences.length);
+    const perPart = Math.ceil(sentences.length / partCount);
+    for (let i = 0; i < partCount; i += 1) {
+      const first = sentences[i * perPart];
+      if (first) outline.push({ heading: `Part ${i + 1}`, detail: clip(first, 300) });
+    }
+  }
 
   const glossary = terms.slice(0, 10).map((entry) => {
     const sentence = sentences.find((s) => s.toLowerCase().includes(entry.term)) ?? "";
@@ -219,6 +240,23 @@ export function buildLocalStudyPack(text: string): LocalStudyPack {
       back: clip(first, 420),
       sourceQuote: clip(first, 300)
     });
+  }
+  // Headingless lectures produce a single section card; add term-based
+  // cards from later source sentences so the deck is not one card total.
+  if (flashcards.length < 3) {
+    for (const sentence of sentences) {
+      if (flashcards.length >= 6) break;
+      const lowered = sentence.toLowerCase();
+      const term = terms.find((entry) => entry.term.length >= 5 && lowered.includes(entry.term))?.term;
+      if (!term) continue;
+      const back = clip(sentence, 420);
+      if (flashcards.some((card) => card.back === back)) continue;
+      flashcards.push({
+        front: `What does the lecture say about "${term}"?`,
+        back,
+        sourceQuote: clip(sentence, 300)
+      });
+    }
   }
 
   const quiz: LocalStudyPack["quiz"] = [];

@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
         }
         if (autoVoice && scene.description.trim()) {
           try {
-            const tts = await synthesizeSpeech({ text: scene.description, voice, rate });
+            const tts = await synthesizeSpeech({ text: scene.description, voice: scene.narrationVoice || voice, rate: scene.narrationRate || rate, pitch: scene.narrationPitch || undefined });
             const stored = await saveTtsAudio(tts.audio, {
               voice: tts.voice,
               durationSeconds: tts.durationSeconds,

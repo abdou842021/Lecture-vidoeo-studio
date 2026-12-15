@@ -27,8 +27,8 @@ function toVideoScene(scene, index, showCaptions = true) {
   const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
-  // Match the Remotion renderer caps (table/chart show 6, the rest 4-5).
-  const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 5;
+  // Match the Remotion renderer caps exactly (table/chart show 6, generic 4).
+  const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
@@ -47,7 +47,10 @@ function toVideoScene(scene, index, showCaptions = true) {
   const captions = Array.isArray(scene.captions)
     ? scene.captions
         .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
-        .map((c) => ({ startMs: Number(c.startMs), endMs: Number(c.endMs), text: String(c.text) }))
+        .map((c) => {
+          const startMs = Math.max(0, Number(c.startMs));
+          return { startMs, endMs: Math.max(startMs, Number(c.endMs)), text: String(c.text) };
+        })
     : undefined;
   const audioFrames = Number.isFinite(Number(scene.audioDurationSec))
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)

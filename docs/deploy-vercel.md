@@ -7,7 +7,7 @@ There are **two different codebases** that must not be force-synced:
 | | GitHub repo `abdou842021/Lecture-vidoeo-studio` | Old Lovable project |
 |---|---|---|
 | Framework | **Next.js 15** (`app/`, `video-engine/`) | TanStack Start + Vite (`src/routes/`) |
-| History | Stage 1 → Stage 8, commit `41e7133` and newer | Internal commits such as `322c6b8` (not on GitHub) |
+| History | Stage 1 → Stage 9, commit `41e7133` (Stage 8) and newer | Internal commits such as `322c6b8` (not on GitHub) |
 | Role | **Source of truth** — editor, Bridge/MCP APIs, TTS, Remotion render | Older separate prototype |
 
 Lovable's preview/build expects Vite/TanStack, so the Next.js app cannot run
@@ -35,16 +35,16 @@ right home for everything except the final MP4 render.
 
    | Variable | Required? | Notes |
    |---|---|---|
-   | `BRIDGE_API_KEY` | **Yes** | Random 32+ char Bearer secret for `/api/bridge/*` and MCP |
+   | `BRIDGE_API_KEY` | **Yes** | Random 32+ char Bearer secret for `/api/bridge/*` and MCP (server enforces a 16-character minimum) |
    | `GROK_API_KEY` (or `XAI_API_KEY`) | Recommended | Tried **first** for lecture analysis/planning |
    | `GROQ_API_KEY` | Recommended | Fallback AI + Groq Orpheus voices |
    | `GEMINI_API_KEY` | Recommended | Fallback AI + OCR |
-   | `AI_PROVIDER_ORDER` | Optional | Default `grok,groq,gemini` |
+   | `AI_PROVIDER_ORDER` | Optional | Default general chain `grok,groq,gemini,openrouter,local`; setting it replaces that chain for general generation (lecture analysis always tries Grok first, then this list, then the remaining providers) |
    | `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY` | Optional | Extra stock libraries (Wikimedia/Openverse always work) |
    | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | AI image generation when no stock photo matches |
-   | `GROK_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` | Optional | Model overrides with sensible defaults |
-   | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` | Optional | Free local AI (Ollama/LM Studio/llama.cpp OpenAI-compatible server, e.g. `http://localhost:11434` + `llama3.1`). Only reachable when the app itself runs on the same machine/LAN as the model server — i.e. in the local/VPS render setup, not from Vercel. Tried after the remote free tiers, before the deterministic planner. No key or credits needed. |
-   | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional (BYOK) | Bring-your-own-key access to OpenRouter's catalog; free variants are capped (~50 requests/day), so this is a planning fallback, not bulk production. Default model `deepseek/deepseek-chat-v3.1:free`. |
+   | `GROK_MODEL` (or `XAI_MODEL` alias), `GROQ_MODEL`, `GEMINI_MODEL` | Optional | Model overrides (`grok-3`, `openai/gpt-oss-120b`, `gemini-3.8-flash` by default; note the extract route's image/scanned-PDF OCR defaults to `gemini-2.5-flash` unless `GEMINI_MODEL` is set) |
+   | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` | Optional | Free local AI (Ollama/LM Studio/llama.cpp OpenAI-compatible server, e.g. `http://localhost:11434` + `llama3.1`). Only reachable when the app itself runs on the same machine/LAN as the model server — i.e. in the local/VPS render setup, not from Vercel. Tried after Grok/Groq/Gemini and OpenRouter, before the deterministic planner. No key or credits needed. |
+   | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL` | Optional (BYOK) | Bring-your-own-key access to OpenRouter's catalog; free variants are capped (~50 requests/day), so this is a planning fallback, not bulk production. Default model `deepseek/deepseek-chat-v3.1:free`; base URL defaults to `https://openrouter.ai/api/v1`. |
 
    **Persistent voice/image storage (recommended, free):** create a
    **Blob** store in Vercel (Storage → Create Database → Blob) and link it
@@ -63,7 +63,7 @@ right home for everything except the final MP4 render.
 5. Verify:
    - `https://<your-domain>/api/health` → `{"status":"ok", ...}`
    - `GET /api/bridge/capabilities` with `Authorization: Bearer <BRIDGE_API_KEY>`
-     → confirm `groq/gemini/grok: true` for every key you set.
+     → confirm `groq/gemini/grok/openrouter` (and `local`, when `LOCAL_LLM_BASE_URL` is reachable from the server) are `true` for every key you set.
 6. Point integrations at the new domain:
    - MCP server (local): `LECTURE_STUDIO_URL=https://<your-domain>` plus the
      same `BRIDGE_API_KEY`, then `npm run mcp`.
@@ -74,18 +74,20 @@ right home for everything except the final MP4 render.
 ### Free-plan limits to know
 
 - **Function duration is plan-capped** (Hobby is the tightest tier). Routes
-  declare up to 120s (analysis), but the plan cap wins: very long lectures
+  declare their own caps (90–120s for analysis/storyboard/planning, up to
+  300s for extract/TTS), but the plan cap wins: very long lectures
   may need splitting into parts on Hobby, or a Pro plan for headroom.
-- **`/tmp` is ephemeral.** Voiceovers and generated images are cached under
-  the OS temp dir on serverless hosts; after a cold start a scene may ask
-  you to regenerate its voice. That is expected serverless behavior.
+- **`/tmp` is ephemeral (without a Blob store).** Voiceovers and generated
+  images are cached under the OS temp dir on serverless hosts; after a
+  cold start a scene may ask you to regenerate its voice. That is expected
+  serverless behavior — link a Blob store (step 3) to persist them instead.
 - Personal-scale bandwidth/build minutes on Hobby are normally ample.
 
 ### What works on Vercel vs. what does not
 
 | Works on Vercel (free) | Needs a render host (Part B) |
 |---|---|
-| Editor, upload/extract (PDF/DOCX/PPTX/TXT/MD/CSV, OCR with Gemini key), merge | **Final MP4 render** (Remotion + Chrome + FFmpeg, minutes of CPU) |
+| Editor, upload/extract (PDF/DOCX/PPTX/TXT/MD/CSV, image OCR + audio transcription with a Groq/Gemini key; video-file transcription needs a local FFmpeg), merge | **Final MP4 render** (Remotion + Chrome + FFmpeg, minutes of CPU) |
 | Grok-first analysis, storyboard, AI Director (with keys) + local fallbacks | |
 | Stock search (Wikimedia/Openverse + keyed providers) | |
 | Voiceover (Groq Orpheus / Edge Neural; espeak fallback is local-only) | |

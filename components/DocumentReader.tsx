@@ -125,15 +125,19 @@ export default function DocumentReader({
       const raw = window.localStorage.getItem("lecture-studio-source-v1");
       if (!raw) return;
       const saved = JSON.parse(raw) as { docs?: ExtractResult[]; editableText?: string; activeFilename?: string };
-      if (Array.isArray(saved.docs) && saved.docs.length && typeof saved.editableText === "string") {
-        setDocs(saved.docs);
+      // Script-only drafts (pasted/typed text with no uploaded docs) must
+      // restore too — requiring docs.length silently dropped them.
+      if (typeof saved.editableText === "string" && (saved.editableText || (Array.isArray(saved.docs) && saved.docs.length))) {
+        setDocs(Array.isArray(saved.docs) ? saved.docs : []);
         setEditableText(saved.editableText);
         if (saved.activeFilename) setActiveFilename(saved.activeFilename);
       }
     } catch {}
   }, []);
+  const sourceLatestRef = useRef({ docs, editableText, activeFilename });
   useEffect(() => {
     if (!sourceRestoredRef.current) return;
+    sourceLatestRef.current = { docs, editableText, activeFilename };
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem("lecture-studio-source-v1", JSON.stringify({ docs, editableText, activeFilename }));
@@ -147,6 +151,16 @@ export default function DocumentReader({
     }, 600);
     return () => window.clearTimeout(timer);
   }, [docs, editableText, activeFilename]);
+  // Flush a pending debounced save on unmount/pagehide (e.g. jumping to the
+  // Beautifier within 600ms of typing) so the last edit is not lost.
+  useEffect(() => {
+    const flushSource = () => {
+      if (!sourceRestoredRef.current) return;
+      try { window.localStorage.setItem("lecture-studio-source-v1", JSON.stringify(sourceLatestRef.current)); } catch {}
+    };
+    window.addEventListener("pagehide", flushSource);
+    return () => { window.removeEventListener("pagehide", flushSource); flushSource(); };
+  }, []);
 
   async function readFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -335,9 +349,9 @@ export default function DocumentReader({
             <div key={doc.id} className="merge-item">
               <span className="merge-name">{idx + 1}. {doc.filename} ({doc.words}w)</span>
               <div>
-                <button type="button" onClick={() => moveDoc(idx, -1)} disabled={idx === 0} title="Move up"><ArrowUp size={12} /></button>
-                <button type="button" onClick={() => moveDoc(idx, 1)} disabled={idx === docs.length - 1} title="Move down"><ArrowDown size={12} /></button>
-                <button type="button" onClick={() => removeDoc(doc.id)} title="Remove"><Trash2 size={12} /></button>
+                <button type="button" onClick={() => moveDoc(idx, -1)} disabled={idx === 0} title="Move up" aria-label={`Move ${doc.filename} up`}><ArrowUp size={12} /></button>
+                <button type="button" onClick={() => moveDoc(idx, 1)} disabled={idx === docs.length - 1} title="Move down" aria-label={`Move ${doc.filename} down`}><ArrowDown size={12} /></button>
+                <button type="button" onClick={() => removeDoc(doc.id)} title="Remove" aria-label={`Remove ${doc.filename}`}><Trash2 size={12} /></button>
               </div>
             </div>
           ))}

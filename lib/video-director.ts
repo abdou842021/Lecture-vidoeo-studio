@@ -208,7 +208,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('image' or 'video'), " +
     "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
-    "transition (one of: fade, slide, zoom, wipe). " +
+    "transition (one of: fade, slide, zoom, wipe, none). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
     " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
 
@@ -309,6 +309,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     flow: "flowchart", process: "flowchart", timeline_map: "timeline", venn_diagram: "venn", mindmap: "concept-map"
   };
   let repairCount = 0;
+  // Single source for motion-style media motion, reused when media matching
+  // later turns a text/title scene into an image/video scene.
+  const mediaMotionForIndex = (index: number): NonNullable<ProducedScene["mediaMotion"]> => {
+    const motionStyle = options.motionStyle || "dynamic";
+    return motionStyle === "calm" ? "none" : index === 0 ? "float" : motionStyle === "bold" ? (index % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in";
+  };
   const toDraftScenes = (list: Array<Record<string, unknown>>): DraftScene[] => list.slice(0, 48).map((raw, idx) => {
     const rawKind = String(raw.kind || "image") as ProducedSceneKind;
     const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : (repairCount++, "image");
@@ -333,7 +339,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const motionStyle = options.motionStyle || "dynamic";
     const styledTransition: ProducedTransition = motionStyle === "calm" ? "fade" : motionStyle === "bold" ? (tr === "fade" ? "zoom" : tr) : tr;
     const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" || kind === "video"
-      ? (motionStyle === "calm" ? "none" : idx === 0 ? "float" : motionStyle === "bold" ? (idx % 2 === 0 ? "pan-left" : "zoom-in") : "zoom-in")
+      ? mediaMotionForIndex(idx)
       : undefined;
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
@@ -544,7 +550,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   let mediaDeadlineWarned = false;
   if (autoMedia || useAiImages) {
     const usedUrls = new Set<string>();
-    await runPool(draftScenes, 4, async (scene) => {
+    await runPool(draftScenes, 4, async (scene, index) => {
       try {
         if (Date.now() > mediaDeadline) {
           if (!mediaDeadlineWarned) { mediaDeadlineWarned = true; warnings.push("Media matching stopped at the time budget; remaining scenes keep their programmatic visuals."); }
@@ -554,6 +560,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           if (!scene.imagePrompt) return;
           const generated = await generateCloudflareImage(scene.imagePrompt);
           scene.kind = "image";
+          // The draft-time motion was computed for the original kind; a
+          // scene that only becomes media now still needs the styled motion
+          // (otherwise the renderer default zoom-in overrides calm/bold).
+          if (!scene.mediaMotion) scene.mediaMotion = mediaMotionForIndex(index);
           scene.generatedImageId = generated.imageId;
           scene.assetUrl = `/api/media/generated/${generated.imageId}`;
           scene.assetName = `${scene.title} (AI)`;
@@ -584,6 +594,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         }
         if (matched) {
           scene.kind = matched.kind;
+          if (!scene.mediaMotion) scene.mediaMotion = mediaMotionForIndex(index);
           if (scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist") {
             // Keep layout but allow background/split media
           } else {

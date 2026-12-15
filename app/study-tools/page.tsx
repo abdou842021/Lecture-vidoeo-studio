@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Pack = {
   title: string; summary: string; keyPoints: string[];
@@ -39,6 +39,8 @@ export default function StudyToolsPage() {
   // Persist the lecture source + chosen language in this browser so leaving
   // and returning (or navigating from the Studio) does not lose the text.
   const [sourceReady, setSourceReady] = useState(false);
+  const sourceReadyRef = useRef(false);
+  const sourceLatestRef = useRef({ text: "", language: "bilingual" });
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem("lecture-video-study-source") || "{}") as { text?: string; language?: string };
@@ -46,14 +48,26 @@ export default function StudyToolsPage() {
       if (typeof saved.language === "string" && saved.language) setLanguage(saved.language);
     } catch {}
     setSourceReady(true);
+    sourceReadyRef.current = true;
   }, []);
   useEffect(() => {
     if (!sourceReady) return;
+    sourceLatestRef.current = { text, language };
     const timer = window.setTimeout(() => {
       try { window.localStorage.setItem("lecture-video-study-source", JSON.stringify({ text, language })); } catch {}
     }, 600);
     return () => window.clearTimeout(timer);
   }, [text, language, sourceReady]);
+  // Flush a pending debounced save on unmount/pagehide so navigating away
+  // within 600ms of the last keystroke does not lose that edit.
+  useEffect(() => {
+    const flushSource = () => {
+      if (!sourceReadyRef.current) return;
+      try { window.localStorage.setItem("lecture-video-study-source", JSON.stringify(sourceLatestRef.current)); } catch {}
+    };
+    window.addEventListener("pagehide", flushSource);
+    return () => { window.removeEventListener("pagehide", flushSource); flushSource(); };
+  }, []);
   const [exportNotice, setExportNotice] = useState("");
   const [showNotes, setShowNotes] = useState(false);
   const wordCount = useMemo(() => text.trim().split(/\s+/).filter(Boolean).length, [text]);
@@ -133,8 +147,8 @@ export default function StudyToolsPage() {
     </header>
     <section className="study-input panel">
       <div className="section-title"><div><h2>Lecture source</h2><p>Upload PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video files (audio/video are transcribed when a Groq/Gemini key is configured), or paste your lecture text.</p></div><label className="upload-button">Import files<input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.mov,.webm,.mkv" onChange={e=>void importFiles(e.target.files)} /></label></div>
-      <textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste lecture content here…" dir="auto" />
-      <div className="input-footer"><span>{wordCount.toLocaleString()} words · {text.length.toLocaleString()} characters</span><div><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="bilingual">English + concise Arabic support</option><option value="en">English</option><option value="ar">Arabic</option><option value="fr">French</option></select><button onClick={()=>void generate()} disabled={busy || text.trim().length<300}>{busy?"Preparing…":"Generate study pack"}</button></div></div>
+      <textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste lecture content here…" dir="auto" aria-label="Lecture source text" />
+      <div className="input-footer"><span>{wordCount.toLocaleString()} words · {text.length.toLocaleString()} characters</span><div><select value={language} onChange={e=>setLanguage(e.target.value)} aria-label="Study pack language"><option value="bilingual">English + concise Arabic support</option><option value="en">English</option><option value="ar">Arabic</option><option value="fr">French</option></select><button onClick={()=>void generate()} disabled={busy || text.trim().length<300}>{busy?"Preparing…":"Generate study pack"}</button></div></div>
       {error&&<p className="study-error">{error}</p>}
     </section>
     {pack&&<><section className="study-result panel">
@@ -146,7 +160,7 @@ export default function StudyToolsPage() {
       {pack.mermaid&&<article className="study-section"><h3>Concept map source</h3><pre className="mermaid-source">{pack.mermaid}</pre><p className="muted">Mermaid source is included for editing or rendering in a compatible diagram tool.</p></article>}
       <article className="study-section"><h3>Flashcards · {pack.flashcards.length} cards</h3>{pack.flashcards.length===0&&<p className="muted">No flashcards were generated for this lecture.</p>}{pack.flashcards.length>0&&<><button className="flashcard-face" onClick={()=>setFlipped(v=>!v)}><small>{flipped?"ANSWER":"QUESTION"} · TAP TO FLIP</small><b>{flipped?pack.flashcards[activeCard]?.back:pack.flashcards[activeCard]?.front}</b>{flipped&&<em>Source: {pack.flashcards[activeCard]?.sourceQuote}</em>}</button><div className="card-nav"><button onClick={()=>{setActiveCard(v=>Math.max(0,v-1));setFlipped(false)}} disabled={activeCard===0}>Previous</button><span>{activeCard+1} / {pack.flashcards.length}</span><button onClick={()=>{setActiveCard(v=>Math.min(pack.flashcards.length-1,v+1));setFlipped(false)}} disabled={activeCard===pack.flashcards.length-1}>Next</button></div></>}</article>
       <article className="study-section"><h3>Knowledge check · {pack.quiz.length} questions</h3>{pack.quiz.length===0&&<p className="muted">No quiz questions were generated for this lecture.</p>}{pack.quiz.map((q,i)=><div className="quiz-card" key={i}><b>{i+1}. {q.question}</b>{q.options.map((o,j)=><label key={j} className={answers[i]===j?"selected":""}><input type="radio" name={"quiz-"+i} checked={answers[i]===j} onChange={()=>setAnswers(v=>({...v,[i]:j}))}/>{o}</label>)}{answers[i]!==undefined&&<p className={answers[i]===q.answerIndex?"correct":"incorrect"}>{answers[i]===q.answerIndex?"Correct. ":"Review: "}{q.explanation}<small>Source: {q.sourceQuote}</small></p>}</div>)}</article>
-      <article className="study-section"><div className="section-title"><div><h3>Personal section notes</h3><p>Notes remain in this browser session until exported.</p></div><button className="quiet-button" onClick={()=>setShowNotes(v=>!v)}>{showNotes?"Hide":"Open notes"}</button></div>{showNotes&&<textarea className="notes-area" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Write your own explanations and reminders…" dir="auto"/>}</article>
+      <article className="study-section"><div className="section-title"><div><h3>Personal section notes</h3><p>Notes are saved in this browser and included when you export the study pack.</p></div><button className="quiet-button" onClick={()=>setShowNotes(v=>!v)}>{showNotes?"Hide":"Open notes"}</button></div>{showNotes&&<textarea className="notes-area" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Write your own explanations and reminders…" dir="auto" aria-label="Personal notes"/>}</article>
       <div className="bottom-actions"><button className="export-button" onClick={exportPack}>Export study pack with notes</button></div>
     </section></>}
     <style jsx>{`

@@ -49,7 +49,14 @@ export function resolveVoice(text: string, requested?: string): string {
   if (requested && requested !== "auto") {
     if (GROQ_VOICE_RE.test(requested) || VOICE_RE.test(requested)) return requested;
   }
-  if (/[\u0600-\u06FF]/.test(text)) {
+  // Majority-script rule (same proportion as the director's language
+  // detection): a quoted Arabic term inside English narration must keep
+  // the English voice, while Arabic narration with an English term keeps
+  // the Arabic voice. No absolute Arabic-char minimum, so short Arabic
+  // scenes still resolve to the Arabic voice.
+  const arabic = (text.match(/[\u0600-\u06FF]/g) || []).length;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  if (arabic > 0 && arabic >= latin * 0.5) {
     return "ar-SA-ZariyahNeural";
   }
   return "en-US-AriaNeural";

@@ -21,6 +21,12 @@ function cleanText(value: unknown, max = 1200): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+function sourceSentences(source: string): string[] {
+  return (source.match(/[^.!?؟؛。\n]+[.!?؟؛。]?/g) ?? [])
+    .map((s) => cleanText(s.replace(/\s+/g, " "), 300))
+    .filter((s) => s.split(/\s+/).filter(Boolean).length >= 5);
+}
+
 function validatePack(value: unknown): StudyPack {
   if (!value || typeof value !== "object") throw new Error("The AI returned an invalid study pack.");
   const raw = value as Record<string, unknown>;
@@ -99,6 +105,17 @@ export async function POST(request: Request) {
       const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";
       console.warn("AI study pack unavailable; using local study pack:", message);
       const localPack = buildLocalStudyPack(text);
+      // The local builder takes key points from section-opening sentences
+      // only, so headingless plain text (a single inferred section) yields
+      // just one. Top up summary/key points from the next source sentences
+      // instead of failing a lecture the local planner fully covers.
+      if (!localPack.summary) localPack.summary = sourceSentences(text).slice(0, 2).join(" ");
+      if (localPack.keyPoints.length < 2) {
+        for (const sentence of sourceSentences(text)) {
+          if (localPack.keyPoints.length >= 8) break;
+          if (!localPack.keyPoints.includes(sentence)) localPack.keyPoints.push(sentence);
+        }
+      }
       if (!localPack.summary || localPack.keyPoints.length < 2) throw providerError;
       return NextResponse.json({
         ...localPack,
@@ -108,6 +125,6 @@ export async function POST(request: Request) {
       });
     }
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Study-pack generation failed." }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Study-pack generation failed." }, { status: 502 });
   }
 }
