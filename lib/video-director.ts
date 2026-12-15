@@ -193,14 +193,14 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
-    "diagramType (optional if diagram: flowchart, comparison, timeline, cards, concept-map, table (bullets as rows with | cell separators), chart (bullets as 'Label: value'), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets)), " +
+    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets)), " +
     "visualText (short impactful on-screen headline, max 10 words — written in " + languageHint + ", never in English when the narration language is Arabic), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
     "mediaQuery (2 to 4 concise ENGLISH keywords naming CONCRETE VISUAL SUBJECTS — people, places, objects, activities — for searching stock photos or video clips; ALWAYS in English even if narration is Arabic; never instructional phrases like 'using already' or 'negative sentence'), " +
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('image' or 'video'), " +
-    "background (one of: navy, blue, light, dark), " +
+    "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
     "transition (one of: fade, slide, zoom, wipe). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
     " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
@@ -292,20 +292,37 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   const baseId = Date.now();
   type DraftScene = ProducedScene & { preferredMedia: "image" | "video"; imagePrompt?: string };
 
+  // Defensive coercion layer (inspired by template-registry pipelines):
+  // LLM planner output is unreliable, so common template aliases map to our
+  // canonical diagram types and every repair is counted for the warning.
+  const DIAGRAM_ALIASES: Record<string, string> = {
+    bullet_list: "cards", figure_display: "cards", list: "cards", flashcard_list: "cards",
+    donut_chart: "chart", bar_chart: "chart", line_chart: "chart", pie_chart: "chart", big_number: "chart",
+    comparison_split: "comparison", data_table: "table", heatmap: "matrix",
+    flow: "flowchart", process: "flowchart", timeline_map: "timeline", venn_diagram: "venn", mindmap: "concept-map"
+  };
+  let repairCount = 0;
   const toDraftScenes = (list: Array<Record<string, unknown>>): DraftScene[] => list.slice(0, 48).map((raw, idx) => {
     const rawKind = String(raw.kind || "image") as ProducedSceneKind;
-    const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : "image";
+    const kind: ProducedSceneKind = ALLOWED_KINDS.has(rawKind) ? rawKind : (repairCount++, "image");
     const rawLayout = String(raw.layout || "") as ProducedSceneLayout;
     const layout: ProducedSceneLayout = ALLOWED_LAYOUTS.has(rawLayout)
       ? rawLayout
-      : idx === 0 ? "hero-title" : kind === "diagram" ? "diagram-visual" : "split-media";
-    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(raw.diagramType))
-      ? (String(raw.diagramType) as ProducedScene["diagramType"])
-      : undefined;
-    const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : "navy";
+      : (raw.layout ? repairCount++ : 0, idx === 0 ? "hero-title" : kind === "diagram" ? "diagram-visual" : "split-media");
+    const rawDiagramInput = String(raw.diagramType || "").trim().toLowerCase();
+    const rawDiagram = rawDiagramInput.replace(/[\s-]+/g, "_");
+    // Canonical names are hyphenated (concept-map) while alias keys are
+    // underscored (bullet_list): resolve aliases first, then restore the
+    // hyphen form so prompt-conformant "concept-map" output survives.
+    const canonicalDiagram = DIAGRAM_ALIASES[rawDiagram] || rawDiagram.replace(/_/g, "-");
+    if (canonicalDiagram !== rawDiagramInput && rawDiagram) repairCount += 1;
+    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(canonicalDiagram)
+      ? (canonicalDiagram as ProducedScene["diagramType"])
+      : (rawDiagram ? repairCount++ : undefined, undefined);
+    const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : (raw.background ? repairCount++ : 0, "navy" as ProducedScene["background"]);
     const tr = ALLOWED_TRANSITIONS.has(String(raw.transition) as ProducedTransition)
       ? (String(raw.transition) as ProducedTransition)
-      : "fade";
+      : (raw.transition ? repairCount++ : 0, "fade" as ProducedTransition);
     const motionStyle = options.motionStyle || "dynamic";
     const styledTransition: ProducedTransition = motionStyle === "calm" ? "fade" : motionStyle === "bold" ? (tr === "fade" ? "zoom" : tr) : tr;
     const styledMediaMotion: ProducedScene["mediaMotion"] = kind === "image" || kind === "video"
@@ -313,8 +330,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       : undefined;
     const description = String(raw.description || raw.visualText || "").trim().slice(0, 1800);
     const visualText = String(raw.visualText || raw.title || "").trim().slice(0, 220);
+    // Renderer capacity: most diagrams show the first 4 bullets, while
+    // table/chart renderers show up to 6 — cap per type so AI output is
+    // never silently truncated below what the render can display.
+    const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 4;
     const bullets = Array.isArray(raw.bullets)
-      ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 4)
+      ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
       : undefined;
     const title = String(raw.title || `Scene ${idx + 1}`).trim().slice(0, 100);
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
@@ -473,6 +494,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   draftScenes.forEach((scene, index) => { scene.id = baseId + index; });
+  if (repairCount > 0) {
+    warnings.push(`${repairCount} scene field(s) from the AI plan were repaired automatically (unknown kind/layout/background/diagram values mapped to safe defaults or canonical template aliases).`);
+  }
 
   // Link every scene to its source sentence(s) so coverage is reviewable in
   // the editor (which lecture lines does this scene teach?). Supplements

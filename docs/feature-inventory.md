@@ -79,6 +79,21 @@ Implementation stages (all on `main`, pushed to GitHub):
    already defaults to `en-US-AriaNeural` for non-Arabic text. A long
    written prompt/explanation (≥250 chars) now plans scenes locally from its
    own sentences when no AI key is available, instead of failing.
+9. Visual styles + export-check depth + director hardening (qa-styles):
+   whole-project visual styles in the templates modal (Whiteboard Course,
+   Cinematic Documentary, Bold Reel Signals, Paper Notebook) restyle every
+   scene's background/accent/transition/media-motion coherently in one
+   undoable commit, using only pre-existing renderer values; the pre-export
+   checklist gains bullet-length, per-type bullet-capacity (4, or 6 for
+   table/chart), missing-media-asset, and narration-pace rows computed live
+   from the project; the AI Director prompt caps diagram bullets per type
+   (comparison/cards 4, table/chart 6 — matching the Remotion renderer
+   slices, with editor preview and the CLI renderer aligned to the same
+   caps) and now lists all 8 backgrounds; director normalization maps
+   template aliases (bar_chart→chart, bullet_list→cards, mindmap→
+   concept-map, etc.) to canonical diagram types with the repair count
+   surfaced in produce warnings, and hyphenated `concept-map` output is
+   normalized correctly instead of being dropped. Tests 28/28, build green.
 
 ## Section coverage
 

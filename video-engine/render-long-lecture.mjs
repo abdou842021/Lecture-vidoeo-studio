@@ -24,16 +24,18 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const explicitBullets = Array.isArray(scene.bullets)
-    ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 5)
-    : [];
-  const bullets = explicitBullets.length
-    ? explicitBullets
-    : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, 5);
-  const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
   const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
+  // Match the Remotion renderer caps (table/chart show 6, the rest 4-5).
+  const bulletCap = diagramType === "table" || diagramType === "chart" ? 6 : 5;
+  const explicitBullets = Array.isArray(scene.bullets)
+    ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
+    : [];
+  const bullets = explicitBullets.length
+    ? explicitBullets
+    : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, bulletCap);
+  const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
   const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))
     ? String(scene.layout)
     : undefined;

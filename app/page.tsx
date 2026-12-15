@@ -155,6 +155,40 @@ const CANVA_TEMPLATES: Array<{
   { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" }
 ];
 
+type VisualStyle = {
+  key: string;
+  name: string;
+  hint: string;
+  swatch: string;
+  backgroundFor: (scene: Scene, index: number) => Scene["background"];
+  accentColor: string;
+  transitionFor: (scene: Scene, index: number) => Scene["transition"];
+  mediaMotion: Scene["mediaMotion"];
+};
+
+// Whole-project visual styles (inspired by multi-style generators such as
+// Open Sourcebook, implemented natively over our own backgrounds/motion):
+// applying a style restyles every scene coherently at once.
+const VISUAL_STYLES: VisualStyle[] = [
+  {
+    key: "whiteboard", name: "Whiteboard Course", hint: "Marker board everywhere — rules and worked examples", swatch: "#f4f6ec",
+    backgroundFor: () => "board", accentColor: "#dc2626", transitionFor: () => "slide", mediaMotion: "float"
+  },
+  {
+    key: "documentary", name: "Cinematic Documentary", hint: "Dark filmic frames, gentle zoom-out, soft fades", swatch: "#202630",
+    backgroundFor: (scene) => (scene.kind === "title" ? "navy" : "dark"), accentColor: "#f2bd68", transitionFor: () => "fade", mediaMotion: "zoom-out"
+  },
+  {
+    key: "flat-signals", name: "Bold Reel Signals", hint: "Purple/teal signal colors alternating by scene type, zoom transitions", swatch: "#6d28d9",
+    backgroundFor: (scene) => scene.kind === "diagram" ? "purple" : scene.kind === "image" || scene.kind === "video" ? "teal" : scene.kind === "title" ? "purple" : "navy",
+    accentColor: "#f59e0b", transitionFor: (scene, index) => (scene.kind === "title" ? "zoom" : index % 2 === 0 ? "slide" : "zoom"), mediaMotion: "zoom-in"
+  },
+  {
+    key: "paper-notebook", name: "Paper Notebook", hint: "Cream dotted paper, calm fades, minimal motion", swatch: "#f7f1dd",
+    backgroundFor: () => "paper", accentColor: "#b91c1c", transitionFor: () => "fade", mediaMotion: "none"
+  }
+];
+
 const VOICE_OPTIONS = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
   { id: "groq:noura", label: "Groq Orpheus — نورة (عربي طبيعي)" },
@@ -425,12 +459,12 @@ export default function Home() {
   const selectedRtl = hasArabicText(`${selected?.visualText ?? ""} ${selected?.description ?? ""} ${selected?.title ?? ""}`);
   const selectedBullets = sceneBullets(selected);
   const diagramMode = selected?.diagramType || "flowchart";
-  const chartData = selectedBullets.slice(0, 4).map((item, idx) => {
+  const chartData = selectedBullets.slice(0, 6).map((item, idx) => {
     const match = /^(.+?)[:=]\s*(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(item.trim());
     return match ? { label: match[1].trim(), value: Math.abs(Number(match[2].replace(",", "."))), raw: match[2] } : { label: item, value: idx + 1, raw: String(idx + 1) };
   });
   const chartMax = Math.max(1, ...chartData.map((entry) => entry.value));
-  const tableRows = selectedBullets.slice(0, 4).map((item) => item.split("|").map((cell) => cell.trim()));
+  const tableRows = selectedBullets.slice(0, 6).map((item) => item.split("|").map((cell) => cell.trim()));
   const tableCols = Math.max(1, ...tableRows.map((row) => row.length));
   const activeLayer = selected?.layers?.find((layer) => layer.id === activeLayerId) ?? selected?.layers?.[0];
   const resolvedLayout: SceneLayout =
@@ -1089,6 +1123,19 @@ export default function Home() {
     });
     setShowTemplatesModal(false);
     setNotice(`Applied "${tpl.name}" layout to "${selected.title}".`);
+  }
+
+  function applyVisualStyle(style: VisualStyle) {
+    const styled = scenes.map((scene, index) => ({
+      ...scene,
+      background: style.backgroundFor(scene, index),
+      accentColor: style.accentColor,
+      transition: style.transitionFor(scene, index),
+      ...(scene.assetUrl || scene.kind === "image" || scene.kind === "video" ? { mediaMotion: style.mediaMotion } : {})
+    }));
+    commit(styled);
+    setShowTemplatesModal(false);
+    setNotice(`Visual style "${style.name}" applied to all ${styled.length} scenes (backgrounds, accent, transitions and media motion restyled coherently). Undo available.`);
   }
 
   function splitSelectedScene() {
@@ -2525,6 +2572,23 @@ export default function Home() {
               <div><span>CANVA SCENE TEMPLATES</span><h2>Choose a visual scene layout</h2><p>Apply a template to the selected scene or insert a new scene with ready-made educational styling.</p></div>
               <button className="media-library-close" onClick={() => setShowTemplatesModal(false)}><X size={19} /></button>
             </header>
+            <div style={{ marginBottom: 14 }}>
+              <strong style={{ fontSize: 12 }}>Visual styles — restyle the whole video at once</strong>
+              <div className="templates-grid" style={{ marginTop: 8 }}>
+                {VISUAL_STYLES.map((style) => (
+                  <div key={style.key} className="template-card">
+                    <div className="template-swatch" style={{ borderColor: style.accentColor }}>
+                      <span style={{ color: style.accentColor }}>{style.key.toUpperCase().slice(0, 14)}</span>
+                      <strong>{style.name}</strong>
+                      <small>{style.hint}</small>
+                    </div>
+                    <div className="template-actions">
+                      <button type="button" className="beautify-button" style={{ background: style.swatch, color: style.key === "documentary" ? "#f5f7fb" : "#1c2430" }} onClick={() => applyVisualStyle(style)}>Apply to all scenes</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
             <div className="templates-grid">
               {CANVA_TEMPLATES.map((tpl) => (
                 <div key={tpl.key} className="template-card">
@@ -2632,6 +2696,23 @@ export default function Home() {
                   {row(captioned === scenes.length, `Narration/captions on ${captioned}/${scenes.length} scenes`)}
                   {row(visuals === scenes.length, `Visual (image, video or diagram) on ${visuals}/${scenes.length} scenes${visuals < scenes.length ? " — text-only scenes render as typography cards" : ""}`)}
                   {row(longTitles === 0, longTitles === 0 ? "All scene titles are short" : `${longTitles} scene title(s) are long — consider shortening for timeline navigation`)}
+                  {(() => {
+                    const longBullets = scenes.filter((s) => (s.bullets || []).some((b) => b.length > 160)).length;
+                    const overflowRisk = scenes.filter((s) => (s.bullets || []).length > (s.diagramType === "table" || s.diagramType === "chart" ? 6 : 4)).length;
+                    const imageNoAsset = scenes.filter((s) => (s.kind === "image" || s.kind === "video") && !s.assetUrl).length;
+                    const thinDiagrams = scenes.filter((s) => s.kind === "diagram" && (s.bullets || []).length < 2).length;
+                    const paceIssues = scenes.filter((s) => {
+                      const secs = durationSeconds(s.duration);
+                      const words = (s.description || "").trim().split(/\s+/).filter(Boolean).length;
+                      return secs >= 4 && words > 0 && (words / secs < 1.1 || words / secs > 3.2);
+                    }).length;
+                    return (<>
+                      {row(longBullets === 0, longBullets === 0 ? "No bullet text risks overflowing its card" : `${longBullets} scene(s) have bullets over 160 characters — shorten or split them`)}
+                      {row(overflowRisk === 0 && thinDiagrams === 0, overflowRisk === 0 && thinDiagrams === 0 ? "Diagram/detail capacity looks healthy" : `${overflowRisk} scene(s) exceed their renderer bullet cap (4, or 6 for table/chart)${thinDiagrams ? `, ${thinDiagrams} diagram scene(s) have under 2 bullets` : ""}`)}
+                      {row(imageNoAsset === 0, imageNoAsset === 0 ? "Every media scene has artwork" : `${imageNoAsset} image/video scene(s) have no asset yet — pick stock or switch the layout`)}
+                      {row(paceIssues === 0, paceIssues === 0 ? "Narration pace looks consistent across scenes" : `${paceIssues} scene(s) read unusually slow or fast for their duration — check voice/rate settings`)}
+                    </>);
+                  })()}
                   {(() => {
                     const voices = [...new Set(scenes.map((s) => s.ttsVoice).filter(Boolean))] as string[];
                     if (!voices.length) return row(false, "No narration voice recorded yet");
