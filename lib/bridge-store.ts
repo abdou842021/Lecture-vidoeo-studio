@@ -21,8 +21,9 @@ function projectsDir() {
 // projects are JSON records shared across serverless instances, unlike the
 // per-instance temp dir fallback below (which loses projects between
 // instances — e.g. a project created by ChatGPT over MCP is invisible to the
-// next request landing on a different instance). Records are private blobs;
-// the pathname embeds the unguessable project UUID.
+// next request landing on a different instance). Records live at
+// bridge-projects/<uuid>.json (public access, same pattern as
+// lib/asset-store.ts; the UUID pathname is unguessable).
 function blobToken(): string | undefined {
   return process.env.BLOB_READ_WRITE_TOKEN || undefined;
 }
@@ -36,8 +37,11 @@ async function blobPutRecord(record: BridgeStoredProject): Promise<boolean> {
   if (!token) return false;
   try {
     const { put } = await import("@vercel/blob");
+    // Dashboard-created Blob stores are public-access by default; a private
+    // put against them throws, so write public (same pattern as
+    // lib/asset-store.ts) — the pathname embeds the unguessable project UUID.
     await put(blobPathname(record.id), JSON.stringify(record), {
-      access: "private",
+      access: "public",
       token,
       addRandomSuffix: false,
       contentType: "application/json"
@@ -64,10 +68,8 @@ async function blobGetRecord(id: string): Promise<BridgeStoredProject | null> {
   const token = blobToken();
   if (!token) return null;
   try {
-    const url = await blobFindUrl(id);
-    if (!url) return null;
     const { get } = await import("@vercel/blob");
-    const res = await get(url, { access: "private", token });
+    const res = await get(blobPathname(id), { access: "public", token });
     if (!res || res.statusCode !== 200 || !res.stream) return null;
     const text = await new Response(res.stream).text();
     return JSON.parse(text) as BridgeStoredProject;
