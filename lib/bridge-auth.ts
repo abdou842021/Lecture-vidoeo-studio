@@ -12,7 +12,9 @@ export function safeTokenEqual(provided: string | null | undefined, expected: st
 }
 
 export function requireBridgeAuth(request: NextRequest): NextResponse | null {
-  const configuredKey = process.env.BRIDGE_API_KEY?.trim() || "";
+  // Accept the lowercase spelling too: some dashboards (Vercel included)
+  // normalize environment variable names to lowercase on entry.
+  const configuredKey = (process.env.BRIDGE_API_KEY || process.env.bridge_api_key)?.trim() || "";
   if (configuredKey.length < 16) {
     return NextResponse.json(
       { error: "Secure AI Bridge is disabled. Set BRIDGE_API_KEY (at least 16 characters) in server environment variables." },
