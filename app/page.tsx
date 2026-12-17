@@ -653,6 +653,55 @@ export default function Home() {
     }));
   }
 
+  // Fallback when a bridge link cannot be loaded (e.g. the project lives on
+  // another server instance's temp storage): restore the local workspace
+  // instead of leaving the factory-default demo scenes to be autosaved
+  // over the saved-projects list. Mirrors the initial local load below.
+  function restoreLocalWorkspace(): boolean {
+    try {
+      const rawList = localStorage.getItem("lecture-studio-projects-v2");
+      if (rawList) {
+        const parsed = JSON.parse(rawList) as { activeId?: string; items?: SavedProjectRecord[] };
+        if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
+          setProjects(parsed.items);
+          const chosen = parsed.items.find(p => p.id === parsed.activeId) ?? parsed.items[0];
+          setCurrentProjectId(chosen.id);
+          setProjectName(chosen.name);
+          setAspectRatio(chosen.aspectRatio || "16:9");
+          setShowCaptions(chosen.showCaptions !== false);
+          setMusicVolume(typeof chosen.musicVolume === "number" ? chosen.musicVolume : 0.18);
+          setMusicFadeInSec(typeof chosen.musicFadeInSec === "number" && Number.isFinite(chosen.musicFadeInSec) ? Math.max(0, Math.min(30, chosen.musicFadeInSec)) : 0);
+          setMusicFadeOutSec(typeof chosen.musicFadeOutSec === "number" && Number.isFinite(chosen.musicFadeOutSec) ? Math.max(0, Math.min(30, chosen.musicFadeOutSec)) : 0);
+          if (chosen.quality === "720p" || chosen.quality === "1080p") setExportQuality(chosen.quality);
+          if (typeof chosen.defaultVoice === "string") setSelectedVoice(chosen.defaultVoice);
+          if (typeof chosen.defaultRate === "string") setSelectedRate(chosen.defaultRate);
+          if (typeof chosen.defaultPitch === "string") setSelectedPitch(chosen.defaultPitch);
+          const normalizedChosen = normalizeScenes((chosen as { scenes?: unknown }).scenes);
+          setScenes(normalizedChosen.length ? normalizedChosen : initialScenes);
+          setActiveScene((normalizedChosen[0] || initialScenes[0]).id);
+          return true;
+        }
+      }
+      const legacy = localStorage.getItem("lecture-studio-project-v1");
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length) {
+          const clean = sanitizeScenesForStorage(parsed.scenes);
+          const name = typeof parsed.projectName === "string" ? parsed.projectName : "Untitled educational video";
+          setProjects([{ id: "default", name, aspectRatio: "16:9", showCaptions: true, musicVolume: 0.18, musicFadeInSec: 0, musicFadeOutSec: 0, quality: "1080p", defaultVoice: "auto", defaultRate: "+0%", defaultPitch: "+0Hz", scenes: clean, updatedAt: new Date().toISOString() }]);
+          setCurrentProjectId("default");
+          const normalizedLegacy = normalizeScenes(clean);
+          const legacyScenes = normalizedLegacy.length ? normalizedLegacy : initialScenes;
+          setScenes(legacyScenes);
+          setProjectName(name);
+          setActiveScene(legacyScenes[0].id);
+          return true;
+        }
+      }
+    } catch { /* Ignore invalid local draft. */ }
+    return false;
+  }
+
   async function loadBridgeProject(projectId: string, token: string) {
     setBridgeBusy(true);
     try {
@@ -675,7 +724,9 @@ export default function Home() {
         setNotice(`Loaded "${data.project.name || "Bridge Video"}" (${data.project.scenes.length} scenes).`);
       }
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Failed to load bridge project.");
+      const restored = restoreLocalWorkspace();
+      const message = err instanceof Error ? err.message : "Failed to load bridge project.";
+      setNotice(restored ? `${message} — opened your last local project instead. The ChatGPT link may point to a project stored on another server instance.` : message);
     } finally {
       setHydrated(true);
       setBridgeBusy(false);
