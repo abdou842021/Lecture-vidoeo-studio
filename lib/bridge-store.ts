@@ -17,9 +17,101 @@ function projectsDir() {
   return path.join(root, "bridge-projects");
 }
 
+// Persistent storage (Vercel Blob) when BLOB_READ_WRITE_TOKEN is set: bridge
+// projects are JSON records shared across serverless instances, unlike the
+// per-instance temp dir fallback below (which loses projects between
+// instances — e.g. a project created by ChatGPT over MCP is invisible to the
+// next request landing on a different instance). Records are private blobs;
+// the pathname embeds the unguessable project UUID.
+function blobToken(): string | undefined {
+  return process.env.BLOB_READ_WRITE_TOKEN || undefined;
+}
+
+function blobPathname(id: string): string {
+  return `bridge-projects/${id}.json`;
+}
+
+async function blobPutRecord(record: BridgeStoredProject): Promise<boolean> {
+  const token = blobToken();
+  if (!token) return false;
+  try {
+    const { put } = await import("@vercel/blob");
+    await put(blobPathname(record.id), JSON.stringify(record), {
+      access: "private",
+      token,
+      addRandomSuffix: false,
+      contentType: "application/json"
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function blobFindUrl(id: string): Promise<string | null> {
+  const token = blobToken();
+  if (!token) return null;
+  try {
+    const { list } = await import("@vercel/blob");
+    const { blobs } = await list({ prefix: "bridge-projects/", token, limit: 1000 });
+    return blobs.find((b) => b.pathname === blobPathname(id))?.url ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function blobGetRecord(id: string): Promise<BridgeStoredProject | null> {
+  const token = blobToken();
+  if (!token) return null;
+  try {
+    const url = await blobFindUrl(id);
+    if (!url) return null;
+    const { get } = await import("@vercel/blob");
+    const res = await get(url, { access: "private", token });
+    if (!res || res.statusCode !== 200 || !res.stream) return null;
+    const text = await new Response(res.stream).text();
+    return JSON.parse(text) as BridgeStoredProject;
+  } catch {
+    return null;
+  }
+}
+
+async function blobDelete(id: string): Promise<boolean> {
+  const token = blobToken();
+  if (!token) return false;
+  try {
+    const url = await blobFindUrl(id);
+    if (!url) return false;
+    const { del } = await import("@vercel/blob");
+    await del(url, { token });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function blobListRecords(): Promise<BridgeStoredProject[]> {
+  const token = blobToken();
+  if (!token) return [];
+  try {
+    const { list } = await import("@vercel/blob");
+    const { blobs } = await list({ prefix: "bridge-projects/", token, limit: 1000 });
+    const records: BridgeStoredProject[] = [];
+    for (const blob of blobs) {
+      try {
+        const record = await blobGetRecord(blob.pathname.replace(/^bridge-projects\//, "").replace(/\.json$/, ""));
+        if (record) records.push(record);
+      } catch {
+        // Skip unreadable project blobs instead of failing the whole list.
+      }
+    }
+    return records;
+  } catch {
+    return [];
+  }
+}
+
 export async function saveBridgeProject(project: Record<string, any>): Promise<BridgeStoredProject> {
-  const dir = projectsDir();
-  await fs.mkdir(dir, { recursive: true });
   const id = randomUUID();
   const viewToken = randomBytes(18).toString("hex");
   const now = new Date().toISOString();
@@ -30,6 +122,9 @@ export async function saveBridgeProject(project: Record<string, any>): Promise<B
     updatedAt: now,
     project
   };
+  if (await blobPutRecord(record)) return record;
+  const dir = projectsDir();
+  await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, `${id}.json`), JSON.stringify(record, null, 2), "utf8");
   return record;
 }
@@ -42,12 +137,14 @@ export async function updateBridgeProject(id: string, project: Record<string, an
     project,
     updatedAt: new Date().toISOString()
   };
+  if (await blobPutRecord(record)) return record;
   await fs.writeFile(path.join(projectsDir(), `${id}.json`), JSON.stringify(record, null, 2), "utf8");
   return record;
 }
 
 export async function deleteBridgeProject(id: string): Promise<boolean> {
   if (!isValidAssetId(id)) return false;
+  if (blobToken()) return blobDelete(id);
   try {
     await fs.rm(path.join(projectsDir(), `${id}.json`));
     return true;
@@ -65,7 +162,22 @@ export type BridgeProjectSummary = {
   aspectRatio?: string;
 };
 
+function toSummary(record: BridgeStoredProject): BridgeProjectSummary {
+  return {
+    id: record.id,
+    name: typeof record.project?.name === "string" && record.project.name.trim() ? record.project.name : "Untitled bridge project",
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    scenesCount: Array.isArray(record.project?.scenes) ? record.project.scenes.length : 0,
+    ...(typeof record.project?.aspectRatio === "string" ? { aspectRatio: record.project.aspectRatio as string } : {})
+  };
+}
+
 export async function listBridgeProjects(): Promise<BridgeProjectSummary[]> {
+  if (blobToken()) {
+    const records = await blobListRecords();
+    return records.map(toSummary).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
   const dir = projectsDir();
   let files: string[] = [];
   try {
@@ -81,14 +193,7 @@ export async function listBridgeProjects(): Promise<BridgeProjectSummary[]> {
     try {
       const raw = await fs.readFile(path.join(dir, file), "utf8");
       const record = JSON.parse(raw) as BridgeStoredProject;
-      summaries.push({
-        id: record.id,
-        name: typeof record.project?.name === "string" && record.project.name.trim() ? record.project.name : "Untitled bridge project",
-        createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-        scenesCount: Array.isArray(record.project?.scenes) ? record.project.scenes.length : 0,
-        ...(typeof record.project?.aspectRatio === "string" ? { aspectRatio: record.project.aspectRatio as string } : {})
-      });
+      summaries.push(toSummary(record));
     } catch {
       // Skip unreadable project files instead of failing the whole list.
     }
@@ -98,6 +203,7 @@ export async function listBridgeProjects(): Promise<BridgeProjectSummary[]> {
 
 export async function readBridgeProject(id: string): Promise<BridgeStoredProject | null> {
   if (!isValidAssetId(id)) return null;
+  if (blobToken()) return blobGetRecord(id);
   try {
     const raw = await fs.readFile(path.join(projectsDir(), `${id}.json`), "utf8");
     return JSON.parse(raw) as BridgeStoredProject;
