@@ -37,6 +37,11 @@ export async function GET(request: NextRequest) {
       openRouter: {
         model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3.1:free (default)",
         note: "Free variants are capped (about 50 requests/day); treat as planning fallback, not bulk production."
+      },
+      blobStorage: {
+        // Bridge projects persist across serverless instances only when a
+        // Blob store is connected (BLOB_READ_WRITE_TOKEN present).
+        configured: Boolean(process.env.BLOB_READ_WRITE_TOKEN)
       }
     },
     mediaProviders: {

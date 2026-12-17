@@ -35,21 +35,23 @@ function blobPathname(id: string): string {
 async function blobPutRecord(record: BridgeStoredProject): Promise<boolean> {
   const token = blobToken();
   if (!token) return false;
-  try {
-    const { put } = await import("@vercel/blob");
-    // Dashboard-created Blob stores are public-access by default; a private
-    // put against them throws, so write public (same pattern as
-    // lib/asset-store.ts) — the pathname embeds the unguessable project UUID.
-    await put(blobPathname(record.id), JSON.stringify(record), {
-      access: "public",
-      token,
-      addRandomSuffix: false,
-      contentType: "application/json"
-    });
-    return true;
-  } catch {
-    return false;
+  const { put } = await import("@vercel/blob");
+  // Dashboard stores may be public or private; try the asset-store pattern
+  // (public) first, then private, so either store type works.
+  for (const access of ["public", "private"] as const) {
+    try {
+      await put(blobPathname(record.id), JSON.stringify(record), {
+        access,
+        token,
+        addRandomSuffix: false,
+        contentType: "application/json"
+      });
+      return true;
+    } catch {
+      // try the other access mode
+    }
   }
+  return false;
 }
 
 async function blobFindUrl(id: string): Promise<string | null> {
@@ -69,7 +71,17 @@ async function blobGetRecord(id: string): Promise<BridgeStoredProject | null> {
   if (!token) return null;
   try {
     const { get } = await import("@vercel/blob");
-    const res = await get(blobPathname(id), { access: "public", token });
+    // Public stores read by pathname directly; private stores need the
+    // resolved blob URL from list() first.
+    try {
+      const res = await get(blobPathname(id), { access: "public", token });
+      if (res && res.statusCode === 200 && res.stream) {
+        return JSON.parse(await new Response(res.stream).text()) as BridgeStoredProject;
+      }
+    } catch { /* fall through to private lookup */ }
+    const url = await blobFindUrl(id);
+    if (!url) return null;
+    const res = await get(url, { access: "private", token });
     if (!res || res.statusCode !== 200 || !res.stream) return null;
     const text = await new Response(res.stream).text();
     return JSON.parse(text) as BridgeStoredProject;
