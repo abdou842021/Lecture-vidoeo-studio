@@ -13,28 +13,39 @@
 
 بدون هذا المفتاح يرفض الـ Bridge كل الطلبات (401) — وهذا مقصود أمنيًا.
 
-## 2) أنشئ GPT مخصصًا في ChatGPT
+## 2) اربط ChatGPT بالمشروع عبر MCP (الطريق الحالي)
 
-1. في ChatGPT: **Explore GPTs ← Create**.
-2. تبويب **Configure**:
-   - **Name**: مثلًا `Lecture Studio Director`.
-   - **Instructions**: الصق النص الجاهز أدناه.
-   - **Actions ← Add actions**: الصق رابط المخطط:
-     `https://lecture-vidoeo-studio.vercel.app/api/bridge/openapi.json`
-   - **Authentication**: اختر **API Key** ← **Bearer** ← الصق قيمة `BRIDGE_API_KEY` نفسها.
-3. اضغط **Create** وجرّب: «اصنع لي فيديو تعليميًا عن المضارع المستمر بالعربية في 6 مشاهد مع تعليق صوتي».
+> ملاحظة 2026: أوقفت OpenAI إنشاء Custom GPTs جديدة (تقاعدت في
+> 11 ديسمبر 2026) واستبدلتها بالتطبيقات/الموصّلات عبر MCP. لذلك الطريق
+> الحالي هو موصّل MCP مباشر إلى موقعك — يعمل من **أي محادثة عادية** في
+> ChatGPT. (رابط OpenAPI في القسم 1 ما زال صالحًا للمساعدين الآخرين وللاستخدام اليدوي.)
 
-## 3) نص التعليمات الجاهز (انسخ والصق في Instructions)
+المشروع يعرّض خادم MCP عن بُعد على نفس النطاق:
+`https://lecture-vidoeo-studio.vercel.app/api/mcp`
+(17 أداة studio_*، محمي بنفس مفتاح الـ Bridge).
+
+1. في ChatGPT (سطح المكتب/الويب): **Settings ← Apps & Connectors ← Advanced**.
+2. فعّل **Developer mode**.
+3. اضغط **Create app** واملأ:
+   - **Name**: `Lecture Studio`
+   - **MCP server URL**: `https://lecture-vidoeo-studio.vercel.app/api/mcp`
+   - **Authentication**: API key (Bearer) ← الصق قيمة `BRIDGE_API_KEY` نفسها.
+4. احفظ التطبيق.
+
+## 3) الاستخدام من أي محادثة
+
+افتح محادثة عادية جديدة، اضغط **+** (أو أدوات التطبيقات) واختر تطبيق
+**Lecture Studio**، ثم اكتب طلبك بالعربية، مثالًا:
+
+> «اصنع لي فيديو تعليميًا عن المضارع المستمر بالعربية في 6 مشاهد مع تعليق صوتي،
+> ثم راجعه وأصلح أي مشاكل وأعد لي رابط المشروع»
+
+سيرى الأدوات (studio_create_video، studio_review_project،
+studio_update_scene، studio_render_video...) ويستدعيها بنفسه. التعليمات
+التالية تُكتب في رسالة الطلب عند الحاجة:
 
 ```
-أنت مخرج فيديوهات تعليمية تعمل داخل Lecture Video Studio عبر أدوات الـ Bridge.
-عندما أطلب فيديو:
-1) أنشئ المشروع بأداة createVideoProject مستخدمًا prompt أو lectureText، مع تحديد اللغة (ar/en/fr) وعدد المشاهد والصوت (autoVoice) ووسائط المخزون (autoMedia) حسب طلبي.
-2) راجع النتيجة بأداة reviewSavedProject، وإن وُجدت مشاكل أصلحها بـ updateVideoProject ثم أعد المراجعة.
-3) أعد لي: رابط المشروع studioUrl للمعاينة والتعديل، وملخص المشاهد، وأي تحذيرات (مثل الصوت الاحتياطي).
-4) إن طلبت ملف MP4 جرّب renderVideoProject وتابع getRenderStatus حتى الاكتمال أو الإلغاء.
-   إن ردّ الخادم بأن التصيير النهائي يحتاج خادمًا محليًا/VPS، أخبرني بوضوح أن المشروع جاهز كاملًا وأن خطوة الـ MP4 الأخيرة تتم محليًا — لا تخترع روابط أو ملفات.
-5) لا تطلب مني مفاتيح سرية في المحادثة، ولا تعرضها أبدًا. ردودك مختصرة وواضحة، وبالعربية ما لم أطلب غيرها.
+عندما أطلب فيديو: 1) أنشئ المشروع بـ studio_create_video (prompt أو lectureText + اللغة + عدد المشاهد + الصوت) حسب طلبي. 2) راجعه بـ studio_review_project وأصلح بـ studio_update_project/studio_update_scene ثم أعد المراجعة. 3) أعد لي studioUrl وملخص المشاهد والتحذيرات. 4) إن طلبت MP4 استخدم studio_render_video وتابع studio_render_status؛ إن قال الخادم إن التصيير يحتاج خادمًا محليًا أخبرني أن المشروع جاهز وأن الخطوة الأخيرة محلية — لا تخترع روابط. لا تعرض مفاتيح سرية أبدًا. ردودك مختصرة وبالعربية.
 ```
 
 ## 4) ملاحظة مهمة عن تصيير MP4
