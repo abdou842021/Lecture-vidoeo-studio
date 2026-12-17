@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { requireBridgeAuth } from "@/lib/bridge-auth";
+import { requireBridgeAuth, safeTokenEqual } from "@/lib/bridge-auth";
 import { createLectureMcpServer } from "@/lib/mcp-tools";
 
 export const runtime = "nodejs";
@@ -32,8 +32,16 @@ export function DELETE() {
 }
 
 export async function POST(request: NextRequest) {
-  const authError = requireBridgeAuth(request);
-  if (authError) return authError;
+  // ChatGPT's MCP connector UI offers OAuth / no-authentication only (no
+  // static API-key header), so also accept the bridge key as a `?key=`
+  // query parameter embedded in the connector URL. Header auth (used by
+  // local MCP clients and tests) keeps working as before.
+  const urlKey = request.nextUrl.searchParams.get("key") || "";
+  const queryAuthed = urlKey.length >= 16 && safeTokenEqual(urlKey, configuredKey());
+  if (!queryAuthed) {
+    const authError = requireBridgeAuth(request);
+    if (authError) return authError;
+  }
 
   const server = createLectureMcpServer({ baseUrl: baseUrlOf(request), bridgeKey: configuredKey() });
   const transport = new WebStandardStreamableHTTPServerTransport({
