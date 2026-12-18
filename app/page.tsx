@@ -11,7 +11,7 @@ import {
   ImagePlus, Layers3, LayoutDashboard, Library, Link2, LoaderCircle, MoreHorizontal, Music2,
   Play, Plus, Scissors, Settings2, Sparkles, Square, Trash2, Type,
   Volume2, WandSparkles, ZoomIn, ZoomOut, Maximize2, Minimize2, ArrowDown, ArrowUp, Undo2, Redo2,
-  X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical
+  X, BookOpenText, Bot, FolderKanban, MessageSquarePlus, Check, Merge, LayoutTemplate, Share2, GripVertical, PanelLeft, PanelRight, PanelBottom
 } from "lucide-react";
 
 type SceneKind = "title" | "text" | "diagram" | "image" | "video" | "audio" | "caption";
@@ -498,6 +498,19 @@ export default function Home() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [showTimelinePanel, setShowTimelinePanel] = useState(true);
+  useEffect(() => {
+    try {
+      setShowLeftPanel(window.localStorage.getItem("lecture-studio-panel-left") !== "0");
+      setShowRightPanel(window.localStorage.getItem("lecture-studio-panel-right") !== "0");
+      setShowTimelinePanel(window.localStorage.getItem("lecture-studio-panel-timeline") !== "0");
+    } catch { /* keep defaults */ }
+  }, []);
+  useEffect(() => { try { window.localStorage.setItem("lecture-studio-panel-left", showLeftPanel ? "1" : "0"); } catch {} }, [showLeftPanel]);
+  useEffect(() => { try { window.localStorage.setItem("lecture-studio-panel-right", showRightPanel ? "1" : "0"); } catch {} }, [showRightPanel]);
+  useEffect(() => { try { window.localStorage.setItem("lecture-studio-panel-timeline", showTimelinePanel ? "1" : "0"); } catch {} }, [showTimelinePanel]);
   const [zoom, setZoom] = useState(68);
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [notice, setNotice] = useState("");
@@ -630,6 +643,25 @@ export default function Home() {
         setShowHelpModal(false);
         return;
       }
+      const target0 = event.target as HTMLElement | null;
+      const typing0 = target0 && (target0.tagName === "INPUT" || target0.tagName === "TEXTAREA" || target0.tagName === "SELECT" || target0.isContentEditable);
+      if (!typing0) {
+        if (event.key === " " && !(event.ctrlKey || event.metaKey || event.altKey) && target0?.tagName !== "BUTTON") {
+          event.preventDefault();
+          void playSyncedFullLesson();
+          return;
+        }
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          const nextIndex = Math.max(0, Math.min(scenes.length - 1, activeIndex + (event.key === "ArrowRight" ? 1 : -1)));
+          if (scenes[nextIndex]) setActiveScene(scenes[nextIndex].id);
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "e") {
+          event.preventDefault();
+          setShowExportModal(true);
+          return;
+        }
+      }
       if (!(event.ctrlKey || event.metaKey)) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
@@ -644,7 +676,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleStudioKeyDown);
     return () => window.removeEventListener("keydown", handleStudioKeyDown);
-  }, [history, future, scenes, showSettingsModal, showTemplatesModal, showDirectorModal, showBridgeModal, showProjectsModal, showAssistantModal, showExportModal, showMediaLibrary, showHelpModal]);
+  }, [history, future, scenes, activeIndex, showSettingsModal, showTemplatesModal, showDirectorModal, showBridgeModal, showProjectsModal, showAssistantModal, showExportModal, showMediaLibrary, showHelpModal]);
 
   useEffect(() => {
     const player = previewAudioRef.current;
@@ -1157,6 +1189,29 @@ export default function Home() {
     if (rec.id === currentProjectId) {
       if (remaining.length > 0) openSavedProject(remaining[0]);
       else createNewProject();
+    }
+  }
+
+  // Hear a voice before committing to it: synthesizes one short
+  // language-matched sample line (not attached to any scene).
+  async function previewVoiceSample(voiceId: string) {
+    const lang = voiceId.startsWith("ar-") || voiceId === "groq:noura" || voiceId === "groq:fahad" ? "ar" : voiceId.startsWith("fr-") ? "fr" : "en";
+    const sample = lang === "ar" ? "مرحبًا، هذا مثال قصير على الصوت المختار." : lang === "fr" ? "Bonjour, voici un court exemple de la voix sélectionnée." : "Hello, this is a short sample of the selected voice.";
+    setNotice("Loading voice preview…");
+    try {
+      const res = await fetch("/api/video/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sample, voice: voiceId, rate: selectedRate, pitch: selectedPitch, preview: true })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Voice preview failed.");
+      const src = data?.audioDataUrl || data?.dataUrl || data?.audioUrl;
+      if (!src) throw new Error("Voice preview returned no audio.");
+      await new Audio(src).play();
+      setNotice(`Voice preview playing (${data?.voice || voiceId}) — sample only, not attached to the scene.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Voice preview failed.");
     }
   }
 
@@ -2229,8 +2284,8 @@ export default function Home() {
       </header>
 
       {showBeautifier ? <LectureBeautifierWorkspace onBack={() => setShowBeautifier(false)} onSendText={sendBeautifierTextToEditor} onSendSlides={sendBeautifierSlidesToEditor} /> : <>
-      <div className="workspace">
-        <aside className="left-panel">
+      <div className="workspace" style={{ gridTemplateColumns: `${showLeftPanel ? "246px" : "0px"} minmax(420px,1fr) ${showRightPanel ? "278px" : "0px"}` }}>
+        <aside className="left-panel" style={{ display: showLeftPanel ? undefined : "none" }}>
           <DocumentReader onCreateStoryboard={applyGeneratedStoryboard} onAutoProduceProject={applyAutoProducedProject} initialScriptText={beautifierScriptText || undefined} autoProduceVoice={selectedVoice} />
           <div className="panel-heading"><span>CANVA STUDIO TOOLS</span><MoreHorizontal size={17} /></div>
           <button className="nav-item" onClick={() => setShowTemplatesModal(true)}><LayoutTemplate size={17} /> Scene templates</button>
@@ -2270,9 +2325,12 @@ export default function Home() {
               <button className="icon-button small" onClick={() => setZoom(Math.max(40, zoom - 5))} aria-label="Zoom out"><ZoomOut size={15} /></button><span className="zoom-value">{zoom}%</span>
               <button className="icon-button small" onClick={() => setZoom(Math.min(160, zoom + 5))} aria-label="Zoom in"><ZoomIn size={15} /></button>
               <button className="icon-button small" aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen preview"} title={isFullscreen ? "Exit fullscreen" : "Fullscreen preview"} onClick={() => { const el = stageRef.current; if (!el) return; if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); else void el.requestFullscreen?.().catch(() => undefined); }}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+              <button className="icon-button small" onClick={() => setShowLeftPanel((v) => !v)} aria-label="Toggle lecture panel" aria-pressed={showLeftPanel} title="Lecture panel (left)"><PanelLeft size={15} /></button>
+              <button className="icon-button small" onClick={() => setShowRightPanel((v) => !v)} aria-label="Toggle inspector panel" aria-pressed={showRightPanel} title="Inspector panel (right)"><PanelRight size={15} /></button>
+              <button className="icon-button small" onClick={() => setShowTimelinePanel((v) => !v)} aria-label="Toggle timeline panel" aria-pressed={showTimelinePanel} title="Timeline panel (bottom)"><PanelBottom size={15} /></button>
             </div>
           </div>
-          <div className="canvas-stage" ref={stageRef}>
+          <div className="canvas-stage" ref={stageRef} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }} onDrop={(e) => { e.preventDefault(); try { const raw = e.dataTransfer.getData("application/json"); if (!raw) return; const asset = JSON.parse(raw); if (asset && typeof asset.mediaUrl === "string") void attachStockAsset(asset); } catch { /* ignore drops from outside the media library */ } }}>
             <div key={`${selected?.id}-${transitionKey}`} dir={selectedRtl ? "rtl" : "ltr"} className={`${canvasClass} canvas-${selected?.background ?? "navy"} transition-${selected?.transition ?? "fade"}`} style={{ transform: `scale(${zoom / 68})`, textAlign: selected?.textAlign === "center" ? "center" : undefined }}>
               {scenes.length >= 3 && (scenes.length <= 12 ? (
                 <div className="progress-rail" aria-hidden="true">
@@ -2464,7 +2522,7 @@ export default function Home() {
           </div>
         </section>
 
-        <aside className="right-panel">
+        <aside className="right-panel" style={{ display: showRightPanel ? undefined : "none" }}>
           <div className="inspector-title"><div><span>PROPERTIES</span><strong>Canva Scene Editor</strong></div><Settings2 size={17} /></div>
           {selected && <>
             <div className="inspector-section">
@@ -2536,9 +2594,12 @@ export default function Home() {
               <label className="field-label">Spoken narration script</label><textarea dir={selectedRtl ? "rtl" : "ltr"} className="notes-field" value={selected.description} onChange={(event) => updateSelected({ description: event.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, ttsVoice: undefined, audioDurationSec: undefined, captions: undefined })} rows={4} />
               {selected.sourceRef && <div className="attached-asset" dir={hasArabicText(selected.sourceRef) ? "rtl" : "ltr"} title={selected.sourceRef}><BookOpenText size={14} /><span>Source: {selected.sourceRef.length > 140 ? `${selected.sourceRef.slice(0, 140)}…` : selected.sourceRef}</span></div>}
               <label className="field-label">Natural neural voice</label>
-              <select className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
-                {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-              </select>
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <select style={{ flex: 1 }} className="studio-select" value={selected.narrationVoice ?? selectedVoice} onChange={(e) => updateSelected({ narrationVoice: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
+                  {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                </select>
+                <button type="button" onClick={() => void previewVoiceSample(selected.narrationVoice ?? selectedVoice)} aria-label="Preview this voice" title="Hear a short sample of this voice"><Play size={14} /></button>
+              </div>
               <div className="director-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 8 }}>
                 <label>Speech speed
                   <select className="studio-select" value={selected.narrationRate ?? selectedRate} onChange={(e) => updateSelected({ narrationRate: e.target.value, ttsAudioId: undefined, ttsAudioUrl: undefined, captions: undefined, audioDurationSec: undefined })}>
@@ -2793,7 +2854,7 @@ export default function Home() {
         </aside>
       </div>
 
-      <section className="timeline-panel">
+      <section className="timeline-panel" style={{ display: showTimelinePanel ? undefined : "none" }}>
         <div className="timeline-header">
           <div className="timeline-title"><Film size={16} /><strong>Timeline</strong><span className="timeline-badge">EDIT</span><span className="timeline-total">{scenes.length} scenes · {duration}</span></div>
           <div className="timeline-actions">
@@ -2854,6 +2915,9 @@ export default function Home() {
               {CANVA_TEMPLATES.map((tpl) => (
                 <div key={tpl.key} className="template-card">
                   <div className="template-swatch" style={{ borderColor: tpl.accentColor }}>
+                    <div className={`template-thumb canvas-${tpl.background}`} aria-hidden="true">
+                      {tpl.layout === "split-media" ? <><span className="thumb-media" /><span className="thumb-lines" /></> : tpl.layout === "hero-title" ? <span className="thumb-hero" /> : tpl.layout === "diagram-visual" ? <span className="thumb-diagram" /> : tpl.layout === "quote-spotlight" ? <span className="thumb-quote" /> : <span className="thumb-lines" />}
+                    </div>
                     <span style={{ color: tpl.accentColor }}>{tpl.key.toUpperCase().slice(0, 14)}</span>
                     <strong>{tpl.name}</strong>
                     <small>{tpl.hint}</small>
@@ -2888,7 +2952,7 @@ export default function Home() {
             <div className="settings-group">
               <h3>Default narration</h3>
               <div className="settings-grid">
-                <label>Voice<select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>{VOICE_OPTIONS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+                <div><label>Voice</label><div style={{ display: "flex", gap: 6, marginTop: 4 }}><select style={{ flex: 1 }} className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>{VOICE_OPTIONS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select><button type="button" onClick={() => void previewVoiceSample(selectedVoice)} aria-label="Preview this voice" title="Hear a short sample of this voice"><Play size={14} /></button></div></div>
                 <label>Speech speed<select className="studio-select" value={selectedRate} onChange={(e) => setSelectedRate(e.target.value)}><option value="-20%">Very slow</option><option value="-10%">Slow</option><option value="+0%">Normal</option><option value="+10%">Fast</option><option value="+20%">Very fast</option></select></label>
                 <label>Voice pitch<select className="studio-select" value={selectedPitch} onChange={(e) => setSelectedPitch(e.target.value)}><option value="-10Hz">Lower</option><option value="-5Hz">Slightly lower</option><option value="+0Hz">Normal</option><option value="+5Hz">Slightly higher</option><option value="+10Hz">Higher</option></select></label>
                 <label>Background music ({Math.round(musicVolume * 100)}%)<input type="range" min="0" max="80" value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}/></label>
@@ -2952,8 +3016,8 @@ export default function Home() {
                 const effectiveSec = effectiveSceneSeconds;
                 const totalSec = Math.round(scenes.reduce((sum, s) => sum + effectiveSec(s), 0));
                 const longTitles = scenes.filter((s) => s.title.trim().split(/\s+/).filter(Boolean).length > 8).length;
-                const row = (ok: boolean, label: string) => (
-                  <span style={{ color: ok ? "#166534" : "#b45309" }}>{ok ? "✓" : "⚠"} {label}</span>
+                const row = (ok: boolean, label: string, jumpToSceneId?: number) => (
+                  <span style={{ color: ok ? "#166534" : "#b45309", cursor: jumpToSceneId ? "pointer" : undefined, textDecoration: jumpToSceneId ? "underline dotted" : undefined }} title={jumpToSceneId ? "Jump to the first affected scene" : undefined} onClick={jumpToSceneId ? () => { setActiveScene(jumpToSceneId); setShowExportModal(false); } : undefined}>{ok ? "✓" : "⚠"} {label}</span>
                 );
                 return (<>
                   {row(scenes.length > 0, `${scenes.length} scenes · total ${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`)}
@@ -2993,7 +3057,7 @@ export default function Home() {
                     // (quiz/lecture text split mid-sentence at a word cap).
                     const DANGLING_END_WORDS = new Set(["the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "for", "with", "by", "at", "as", "is", "are", "was", "were", "which", "that", "who", "when", "while", "because", "than", "then", "so", "if"]);
                     const lastWordOf = (t: string) => (t.trim().split(/\s+/).filter(Boolean).pop() || "").toLowerCase().replace(/[^\p{L}]/gu, "");
-                    const cutOffScenes = scenes.filter((s) => {
+                    const isCutOffScene = (s: Scene) => {
                       const desc = (s.description || "").trim();
                       const descWords = desc.split(/\s+/).filter(Boolean);
                       const descCut = descWords.length >= 8 && (DANGLING_END_WORDS.has(lastWordOf(desc)) || /[,;:،؛]$/.test(desc));
@@ -3001,13 +3065,23 @@ export default function Home() {
                       const titleWords = title.split(/\s+/).filter(Boolean);
                       const titleCut = titleWords.length >= 7 && desc.toLowerCase().startsWith(title.toLowerCase()) && desc.length > title.length + 8;
                       return descCut || titleCut;
-                    }).length;
+                    };
+                    const cutOffScenes = scenes.filter(isCutOffScene).length;
+                    const firstLongBulletId = scenes.find((s) => sceneBullets(s).some((b) => b.length > 160))?.id;
+                    const firstOverflowId = scenes.find((s) => sceneBullets(s).length > bulletCapFor(s))?.id;
+                    const firstNoAssetId = scenes.find((s) => (s.kind === "image" || s.kind === "video") && !s.assetUrl && !s.generatedImageId)?.id;
+                    const firstPaceId = scenes.find((s) => {
+                      const secs = effectiveSec(s);
+                      const words = (s.description || "").trim().split(/\s+/).filter(Boolean).length;
+                      return secs >= 4 && words > 0 && (words / secs < 1.1 || words / secs > 3.2);
+                    })?.id;
+                    const firstCutId = scenes.find(isCutOffScene)?.id;
                     return (<>
-                      {row(longBullets === 0, longBullets === 0 ? "No bullet text risks overflowing its card" : `${longBullets} scene(s) have bullets over 160 characters — shorten or split them`)}
-                      {row(overflowRisk === 0 && thinDiagrams === 0, overflowRisk === 0 && thinDiagrams === 0 ? "Diagram/detail capacity looks healthy" : `${overflowRisk} scene(s) exceed their on-screen bullet cap for their layout/type (venn 3 sets, 4 generally, 6 table/chart, quote scenes show no bullets)${thinDiagrams ? `, ${thinDiagrams} diagram scene(s) have under 2 bullets` : ""}`)}
-                      {row(imageNoAsset === 0, imageNoAsset === 0 ? "Every media scene has artwork" : `${imageNoAsset} image/video scene(s) have no asset yet — pick stock or switch the layout`)}
-                      {row(paceIssues === 0, paceIssues === 0 ? "Narration pace looks consistent across scenes" : `${paceIssues} scene(s) read unusually slow or fast for their duration — check voice/rate settings`)}
-                      {row(cutOffScenes === 0, cutOffScenes === 0 ? "No scene text looks cut off mid-sentence" : `${cutOffScenes} scene(s) look cut off mid-sentence (dangling ending or truncated title) — review the narration/title text`)}
+                      {row(longBullets === 0, longBullets === 0 ? "No bullet text risks overflowing its card" : `${longBullets} scene(s) have bullets over 160 characters — shorten or split them`, firstLongBulletId)}
+                      {row(overflowRisk === 0 && thinDiagrams === 0, overflowRisk === 0 && thinDiagrams === 0 ? "Diagram/detail capacity looks healthy" : `${overflowRisk} scene(s) exceed their on-screen bullet cap for their layout/type (venn 3 sets, 4 generally, 6 table/chart, quote scenes show no bullets)${thinDiagrams ? `, ${thinDiagrams} diagram scene(s) have under 2 bullets` : ""}`, firstOverflowId)}
+                      {row(imageNoAsset === 0, imageNoAsset === 0 ? "Every media scene has artwork" : `${imageNoAsset} image/video scene(s) have no asset yet — pick stock or switch the layout`, firstNoAssetId)}
+                      {row(paceIssues === 0, paceIssues === 0 ? "Narration pace looks consistent across scenes" : `${paceIssues} scene(s) read unusually slow or fast for their duration — check voice/rate settings`, firstPaceId)}
+                      {row(cutOffScenes === 0, cutOffScenes === 0 ? "No scene text looks cut off mid-sentence" : `${cutOffScenes} scene(s) look cut off mid-sentence (dangling ending or truncated title) — review the narration/title text`, firstCutId)}
                     </>);
                   })()}
                   {(() => {
@@ -3132,11 +3206,14 @@ export default function Home() {
                   <option value="calm">Calm (gentle fades)</option><option value="dynamic">Dynamic (mixed)</option><option value="bold">Bold (zooms & pans)</option>
                 </select>
               </label>
-              <label>Voice
-                <select className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
-                  {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-                </select>
-              </label>
+              <div><label>Voice</label>
+                <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                  <select style={{ flex: 1 }} className="studio-select" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)}>
+                    {VOICE_OPTIONS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  </select>
+                  <button type="button" onClick={() => void previewVoiceSample(selectedVoice)} aria-label="Preview this voice" title="Hear a short sample of this voice"><Play size={14} /></button>
+                </div>
+              </div>
               <label>Scenes count
                 <input className="text-field" type="number" min={4} max={20} value={directorScenesCount} onChange={(e) => setDirectorScenesCount(Math.max(4, Math.min(20, Number(e.target.value) || 7)))} />
               </label>
@@ -3204,7 +3281,7 @@ export default function Home() {
             </div>
             <div className="settings-group">
               <h3>Keyboard shortcuts</h3>
-              <p><strong>Ctrl/Cmd + Z</strong> undo · <strong>Ctrl/Cmd + Shift + Z</strong> or <strong>Ctrl + Y</strong> redo · <strong>Esc</strong> or clicking outside a dialog closes it. Text-field undo stays native while you are typing in a field.</p>
+              <p><strong>Ctrl/Cmd + Z</strong> undo · <strong>Ctrl/Cmd + Shift + Z</strong> or <strong>Ctrl + Y</strong> redo · <strong>Esc</strong> or clicking outside a dialog closes it · <strong>Space</strong> play/pause preview · <strong>← / →</strong> previous/next scene · <strong>Ctrl/Cmd + E</strong> export hub. Text-field undo stays native while you are typing in a field.</p>
             </div>
             <footer className="settings-footer"><span>Your work is never hidden behind a paywall feature in this studio.</span><button className="beautify-button" onClick={() => setShowHelpModal(false)}>Done</button></footer>
           </section>

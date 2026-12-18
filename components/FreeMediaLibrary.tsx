@@ -139,9 +139,13 @@ export default function FreeMediaLibrary({
         {error && <p className="media-library-message">{error}</p>}
         <div className="media-results-grid">
           {visibleResults.map((asset) => (
-            <article className="media-result-card" key={asset.id}>
+            <article className="media-result-card" key={asset.id} draggable onDragStart={(event) => { event.dataTransfer.setData("application/json", JSON.stringify(asset)); event.dataTransfer.effectAllowed = "copy"; }} title="Drag onto the canvas to attach">
               <div className="media-result-preview">
-                <img src={asset.thumbnailUrl} alt={asset.title} loading="lazy" />
+                {asset.kind === "video" ? (
+                  <video src={asset.mediaUrl} poster={asset.thumbnailUrl} muted loop playsInline preload="metadata" onMouseEnter={(e) => { void e.currentTarget.play().catch(() => undefined); }} onMouseLeave={(e) => { e.currentTarget.pause(); e.currentTarget.currentTime = 0; }} />
+                ) : (
+                  <img src={asset.thumbnailUrl} alt={asset.title} loading="lazy" />
+                )}
                 <span>{asset.kind === "video" ? "VIDEO" : "PHOTO"}</span>
               </div>
               <div className="media-result-info">

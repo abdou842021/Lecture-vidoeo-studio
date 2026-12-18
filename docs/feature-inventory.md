@@ -162,6 +162,15 @@ Implementation stages (all on `main`, pushed to GitHub):
    picker with preview/use and render-time download), Sketch Note and
    Scientific styles (14 total), and RENDER_VIDEO_QUALITY sharpness
    control. Tests 49→52, build green.
+14. Peer-UI adoption (from docs/competitor-analysis.md research by a
+   dedicated agent): in-picker voice preview with language-matched sample
+   lines (inspector, Settings defaults, Director modal), live template
+   thumbnails in the templates modal, media library hover-to-play video
+   previews + drag-asset-onto-canvas attach, collapsible/persisted
+   panels (lecture/inspector/timeline toggles in the canvas toolbar),
+   export preflight rows click-to-jump to the first affected scene, and
+   keyboard layer (Space play/pause, ←/→ scene navigation, Ctrl/Cmd+E
+   export) documented in Help.
 11. NotebookLM-style visual library: following Google's NotebookLM
    (Gemini Notebook) Video Overview styles, seven more whole-project
    visual styles joined the templates modal — Classic, Watercolor,
