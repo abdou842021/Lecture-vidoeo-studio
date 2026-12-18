@@ -475,7 +475,9 @@ export function buildLocalStoryboard(
       background: backgroundFor,
       transition: transitions[index % transitions.length],
       mediaQuery: mediaQueryFor(title, firstSentence),
-      preferredMedia: "image" as const
+      // Living examples read better as moving stock video than as a still
+      // photo; diagrams/text keep images (media is optional for them).
+      preferredMedia: (isExample && kind === "image" ? "video" : "image") as "image" | "video"
     };
   }).filter((scene) => scene.description.trim() && scene.visualText.trim());
 

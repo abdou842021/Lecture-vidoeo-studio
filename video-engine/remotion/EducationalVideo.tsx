@@ -979,7 +979,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
 
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
             <>
-              <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)" }}>
+              <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)", transform: `scale(${1 + 0.035 * Math.min(1, frame / Math.max(1, scene.durationInFrames))})`, transformOrigin: "center center" }}>
                 <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} />
               </div>
               {activeBulletText && scene.diagramType !== "quiz" ? (

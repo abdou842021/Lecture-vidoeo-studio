@@ -206,7 +206,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences), " +
     "mediaQuery (2 to 4 concise ENGLISH keywords naming CONCRETE VISUAL SUBJECTS — people, places, objects, activities — for searching stock photos or video clips; ALWAYS in English even if narration is Arabic; never instructional phrases like 'using already' or 'negative sentence'), " +
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
-    "preferredMedia ('image' or 'video'), " +
+    "preferredMedia ('video' for concrete real-world actions/examples that benefit from motion, otherwise 'image'), " +
     "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
     "transition (one of: fade, slide, zoom, wipe, none). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
