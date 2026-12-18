@@ -121,7 +121,7 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
   const params = new URLSearchParams({
     action: "query", generator: "search", gsrsearch: query, gsrnamespace: "6",
     gsrlimit: "16", prop: "imageinfo", iiprop: "url|mime|extmetadata|size",
-    iiurlwidth: "640", format: "json", origin: "*"
+    iiurlwidth: "1600", format: "json", origin: "*"
   });
   const data = await getJson(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
     "User-Agent": "LectureVideoStudio/1.0 (educational media search)"
@@ -136,10 +136,15 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
     const mime = String(info?.mime || "");
     const kind: MediaKind = mime.startsWith("video/") ? "video" : "image";
     const clean = (value: any) => String(value?.value || "").replace(/<[^>]*>/g, "").trim();
+    // Prefer the 1600px thumbnail for still images: originals are often
+    // 10-40MB camera files that stall search previews and Remotion renders.
+    const originalUrl = info?.url;
+    const scaledUrl = info?.thumburl || originalUrl;
+    const thumbUrl = scaledUrl ? String(scaledUrl).replace(/\/1600px-/, "/640px-") : undefined;
     return {
       id: `commons-${page.pageid}`, provider: "Wikimedia Commons" as const, kind,
       title: String(page.title || "Wikimedia Commons file").replace(/^File:/, ""),
-      thumbnailUrl: info?.thumburl || info?.url, mediaUrl: info?.url,
+      thumbnailUrl: thumbUrl || scaledUrl, mediaUrl: kind === "video" ? originalUrl : scaledUrl,
       sourceUrl: info?.descriptionurl, author: clean(metadata.Artist),
       license: clean(metadata.LicenseShortName) || "Check file page",
       licenseUrl: metadata.LicenseUrl?.value || undefined,
