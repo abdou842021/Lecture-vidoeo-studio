@@ -12,7 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import { Gif } from "@remotion/gif";
-import type { EducationalVideoProps, SceneLayout, VideoScene, VocabTerm } from "./types";
+import type { EducationalVideoProps, SceneLayout, VideoScene, VisualCue, VisualCueType, VocabTerm, WordTiming } from "./types";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -41,6 +41,212 @@ function resolveRemotionSrc(src?: string): string | undefined {
 function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
 }
+
+// ---------------------------------------------------------------------------
+// Word-anchored visual cues (highlight / arrow / zoom / fade_in / underline)
+// ---------------------------------------------------------------------------
+
+type ResolvedCue = { type: VisualCueType; target: string; startMs: number; endMs: number };
+type CueState = { opacity: number; scale: number; highlight: number; underline: number | null; arrowBounce: number | null };
+
+const CUE_TYPES: VisualCueType[] = ["highlight", "arrow", "zoom", "fade_in", "underline"];
+
+function normalizeCueTarget(target: unknown): string {
+  return String(target ?? "").toLowerCase().trim().replace(/_+/g, "-").replace(/\s+/g, " ");
+}
+
+function withAlpha(hex: string, alpha: number): string {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : "82aaff";
+  const clamped = Math.max(0, Math.min(1, alpha));
+  const byte = Math.round(clamped * 255).toString(16).padStart(2, "0");
+  return `#${clean}${byte}`;
+}
+
+function planWordTimings(scene: VideoScene, durationMs: number): WordTiming[] {
+  const rawWords = Array.isArray(scene.wordTimings) ? scene.wordTimings : [];
+  const real: WordTiming[] = [];
+  for (const item of rawWords) {
+    if (!item) continue;
+    const w = String((item as any).w ?? (item as any).word ?? "").trim();
+    const startMs = Number((item as any).startMs);
+    const endMs = Number((item as any).endMs);
+    if (!w || !Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
+    real.push({ w, startMs: Math.max(0, startMs), endMs: Math.max(Math.max(0, startMs), endMs) });
+    if (real.length >= 4000) break;
+  }
+  if (real.length) return real;
+
+  const captions = (scene.captions ?? []).filter((cue) => cue && Number.isFinite(cue.startMs) && Number.isFinite(cue.endMs) && cue.text.trim());
+  if (captions.length) {
+    const out: WordTiming[] = [];
+    for (const caption of captions) {
+      const tokens = caption.text.trim().split(/\s+/).filter(Boolean);
+      if (!tokens.length) continue;
+      const span = Math.max(1, caption.endMs - caption.startMs);
+      const totalChars = tokens.reduce((sum, token) => sum + token.length, 0) || tokens.length;
+      let cursor = Math.max(0, caption.startMs);
+      for (const token of tokens) {
+        const dur = Math.max(1, (token.length / totalChars) * span);
+        out.push({ w: token, startMs: Math.round(cursor), endMs: Math.round(cursor + dur) });
+        cursor += dur;
+      }
+    }
+    if (out.length) return out;
+  }
+
+  const tokens = String(scene.narration ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [];
+  const total = Math.max(800, durationMs);
+  const step = total / tokens.length;
+  return tokens.map((w, i) => ({ w, startMs: Math.round(i * step), endMs: Math.round((i + 1) * step) }));
+}
+
+function resolveSceneCues(scene: VideoScene, durationMs: number): ResolvedCue[] {
+  const rawCues = Array.isArray(scene.visualCues) ? scene.visualCues.slice(0, 6) : [];
+  if (!rawCues.length) return [];
+  const words = planWordTimings(scene, durationMs);
+  const out: ResolvedCue[] = [];
+  const seen = new Set<string>();
+  for (const cue of rawCues) {
+    if (!cue || !CUE_TYPES.includes(cue.type)) continue;
+    const target = normalizeCueTarget(cue.target);
+    if (!target) continue;
+    let startMs: number;
+    let endMs: number;
+    const explicitStart = Number(cue.startMs);
+    const explicitEnd = Number(cue.endMs);
+    if (Number.isFinite(explicitStart) && Number.isFinite(explicitEnd)) {
+      startMs = Math.max(0, explicitStart);
+      endMs = Math.max(startMs + 280, explicitEnd);
+    } else if (words.length) {
+      const startWord = Number.isFinite(Number(cue.startWord)) ? Math.floor(Number(cue.startWord)) : 0;
+      const endWordRaw = Number.isFinite(Number(cue.endWord)) ? Math.floor(Number(cue.endWord)) : startWord;
+      const si = Math.min(words.length - 1, Math.max(0, startWord));
+      const ei = Math.min(words.length - 1, Math.max(si, endWordRaw));
+      startMs = Math.max(0, words[si].startMs);
+      endMs = Math.max(startMs + 320, words[ei].endMs);
+    } else {
+      const total = Math.max(1000, durationMs);
+      const assumedWords = 12;
+      const startWord = Number.isFinite(Number(cue.startWord)) ? Math.floor(Number(cue.startWord)) : 0;
+      const endWordRaw = Number.isFinite(Number(cue.endWord)) ? Math.floor(Number(cue.endWord)) : startWord;
+      const si = Math.min(assumedWords - 1, Math.max(0, startWord));
+      const ei = Math.min(assumedWords - 1, Math.max(si, endWordRaw));
+      startMs = Math.round((si / assumedWords) * total);
+      endMs = Math.min(total, Math.max(startMs + 320, Math.round(((ei + 1) / assumedWords) * total)));
+    }
+    const key = `${cue.type}|${target}|${Math.round(startMs)}|${Math.round(endMs)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ type: cue.type, target, startMs, endMs });
+  }
+  return out;
+}
+
+function evaluateCues(cues: ResolvedCue[], frameMs: number, ids: string[], text?: string): CueState {
+  const state: CueState = { opacity: 1, scale: 1, highlight: 0, underline: null, arrowBounce: null };
+  if (!cues.length) return state;
+  const normIds = ids.map((id) => normalizeCueTarget(id));
+  const haystack = text ? normalizeCueTarget(text) : "";
+  for (const cue of cues) {
+    const matches = normIds.includes(cue.target) || (haystack.length > 0 && cue.target.length >= 2 && haystack.includes(cue.target));
+    if (!matches) continue;
+    if (cue.type === "fade_in") {
+      if (frameMs < cue.startMs) state.opacity = 0;
+      else if (frameMs < cue.startMs + 350) state.opacity = Math.min(state.opacity, (frameMs - cue.startMs) / 350);
+    } else if (cue.type === "zoom") {
+      if (frameMs >= cue.startMs && frameMs <= cue.endMs + 300) {
+        const progress = Math.max(0, Math.min(1, (frameMs - cue.startMs) / Math.max(500, cue.endMs - cue.startMs)));
+        state.scale *= 1 + 0.09 * Math.sin(Math.PI * progress);
+      }
+    } else if (cue.type === "highlight") {
+      if (frameMs >= cue.startMs) {
+        const fadeIn = Math.min(1, (frameMs - cue.startMs) / 180);
+        const fadeOut = 1 - Math.max(0, Math.min(1, (frameMs - (cue.endMs + 900)) / 350));
+        const level = Math.max(0, Math.min(fadeIn, fadeOut));
+        state.highlight = Math.max(state.highlight, level);
+      }
+    } else if (cue.type === "underline") {
+      if (frameMs >= cue.startMs) {
+        const progress = Math.max(0, Math.min(1, (frameMs - cue.startMs) / 300));
+        state.underline = Math.max(state.underline ?? 0, progress);
+      }
+    } else if (cue.type === "arrow") {
+      if (frameMs >= cue.startMs && frameMs <= cue.endMs + 700) {
+        const bounce = Math.sin((frameMs - cue.startMs) / 140) * 6;
+        state.arrowBounce = state.arrowBounce === null ? bounce : state.arrowBounce + bounce;
+      }
+    }
+  }
+  return state;
+}
+
+const CueExtras: React.FC<{ state: CueState; accent: string; rtl?: boolean; inset?: boolean }> = ({ state, accent, rtl, inset }) => (
+  <>
+    {state.underline !== null ? (
+      <span
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: -7,
+          height: 4,
+          borderRadius: 99,
+          background: accent,
+          transformOrigin: rtl ? "right center" : "left center",
+          transform: `scaleX(${state.underline})`,
+          pointerEvents: "none"
+        }}
+      />
+    ) : null}
+    {state.arrowBounce !== null ? (
+      <svg
+        width={inset ? 34 : 46}
+        height={inset ? 34 : 46}
+        viewBox="0 0 48 48"
+        style={{
+          position: "absolute",
+          ...(inset ? { top: 10, insetInlineEnd: 12 } : { top: -34, insetInlineEnd: -30 }),
+          transform: `translateY(${state.arrowBounce}px) scaleX(${rtl ? -1 : 1})`,
+          filter: "drop-shadow(0 3px 6px rgba(0,0,0,0.35))",
+          pointerEvents: "none",
+          zIndex: 4
+        }}
+      >
+        <path d="M8 10 C 24 4, 40 14, 37 36" fill="none" stroke={accent} strokeWidth={5} strokeLinecap="round" />
+        <path d="M25 30 L39 39 L42 23" fill="none" stroke={accent} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ) : null}
+  </>
+);
+
+const CueWrap: React.FC<{ state: CueState; accent: string; rtl?: boolean; style?: React.CSSProperties; children: React.ReactNode }> = ({
+  state,
+  accent,
+  rtl,
+  style,
+  children
+}) => (
+  <span
+    style={{
+      position: "relative",
+      display: "inline-block",
+      opacity: state.opacity,
+      transform: state.scale !== 1 ? `scale(${state.scale})` : undefined,
+      borderRadius: 10,
+      ...(state.highlight > 0
+        ? {
+            background: withAlpha(accent, 0.26 * state.highlight),
+            boxShadow: `0 0 0 7px ${withAlpha(accent, 0.18 * state.highlight)}`
+          }
+        : {}),
+      ...style
+    }}
+  >
+    {children}
+    <CueExtras state={state} accent={accent} rtl={rtl} />
+  </span>
+);
 
 function activeCaptionCue(scene: VideoScene, frameMs: number): { text: string; startMs: number; endMs: number } | null {
   if (scene.showCaptions === false) return null;
@@ -232,18 +438,26 @@ const DiagramBlock: React.FC<{
   frame: number;
   activeStep: number;
   lightBg?: boolean;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg }) => {
+  cues?: ResolvedCue[];
+  frameMs?: number;
+}> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg, cues = [], frameMs = 0 }) => {
   const mode = scene.diagramType ?? "flowchart";
   const items = scene.bullets.slice(0, mode === "table" || mode === "chart" || mode === "quiz" ? 6 : 4);
-  const stepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
+  // Vocabulary cards must be on screen while the narration names each word,
+  // so they pop in quickly instead of waiting a full slide-step interval.
+  const baseStepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
+  const stepDelay = mode === "vocabulary" ? Math.min(baseStepDelay, 10) : baseStepDelay;
 
   const itemAnim = (i: number) => {
     const start = Math.min(scene.durationInFrames - 10, i * stepDelay);
     const prog = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    const cue = evaluateCues(cues, frameMs, [`bullet:${i}`], items[i]);
     return {
-      opacity: prog,
-      transform: `translateY(${(1 - prog) * 18}px) scale(${i === activeStep ? 1.03 : 1})`,
-      boxShadow: lightBg ? (i === activeStep ? "6px 6px 0 rgba(28,36,48,.9)" : "4px 4px 0 rgba(28,36,48,.45)") : i === activeStep ? `0 0 28px ${accent}44` : undefined
+      opacity: prog * cue.opacity,
+      transform: `translateY(${(1 - prog) * 18}px) scale(${(i === activeStep ? 1.03 : 1) * cue.scale})`,
+      boxShadow: cue.highlight > 0
+        ? `0 0 0 4px ${accent}88, 0 0 26px ${accent}66`
+        : lightBg ? (i === activeStep ? "6px 6px 0 rgba(28,36,48,.9)" : "4px 4px 0 rgba(28,36,48,.45)") : i === activeStep ? `0 0 28px ${accent}44` : undefined
     };
   };
 
@@ -436,28 +650,33 @@ const DiagramBlock: React.FC<{
       <div style={{ position: "relative", zIndex: 2, marginTop: 30, border: `2px solid ${accent}88`, borderRadius: 16, overflow: "hidden" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <tbody>
-            {rows.map((row, rowIndex) => (
-              <tr key={`${rowIndex}-${row[0]?.slice(0, 16) ?? ""}`}>
-                {Array.from({ length: cols }).map((_, colIndex) => (
-                  <td
-                    key={colIndex}
-                    style={{
-                      padding: "14px 16px",
-                      borderBottom: rowIndex < rows.length - 1 ? `1px solid ${accent}44` : undefined,
-                      borderInlineEnd: colIndex < cols - 1 ? `1px solid ${accent}44` : undefined,
-                      background: rowIndex === activeStep
-                        ? accent + "55"
-                        : rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
-                      fontSize: portrait ? 20 : 23,
-                      fontWeight: rowIndex === activeStep || (rowIndex === 0 && rows.length > 1) ? 800 : 600,
-                      lineHeight: 1.4
-                    }}
-                  >
-                    {row[colIndex] ?? ""}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {rows.map((row, rowIndex) => {
+              const rowCue = evaluateCues(cues, frameMs, [`bullet:${rowIndex}`], row.filter(Boolean).join(" "));
+              return (
+                <tr key={`${rowIndex}-${row[0]?.slice(0, 16) ?? ""}`} style={{ opacity: rowCue.opacity, transform: rowCue.scale !== 1 ? `scale(${rowCue.scale})` : undefined }}>
+                  {Array.from({ length: cols }).map((_, colIndex) => (
+                    <td
+                      key={colIndex}
+                      style={{
+                        padding: "14px 16px",
+                        borderBottom: rowIndex < rows.length - 1 ? `1px solid ${accent}44` : undefined,
+                        borderInlineEnd: colIndex < cols - 1 ? `1px solid ${accent}44` : undefined,
+                        background: rowCue.highlight > 0
+                          ? withAlpha(accent, 0.2 + 0.25 * rowCue.highlight)
+                          : rowIndex === activeStep
+                            ? accent + "55"
+                            : rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
+                        fontSize: portrait ? 20 : 23,
+                        fontWeight: rowIndex === activeStep || (rowIndex === 0 && rows.length > 1) ? 800 : 600,
+                        lineHeight: 1.4
+                      }}
+                    >
+                      {row[colIndex] ?? ""}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -615,28 +834,42 @@ const DiagramBlock: React.FC<{
     })).slice(0, 6);
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr 1fr" : "repeat(3, 1fr)", gap: 14, marginTop: 28 }}>
-        {parsedTerms.map((t, i) => (
-          <div
-            key={`${i}-${t.term.slice(0, 24)}`}
-            style={{
-              border: lightBg ? "3px solid #1c2430" : `2px solid ${i === activeStep ? accent : accent + "66"}`,
-              borderRadius: 18,
-              background: lightBg ? "#ffffff" : "rgba(255,255,255,0.08)",
-              overflow: "hidden",
-              ...itemAnim(i)
-            }}
-          >
-            {t.imageUrl ? (
-              <TermImage src={t.imageUrl} term={t.term} accent={accent} height={portrait ? 118 : 96} />
-            ) : (
-              <div style={{ height: portrait ? 118 : 96, display: "grid", placeItems: "center", background: `${accent}26`, color: accent, fontSize: 46, fontWeight: 900 }}>{t.term.trim().charAt(0).toUpperCase()}</div>
-            )}
-            <div style={{ padding: "10px 14px 14px" }}>
-              <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 800, lineHeight: 1.25 }}>{t.term}</div>
-              {t.meaning ? <div style={{ fontSize: portrait ? 19 : 21, opacity: 0.85, marginTop: 4, lineHeight: 1.4 }}>{t.meaning}</div> : null}
+        {parsedTerms.map((t, i) => {
+          const anim = itemAnim(i);
+          const termCue = evaluateCues(cues, frameMs, [`term:${i}`, `bullet:${i}`], t.term);
+          return (
+            <div
+              key={`${i}-${t.term.slice(0, 24)}`}
+              style={{
+                position: "relative",
+                border: lightBg ? "3px solid #1c2430" : `2px solid ${termCue.highlight > 0 ? accent : i === activeStep ? accent : accent + "66"}`,
+                borderRadius: 18,
+                background: lightBg ? "#ffffff" : "rgba(255,255,255,0.08)",
+                overflow: "hidden",
+                ...anim,
+                opacity: anim.opacity * termCue.opacity,
+                transform: `${anim.transform} scale(${termCue.scale})`,
+                ...(termCue.highlight > 0
+                  ? { boxShadow: `0 0 0 4px ${accent}88, 0 0 28px ${accent}66` }
+                  : {})
+              }}
+            >
+              {t.imageUrl ? (
+                <TermImage src={t.imageUrl} term={t.term} accent={accent} height={portrait ? 118 : 96} />
+              ) : (
+                <div style={{ height: portrait ? 118 : 96, display: "grid", placeItems: "center", background: `${accent}26`, color: accent, fontSize: 46, fontWeight: 900 }}>{t.term.trim().charAt(0).toUpperCase()}</div>
+              )}
+              <div style={{ padding: "10px 14px 14px" }}>
+                <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 800, lineHeight: 1.25 }}>{t.term}</div>
+                {t.meaning ? <div style={{ fontSize: portrait ? 19 : 21, opacity: 0.85, marginTop: 4, lineHeight: 1.4 }}>{t.meaning}</div> : null}
+              </div>
+              {termCue.highlight > 0 ? (
+                <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: withAlpha(accent, 0.14 * termCue.highlight), pointerEvents: "none" }} />
+              ) : null}
+              <CueExtras state={termCue} accent={accent} rtl={rtl} inset />
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
@@ -774,6 +1007,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const isLightTheme = themeKey === "paper" || themeKey === "light" || themeKey === "board";
   const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
   const frameMs = (frame / fps) * 1000;
+  const durationMs = (scene.durationInFrames / Math.max(1, fps)) * 1000;
+  const resolvedCues = resolveSceneCues(scene, durationMs);
+  const titleCue = evaluateCues(resolvedCues, frameMs, ["title"], scene.title);
+  const subtitleCue = evaluateCues(resolvedCues, frameMs, ["subtitle"], scene.subtitle);
+  const mediaCue = evaluateCues(resolvedCues, frameMs, ["media"]);
   const captionCue = activeCaptionCue(scene, frameMs);
   const fScale = fontMultiplier(scene.fontScale);
   const overlayAlpha = Math.max(0.1, Math.min(0.85, scene.overlayOpacity ?? 0.55));
@@ -850,8 +1088,20 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
       ) : null}
       {hasMedia && resolvedLayout !== "split-media" ? (
         <>
-          <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              overflow: "hidden",
+              opacity: mediaCue.opacity,
+              transform: mediaCue.scale !== 1 ? `scale(${mediaCue.scale})` : undefined
+            }}
+          >
             <MediaLayer scene={scene} fit={mediaFit} mediaTransform={mediaTransform} />
+            {mediaCue.highlight > 0 ? (
+              <div style={{ position: "absolute", inset: 0, boxShadow: `inset 0 0 0 8px ${withAlpha(accent, 0.55 * mediaCue.highlight)}, inset 0 0 80px ${withAlpha(accent, 0.35 * mediaCue.highlight)}`, pointerEvents: "none" }} />
+            ) : null}
+            <CueExtras state={mediaCue} accent={accent} rtl={rtl} inset />
           </div>
           <div
             style={{
@@ -894,11 +1144,13 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
             </div>
             <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
-              <KineticTitle text={scene.title} frame={frame} accent={accent} />
+              <CueWrap state={titleCue} accent={accent} rtl={rtl}>
+                <KineticTitle text={scene.title} frame={frame} accent={accent} />
+              </CueWrap>
             </h1>
             {scene.subtitle ? (
               <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 26 : 30) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 14 }}>
-                {scene.subtitle}
+                <CueWrap state={subtitleCue} accent={accent} rtl={rtl}>{scene.subtitle}</CueWrap>
               </h2>
             ) : null}
             <div style={{ marginTop: 22, display: "grid", gap: 10 }}>
@@ -906,25 +1158,32 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                 const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
                 const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
                 const isActive = i === activeStep;
+                const bulletCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
                 return (
                   <div
                     key={`${i}-${item.slice(0, 24)}`}
                     style={{
+                      position: "relative",
                       display: "flex",
                       alignItems: "flex-start",
                       gap: 12,
                       fontSize: Math.round(23 * fScale),
                       lineHeight: 1.4,
-                      opacity: itemProg,
-                      transform: `translateY(${(1 - itemProg) * 12}px)`,
+                      opacity: itemProg * bulletCue.opacity,
+                      transform: `translateY(${(1 - itemProg) * 12}px) scale(${bulletCue.scale})`,
+                      transformOrigin: rtl ? "right center" : "left center",
                       padding: "8px 12px",
                       borderRadius: 12,
-                      background: isActive ? "rgba(255,255,255,0.12)" : "transparent",
-                      borderInlineStart: `3px solid ${isActive ? accent : "transparent"}`
+                      background: bulletCue.highlight > 0
+                        ? withAlpha(accent, 0.16 + 0.22 * bulletCue.highlight)
+                        : isActive ? "rgba(255,255,255,0.12)" : "transparent",
+                      borderInlineStart: `3px solid ${bulletCue.highlight > 0 ? accent : isActive ? accent : "transparent"}`,
+                      ...(bulletCue.highlight > 0 ? { boxShadow: `0 0 0 2px ${withAlpha(accent, 0.35 * bulletCue.highlight)}` } : {})
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>●</span>
                     <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
+                    <CueExtras state={bulletCue} accent={accent} rtl={rtl} />
                   </div>
                 );
               })}
@@ -932,15 +1191,24 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           </div>
           <div
             style={{
+              position: "relative",
               height: portrait ? 460 : "78%",
               borderRadius: 24,
               overflow: "hidden",
-              border: `2px solid ${accent}55`,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
-              background: "#091326"
+              border: `2px solid ${mediaCue.highlight > 0 ? accent : accent + "55"}`,
+              boxShadow: mediaCue.highlight > 0
+                ? `0 0 0 5px ${withAlpha(accent, 0.35 * mediaCue.highlight)}, 0 20px 50px rgba(0,0,0,0.35)`
+                : "0 20px 50px rgba(0,0,0,0.35)",
+              background: "#091326",
+              opacity: mediaCue.opacity,
+              transform: mediaCue.scale !== 1 ? `scale(${mediaCue.scale})` : undefined
             }}
           >
             <MediaLayer scene={scene} fit={mediaFit} mediaTransform={mediaTransform} />
+            {mediaCue.highlight > 0 ? (
+              <div style={{ position: "absolute", inset: 0, background: withAlpha(accent, 0.12 * mediaCue.highlight), pointerEvents: "none" }} />
+            ) : null}
+            <CueExtras state={mediaCue} accent={accent} rtl={rtl} inset />
           </div>
         </div>
       ) : resolvedLayout === "quote-spotlight" ? (
@@ -963,7 +1231,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         >
           <div style={{ color: accent, fontSize: 54, fontWeight: 800, lineHeight: 0.7 }}>&ldquo;</div>
           <h1 style={{ color: isLightTheme ? theme.ink : "#f6f8fc", fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
-            <KineticTitle text={scene.subtitle || scene.title} frame={frame} accent={accent} />
+            <CueWrap state={subtitleCue.opacity < 1 || subtitleCue.highlight > 0 || subtitleCue.scale !== 1 || subtitleCue.underline !== null || subtitleCue.arrowBounce !== null ? subtitleCue : titleCue} accent={accent} rtl={rtl}>
+              <KineticTitle text={scene.subtitle || scene.title} frame={frame} accent={accent} />
+            </CueWrap>
           </h1>
           <div style={{ color: accent, fontSize: Math.round(26 * fScale), fontWeight: 700, marginTop: 18 }}>
             — {scene.title}
@@ -975,32 +1245,39 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             KEY TAKEAWAYS · {String(index + 1).padStart(2, "0")}
           </div>
           <h1 style={{ fontSize: Math.round((portrait ? 48 : 58) * fScale), lineHeight: 1.15, margin: "14px 0 24px", fontWeight: 800 }}>
-            <KineticTitle text={scene.title} frame={frame} accent={accent} />
+            <CueWrap state={titleCue} accent={accent} rtl={rtl}>
+              <KineticTitle text={scene.title} frame={frame} accent={accent} />
+            </CueWrap>
           </h1>
           <div style={{ display: "grid", gap: 16, maxWidth: "88%" }}>
             {scene.bullets.slice(0, 4).map((item, i) => {
               const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
               const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
               const isActive = i === activeStep;
+              const checklistCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
               return (
                 <div
                   key={`${i}-${item.slice(0, 24)}`}
                   style={{
+                    position: "relative",
                     display: "flex",
                     alignItems: "center",
                     gap: 16,
-                    background: isActive ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.08)",
-                    border: `1px solid ${isActive ? accent : accent + "44"}`,
+                    background: checklistCue.highlight > 0
+                      ? withAlpha(accent, 0.2 + 0.2 * checklistCue.highlight)
+                      : isActive ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.08)",
+                    border: `1px solid ${checklistCue.highlight > 0 || isActive ? accent : accent + "44"}`,
                     borderRadius: 16,
                     padding: "16px 22px",
                     fontSize: Math.round((portrait ? 24 : 28) * fScale),
                     fontWeight: 600,
-                    opacity: itemProg,
-                    transform: `translateY(${(1 - itemProg) * 14}px)`
+                    opacity: itemProg * checklistCue.opacity,
+                    transform: `translateY(${(1 - itemProg) * 14}px) scale(${checklistCue.scale})`
                   }}
                 >
                   <span style={{ width: 34, height: 34, borderRadius: "50%", background: accent, color: "#0b1730", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18, flexShrink: 0 }}>✓</span>
                   <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
+                  <CueExtras state={checklistCue} accent={accent} rtl={rtl} />
                 </div>
               );
             })}
@@ -1018,11 +1295,13 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             ) : null}
             <div style={{ minWidth: 0 }}>
               <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
-                <KineticTitle text={scene.title} frame={frame} accent={accent} />
+                <CueWrap state={titleCue} accent={accent} rtl={rtl}>
+                  <KineticTitle text={scene.title} frame={frame} accent={accent} />
+                </CueWrap>
               </h1>
               {scene.subtitle ? (
                 <h2 style={{ color: theme.subInk, fontSize: Math.round((portrait ? 28 : 33) * fScale), lineHeight: 1.4, fontWeight: 600, marginTop: 18 }}>
-                  {scene.subtitle}
+                  <CueWrap state={subtitleCue} accent={accent} rtl={rtl}>{scene.subtitle}</CueWrap>
                 </h2>
               ) : null}
             </div>
@@ -1031,7 +1310,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
             <>
               <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)", transform: `scale(${1 + 0.035 * Math.min(1, frame / Math.max(1, scene.durationInFrames))})`, transformOrigin: "center center" }}>
-                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} />
+                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} cues={resolvedCues} frameMs={frameMs} />
               </div>
               {activeBulletText && scene.diagramType !== "quiz" ? (
                 <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", border: isLightTheme ? "3px solid #1c2430" : undefined, boxShadow: isLightTheme ? "6px 6px 0 rgba(28,36,48,.9)" : "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
@@ -1046,22 +1325,33 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               {scene.bullets.slice(0, 4).map((item, i) => {
                 const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
                 const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+                const lineCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
                 return (
                   <div
                     key={`${i}-${item.slice(0, 24)}`}
                     style={{
+                      position: "relative",
                       display: "flex",
                       alignItems: "flex-start",
                       justifyContent: align === "center" ? "center" : undefined,
                       gap: 16,
                       fontSize: Math.round((portrait ? 24 : 27) * fScale),
                       lineHeight: 1.4,
-                      opacity: itemProg,
-                      transform: `translateY(${(1 - itemProg) * 12}px)`
+                      opacity: itemProg * lineCue.opacity,
+                      transform: `translateY(${(1 - itemProg) * 12}px) scale(${lineCue.scale})`,
+                      ...(lineCue.highlight > 0
+                        ? {
+                            background: withAlpha(accent, 0.16 + 0.2 * lineCue.highlight),
+                            borderRadius: 12,
+                            padding: "6px 10px",
+                            boxShadow: `0 0 0 2px ${withAlpha(accent, 0.32 * lineCue.highlight)}`
+                          }
+                        : {})
                     }}
                   >
                     <span style={{ color: accent, fontWeight: 800 }}>{String(i + 1).padStart(2, "0")}</span>
                     <span style={{ flex: 1, minWidth: 0 }}><HighlightedText text={item} title={scene.title} accent={accent} /></span>
+                    <CueExtras state={lineCue} accent={accent} rtl={rtl} />
                   </div>
                 );
               })}

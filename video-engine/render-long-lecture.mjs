@@ -5,6 +5,15 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import {
+  buildPlan,
+  cleanWordTimings,
+  countNarrationWords,
+  normalizeVisualCues,
+  parseCliArgs,
+  runImagesStage,
+  runTtsStage
+} from "./plan-utils.mjs";
 
 const FPS = 30;
 const configuredChunkSeconds = Number(process.env.RENDER_CHUNK_MAX_SEC);
@@ -73,11 +82,9 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
     : 0;
   const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
-  const wordCues = (!captions?.length && Array.isArray(scene.wordTimings)) ? (() => {
-    const clean = scene.wordTimings
-      .filter((w) => w && typeof w.w === "string" && w.w.trim() && Number.isFinite(Number(w.startMs)) && Number.isFinite(Number(w.endMs)))
-      .map((w) => ({ w: w.w.trim(), startMs: Math.max(0, Number(w.startMs)), endMs: Math.max(0, Number(w.endMs)) }))
-      .sort((a, b) => a.startMs - b.startMs);
+  const cleanWords = cleanWordTimings(scene.wordTimings).sort((a, b) => a.startMs - b.startMs);
+  const wordCues = (!captions?.length && cleanWords.length) ? (() => {
+    const clean = cleanWords;
     const cues = [];
     let current = [];
     const flush = () => {
@@ -92,6 +99,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     flush();
     return cues;
   })() : undefined;
+  const visualCues = normalizeVisualCues(scene.visualCues, countNarrationWords(description));
   const resolvedCaptions = captions?.length ? captions : (wordCues?.length ? wordCues : (showCaptions && description.trim() ? [{ startMs: 0, endMs: Math.max(1200, Math.round((durationInFrames / FPS) * 1000)), text: description.trim().slice(0, 240) }] : captions));
   const mediaType = (() => {
     if (scene.kind === "audio" || !scene.assetUrl) return undefined;
@@ -127,6 +135,8 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType,
     captions: resolvedCaptions,
+    ...(cleanWords.length ? { wordTimings: cleanWords } : {}),
+    ...(visualCues.length ? { visualCues } : {}),
     layers: Array.isArray(scene.layers)
       ? scene.layers
           .filter((layer) => layer && ["image", "text", "shape"].includes(String(layer.kind)))
@@ -202,16 +212,95 @@ function runCapture(command, args) {
   });
 }
 
+async function readJsonFile(file) {
+  return JSON.parse(await fs.readFile(path.resolve(file), "utf8"));
+}
+
+async function writeJsonFile(file, value) {
+  const resolved = path.resolve(file);
+  await fs.mkdir(path.dirname(resolved), { recursive: true });
+  await fs.writeFile(resolved, JSON.stringify(value, null, 2) + String.fromCharCode(10), "utf8");
+}
+
+async function exists(file) {
+  try { await fs.access(file); return true; } catch { return false; }
+}
+
+const USAGE = [
+  "Usage: node video-engine/render-long-lecture.mjs <project.json> <final-video.mp4> [options]",
+  "",
+  "Options:",
+  "  --stage planner | tts | images | compose   Run one stage (omit to run everything)",
+  "  --plan <file>                              Plan/state file (default: <project>.plan.json)",
+  "  --out <file>                               Output MP4 (or plan file for the planner stage)",
+  "  --server <url>                             Studio server for tts/images stages (default http://localhost:3000)",
+  "",
+  "Stages are deterministic and resumable: planner resolves style presets + word-anchored visual cues,",
+  "tts synthesizes missing narration through the studio API, images attaches suitable stock media,",
+  "compose renders the plan to MP4."
+].join(String.fromCharCode(10));
+
 async function main() {
-  const inputPath = process.argv[2];
-  const outputPath = process.argv[3];
-  if (!inputPath || !outputPath) {
-    throw new Error("Usage: npm run video:render:lecture -- <project.json> <final-video.mp4>");
+  const args = parseCliArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  const { inputPath, stage, planPath, serverUrl } = args;
+  if (inputPath && !args.outputPath && stage === "all") {
+    throw new Error(USAGE);
+  }
+  if (!inputPath) {
+    if (stage === "planner") {
+      // Allow `--stage planner <project.json>`; positional parsing already puts it in inputPath.
+    }
+    throw new Error(USAGE);
   }
 
-  const project = JSON.parse(await fs.readFile(path.resolve(inputPath), "utf8"));
-  if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length === 0) {
-    throw new Error("Unsupported project file: expected schemaVersion 1 and at least one scene.");
+  if (stage === "planner") {
+    const source = await readJsonFile(inputPath);
+    const plan = buildPlan(source);
+    const target = args.outputPath && !/\.mp4$/i.test(args.outputPath) ? args.outputPath : planPath;
+    await writeJsonFile(target, plan);
+    console.log("PLAN_SAVED: " + path.resolve(target));
+    console.log("Scenes: " + plan.scenes.length + (plan.stylePreset ? " | stylePreset: " + plan.stylePreset : "") + " | cues: " + plan.scenes.reduce((sum, scene) => sum + (scene.visualCues?.length ?? 0), 0));
+    return;
+  }
+
+  if (stage === "tts" || stage === "images") {
+    const source = (await exists(planPath)) ? await readJsonFile(planPath) : await readJsonFile(inputPath);
+    const plan = buildPlan(source);
+    const result = stage === "tts"
+      ? await runTtsStage({ project: plan, baseUrl: serverUrl, publicDir: path.resolve("public"), log: (line) => console.log(line) })
+      : await runImagesStage({ project: plan, baseUrl: serverUrl, log: (line) => console.log(line) });
+    const updated = buildPlan(result.project);
+    await writeJsonFile(planPath, updated);
+    if (stage === "tts") {
+      console.log(`TTS stage finished: synthesized ${result.synthesized}, skipped ${result.skipped}. Plan updated: ${path.resolve(planPath)}`);
+    } else {
+      console.log(`Images stage finished: attached ${result.attached} of ${result.searched} searched. Plan updated: ${path.resolve(planPath)}`);
+    }
+    return;
+  }
+
+  // compose / all: use the prepared plan when one exists, otherwise plan on the fly.
+  const outputPath = args.outputPath;
+  if (!outputPath) throw new Error(USAGE);
+  let source;
+  if (stage === "compose") {
+    const planFileExists = await exists(planPath);
+    source = planFileExists ? await readJsonFile(planPath) : await readJsonFile(inputPath);
+  } else {
+    source = await readJsonFile(inputPath);
+  }
+  let project;
+  try {
+    project = buildPlan(source);
+  } catch (error) {
+    if (source?.schemaVersion !== 1 || !Array.isArray(source?.scenes) || !source.scenes.length) {
+      throw new Error("Unsupported project file: expected schemaVersion 1 and at least one scene.");
+    }
+    throw error;
   }
 
   const showCaptions = project.showCaptions !== false;

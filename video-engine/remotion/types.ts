@@ -21,6 +21,28 @@ export type CaptionCue = {
   text: string;
 };
 
+export type VisualCueType = "highlight" | "arrow" | "zoom" | "fade_in" | "underline";
+
+/**
+ * Word-anchored visual cue. Timing comes either from explicit startMs/endMs
+ * or from 0-based word indices into the scene narration (resolved against
+ * real word timings when present, otherwise captions/scene duration).
+ */
+export type VisualCue = {
+  type: VisualCueType;
+  target: string;
+  startWord?: number;
+  endWord?: number;
+  startMs?: number;
+  endMs?: number;
+};
+
+export type WordTiming = {
+  w: string;
+  startMs: number;
+  endMs: number;
+};
+
 export type SceneLayer = {
   id: string;
   kind: "image" | "text" | "shape";
@@ -62,6 +84,8 @@ export type VideoScene = {
   mediaSrc?: string;
   mediaType?: "image" | "video";
   captions?: CaptionCue[];
+  wordTimings?: WordTiming[];
+  visualCues?: VisualCue[];
   layers?: SceneLayer[];
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";

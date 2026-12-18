@@ -1,4 +1,5 @@
 import { saveGeneratedImage } from "@/lib/asset-store";
+import { cacheKey, readBufferCache, writeBufferCache } from "@/lib/cache";
 import { isRenderableMediaUrl, searchFreeMedia, type MediaAsset } from "@/lib/media-search";
 
 const UNSUPPORTED_EXT_RE = /\.(svg|tiff?|ogv|oga|pdf|djvu)(?:$|\?)/i;
@@ -195,15 +196,24 @@ export function isCloudflareImageConfigured(): boolean {
 }
 
 export async function generateCloudflareImage(rawPrompt: string): Promise<{ buffer: Buffer; imageId: string }> {
+  const prompt = rawPrompt.trim();
+  if (prompt.length < 8 || prompt.length > 1800) {
+    throw new Error("Describe the visual in 8 to 1,800 characters.");
+  }
+
+  // Hash cache: identical prompt + model reuses the stored image even when
+  // the upstream provider is slow or temporarily unavailable.
+  const cacheKeyValue = cacheKey({ namespace: "ai-image", model: "flux-1-schnell", prompt });
+  const cachedImage = await readBufferCache("ai-image", cacheKeyValue);
+  if (cachedImage && cachedImage.byteLength > 0) {
+    const imageId = await saveGeneratedImage(cachedImage);
+    return { buffer: cachedImage, imageId };
+  }
+
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !token) {
     throw new Error("Cloudflare Workers AI is not configured on the server.");
-  }
-
-  const prompt = rawPrompt.trim();
-  if (prompt.length < 8 || prompt.length > 1800) {
-    throw new Error("Describe the visual in 8 to 1,800 characters.");
   }
 
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
@@ -255,6 +265,7 @@ export async function generateCloudflareImage(rawPrompt: string): Promise<{ buff
     throw new Error("The generated image was empty or exceeded the 12 MB response limit.");
   }
 
+  await writeBufferCache("ai-image", cacheKeyValue, buffer);
   const imageId = await saveGeneratedImage(buffer);
   return { buffer, imageId };
 }

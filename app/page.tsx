@@ -5,6 +5,7 @@ import DocumentReader, { type GeneratedScene } from "@/components/DocumentReader
 import FreeMediaLibrary, { type FreeMediaAsset } from "@/components/FreeMediaLibrary";
 import LectureBeautifierWorkspace from "@/components/LectureBeautifierWorkspace";
 import { buildProjectSrt, buildProjectVtt, buildSceneChapters } from "@/lib/subtitles";
+import { STYLE_PRESETS } from "@/lib/style-presets";
 import {
   AudioLines, Captions, ChevronDown, ChevronRight, CircleHelp, Clapperboard,
   Clock3, Copy, Download, FileAudio, FileImage, Film, FolderOpen, Grid2X2,
@@ -26,6 +27,8 @@ type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
+type VisualCueKind = "highlight" | "arrow" | "zoom" | "fade_in" | "underline";
+type VisualCue = { type: VisualCueKind; target: string; startWord?: number; endWord?: number; startMs?: number; endMs?: number };
 
 type SceneLayerAnimation = "none" | "fade" | "slide" | "zoom";
 
@@ -84,6 +87,7 @@ type Scene = {
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
   wordTimings?: Array<{ w: string; startMs: number; endMs: number }>;
+  visualCues?: VisualCue[];
   terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
   sourceRef?: string;
   layers?: SceneLayer[];
@@ -238,6 +242,20 @@ const VISUAL_STYLES: VisualStyle[] = [
 function schemeForScientific(kind: Scene["kind"]): Scene["background"] {
   return kind === "diagram" ? "light" : kind === "image" || kind === "video" ? "paper" : "light";
 }
+
+// JSON style presets (config/styles/*.json): same files the CLI and API use.
+const JSON_STYLE_PRESETS: VisualStyle[] = STYLE_PRESETS.map((preset) => ({
+  key: preset.key,
+  name: preset.name,
+  hint: preset.description,
+  swatch: preset.accentColor,
+  backgroundFor: (scene) => (preset.backgroundFor[scene.kind] ?? "navy") as Scene["background"],
+  accentColor: preset.accentColor,
+  transitionFor: () => preset.transition,
+  mediaMotion: preset.mediaMotion
+}));
+
+const ALL_VISUAL_STYLES: VisualStyle[] = [...VISUAL_STYLES, ...JSON_STYLE_PRESETS];
 
 const VOICE_OPTIONS = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
@@ -2908,7 +2926,7 @@ export default function Home() {
             <div style={{ marginBottom: 14 }}>
               <strong style={{ fontSize: 12 }}>Visual styles — restyle the whole video at once</strong>
               <div className="templates-grid" style={{ marginTop: 8 }}>
-                {VISUAL_STYLES.map((style) => (
+                {ALL_VISUAL_STYLES.map((style) => (
                   <div key={style.key} className="template-card">
                     <div className="template-swatch" style={{ borderColor: style.accentColor }}>
                       <span style={{ color: style.accentColor }}>{style.key.toUpperCase().slice(0, 14)}</span>

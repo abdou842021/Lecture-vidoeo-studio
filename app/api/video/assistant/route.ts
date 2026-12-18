@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { generateWithFallback } from "@/lib/ai-provider";
+import { countNarrationWords, normalizeVisualCues } from "@/lib/visual-cues";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
       transition: String(s.transition || "fade"),
       accentColor: typeof s.accentColor === "string" ? s.accentColor : undefined,
       mediaMotion: typeof s.mediaMotion === "string" ? s.mediaMotion : undefined,
+      visualCues: Array.isArray(s.visualCues) ? s.visualCues : undefined,
       hasMedia: Boolean(s.assetUrl),
       hasVoice: Boolean(s.ttsAudioUrl || s.ttsAudioId)
     }));
@@ -56,7 +58,7 @@ export async function POST(request: NextRequest) {
         "explanation (clear summary of what you recommend changing), " +
         "scope ('scene' if only modifying/splitting the selected scene, or 'project' if reordering/improving multiple scenes), " +
         "proposedScenes (array of the COMPLETE updated scene list preserving existing IDs where unchanged, and assigning new unique numeric IDs if splitting/adding scenes). " +
-        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix|quiz|vocabulary), duration (mm:ss), visualText, description, background (navy|blue|light|dark|paper|teal|purple|board), transition (fade|slide|zoom|wipe|none), and preserve accentColor (hex like #dc2626) and mediaMotion (none|zoom-in|zoom-out|pan-left|pan-right|float) when present in the current scenes.",
+        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Preserve or update visualCues (word-timed cues: {type: highlight|arrow|zoom|fade_in|underline, target, startWord, endWord}) so they match the updated description words. Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix|quiz|vocabulary), duration (mm:ss), visualText, description, background (navy|blue|light|dark|paper|teal|purple|board), transition (fade|slide|zoom|wipe|none), and preserve accentColor (hex like #dc2626) and mediaMotion (none|zoom-in|zoom-out|pan-left|pan-right|float) when present in the current scenes.",
       user:
         `Project: ${projectName}\nSelected scene ID: ${String(selectedSceneId ?? "")}\nUser instruction: ${instruction}\n\nCurrent scenes:\n${JSON.stringify(compactScenes)}`
     });
@@ -105,17 +107,23 @@ export async function POST(request: NextRequest) {
       const terms = Array.isArray(item?.terms)
         ? item.terms.slice(0, 6).map((t: any) => ({ term: String(typeof t === "string" ? t : t?.term || "").trim().slice(0, 80), ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}), ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}) })).filter((t: any) => t.term)
         : (Array.isArray(orig?.terms) ? orig.terms : undefined);
+      const updatedDescription = String(item?.description ?? orig?.description ?? "");
+      const cueWordCount = countNarrationWords(updatedDescription);
+      const visualCues = Array.isArray(item?.visualCues)
+        ? normalizeVisualCues(item.visualCues, cueWordCount)
+        : (Array.isArray(orig?.visualCues) ? normalizeVisualCues(orig.visualCues, cueWordCount) : undefined);
 
       return {
         ...(orig ?? {}),
         ...(terms?.length ? { terms } : {}),
+        ...(visualCues?.length ? { visualCues } : {}),
         id,
         title: String(item?.title || orig?.title || `Scene ${idx + 1}`).slice(0, 200),
         kind,
         ...(diagramType ? { diagramType } : {}),
         duration,
         visualText: String(item?.visualText ?? orig?.visualText ?? "").slice(0, 1500),
-        description: String(item?.description ?? orig?.description ?? "").slice(0, 4000),
+        description: updatedDescription.slice(0, 4000),
         background,
         transition,
         ...(accentColor ? { accentColor } : {}),

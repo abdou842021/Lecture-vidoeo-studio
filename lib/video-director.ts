@@ -4,6 +4,7 @@ import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
 import { generateSceneVideoClip, isVideoGenConfigured } from "@/lib/video-gen";
 import { synthesizeSpeech } from "@/lib/tts";
+import { buildAutoCues, countNarrationWords, normalizeVisualCues, type VisualCue } from "./visual-cues.ts";
 
 export type ProducedSceneKind = "title" | "text" | "diagram" | "image" | "video" | "caption";
 export type ProducedSceneLayout =
@@ -46,6 +47,7 @@ export type ProducedScene = {
   ttsVoice?: string;
   audioDurationSec?: number;
   captions?: TtsCaptionCue[];
+  visualCues?: VisualCue[];
   /** Source sentence(s) this scene teaches, for coverage review in the editor. */
   sourceRef?: string;
 };
@@ -210,7 +212,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('video' for concrete real-world actions/examples that benefit from motion, otherwise 'image'), " +
     "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
-    "transition (one of: fade, slide, zoom, wipe, none). " +
+    "transition (one of: fade, slide, zoom, wipe, none), " +
+    "visualCues (optional, up to 4 per scene: array of {type: highlight|arrow|zoom|fade_in|underline, target: title|subtitle|bullet:0|bullet:1|bullet:2|term:0|term:1|term:2|media, startWord: 0-based index, endWord: 0-based index} — word indices into THIS scene's description, timed to the exact spoken word(s) being explained; highlight key terms/numbers, underline rules/formulas, zoom the media or result, arrow to point at the key element; never add a cue unrelated to a spoken word). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
     " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
 
@@ -368,6 +371,20 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     const mediaQuery = String(raw.mediaQuery || title).trim().slice(0, 100);
     const imagePrompt = typeof raw.imagePrompt === "string" ? raw.imagePrompt.trim().slice(0, 800) : undefined;
     const preferredMedia: "image" | "video" = raw.preferredMedia === "video" || kind === "video" ? "video" : "image";
+    const narrationWordCount = countNarrationWords(description);
+    const explicitCues = normalizeVisualCues(raw.visualCues, narrationWordCount);
+    const visualCues = explicitCues.length
+      ? explicitCues
+      : normalizeVisualCues(
+          buildAutoCues({
+            narration: description,
+            title,
+            bullets: bullets ?? [],
+            terms: terms?.length ? terms : undefined,
+            diagramType
+          }),
+          narrationWordCount
+        );
 
     return {
       id: baseId + idx,
@@ -379,6 +396,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       ...(terms?.length ? { terms } : {}),
       visualText,
       ...(bullets?.length ? { bullets } : {}),
+      ...(visualCues.length ? { visualCues } : {}),
       description,
       background: bg,
       transition: styledTransition,

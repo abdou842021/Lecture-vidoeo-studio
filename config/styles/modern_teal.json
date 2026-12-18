@@ -1,0 +1,21 @@
+{
+  "key": "modern_teal",
+  "name": "Modern Teal",
+  "description": "Clean contemporary course look: bright teal/white scenes, slide transitions, gentle zoom-in media.",
+  "backgroundFor": {
+    "title": "teal",
+    "text": "light",
+    "diagram": "light",
+    "image": "teal",
+    "video": "teal",
+    "caption": "teal",
+    "audio": "light"
+  },
+  "accentColor": "#0f766e",
+  "transition": "slide",
+  "mediaMotion": "zoom-in",
+  "fontScale": "md",
+  "captionStyle": "big",
+  "captionPosition": "bottom",
+  "captionSize": "md"
+}

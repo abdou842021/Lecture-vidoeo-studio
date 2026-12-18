@@ -47,4 +47,6 @@ Render a project JSON file via CLI:
 npm run video:render:lecture -- ./my-lecture.json ./output/full-lecture.mp4
 ```
 
+Stage-by-stage rendering (`--stage planner|tts|images|compose`), JSON style presets (`config/styles/`), word-anchored visual cues and the hash cache are documented in `video-engine/remotion/LONG-LECTURE-RENDERING.md`.
+
 For a Render/cloud native Node service, install FFmpeg using the root-level `apt.txt`, use `npm install && npx remotion browser ensure && npm run build` as the build command, and `npm start` as the start command.

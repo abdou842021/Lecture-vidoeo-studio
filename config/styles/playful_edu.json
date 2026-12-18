@@ -1,0 +1,21 @@
+{
+  "key": "playful_edu",
+  "name": "Playful Edu",
+  "description": "Friendly classroom energy: soft paper/light scenes, pink accents, bouncy zooms and floating media.",
+  "backgroundFor": {
+    "title": "paper",
+    "text": "light",
+    "diagram": "paper",
+    "image": "light",
+    "video": "light",
+    "caption": "paper",
+    "audio": "light"
+  },
+  "accentColor": "#ec4899",
+  "transition": "zoom",
+  "mediaMotion": "float",
+  "fontScale": "lg",
+  "captionStyle": "big",
+  "captionPosition": "bottom",
+  "captionSize": "md"
+}

@@ -6,7 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
+import { getStylePreset } from "@/lib/style-presets";
 import { buildCuesFromWordTimings } from "@/lib/subtitles";
+import { buildAutoCues, cleanWordTimings, countNarrationWords, normalizeVisualCues } from "@/lib/visual-cues";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 
@@ -115,6 +117,11 @@ export function validateProjectPayload(project: Record<string, any>) {
   if (project.schemaVersion !== 1 || !Array.isArray(project.scenes) || project.scenes.length < 1 || project.scenes.length > 120) {
     throw new Error("The project must contain between 1 and 120 scenes and use schemaVersion 1.");
   }
+  if (project.stylePreset !== undefined) {
+    const preset = getStylePreset(project.stylePreset);
+    if (!preset) throw new Error("Unsupported style preset. Use one of the presets in config/styles (modern_teal, dark_pro, playful_edu).");
+    project.stylePreset = preset.key;
+  }
 
   let totalSeconds = 0;
   const sceneIds = new Set<number>();
@@ -178,6 +185,36 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (scene.generatedImageId !== undefined && !isValidAssetId(scene.generatedImageId)) {
       throw new Error("Invalid generated image reference on scene " + String(scene.title) + ".");
     }
+    if (Array.isArray(scene.wordTimings) && scene.wordTimings.length) {
+      const cleanedTimings = cleanWordTimings(scene.wordTimings).slice(0, 4000);
+      if (cleanedTimings.length) scene.wordTimings = cleanedTimings;
+      else delete scene.wordTimings;
+    } else {
+      delete scene.wordTimings;
+    }
+
+    // Word-anchored visual cues: normalize planner/LLM output, else derive
+    // deterministic auto cues from the narration (spoken title/terms/bullet).
+    const narrationForCues = typeof scene.description === "string" && scene.description.trim()
+      ? scene.description
+      : typeof scene.narration === "string" ? scene.narration : "";
+    const cueWordCount = countNarrationWords(narrationForCues);
+    const normalizedCues = normalizeVisualCues(scene.visualCues, cueWordCount);
+    const resolvedCues = normalizedCues.length
+      ? normalizedCues
+      : normalizeVisualCues(
+          buildAutoCues({
+            narration: narrationForCues,
+            title: typeof scene.title === "string" ? scene.title : undefined,
+            bullets: Array.isArray(scene.bullets) ? scene.bullets.map(String) : undefined,
+            terms: Array.isArray(scene.terms) ? scene.terms.filter((t: any) => t && typeof t.term === "string") : undefined,
+            diagramType: typeof scene.diagramType === "string" ? scene.diagramType : undefined
+          }),
+          cueWordCount
+        );
+    if (resolvedCues.length) scene.visualCues = resolvedCues;
+    else delete scene.visualCues;
+
     if (Array.isArray(scene.captions) && scene.captions.length) {
       scene.captions = scene.captions
         .slice(0, 120)

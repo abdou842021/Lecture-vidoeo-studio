@@ -22,6 +22,47 @@ npm run video:render:lecture -- ./my-lecture.json ./output/full-lecture.mp4
 
 The output is a single MP4 containing every scene in project order. The segment size is a memory-management boundary, not a limit on total lecture duration. A long lecture may create many temporary segments before the final join.
 
+## Staged, deterministic pipeline
+
+The renderer also supports the stage-by-stage workflow from the AI lecture engine. Stages are resumable and cache-friendly; state lives in a plan file (`<project>.plan.json` by default):
+
+```bash
+# 1. Planner: resolve style presets, auto visual cues and word timings -> plan JSON
+node video-engine/render-long-lecture.mjs ./my-lecture.json --stage planner
+
+# 2. TTS: synthesize only scenes that still lack audio (through a running studio server)
+node video-engine/render-long-lecture.mjs ./my-lecture.json --stage tts --server http://localhost:3000
+
+# 3. Images: attach suitable stock media + vocabulary term images to the plan
+node video-engine/render-long-lecture.mjs ./my-lecture.json --stage images --server http://localhost:3000
+
+# 4. Compose: render the prepared plan to MP4
+node video-engine/render-long-lecture.mjs ./my-lecture.json ./output/full-lecture.mp4 --stage compose
+```
+
+- `--stage planner|tts|images|compose` (alias `plan`); omit to run the whole pipeline in one go.
+- `--plan <file>` overrides the plan/state file; `--out <file>` overrides the MP4 (or plan file for the planner); `--server <url>` points the `tts`/`images` stages at a studio server (`STUDIO_API_URL` also works; default `http://localhost:3000`).
+- `tts` saves generated audio under `public/render-assets/<slug>/` and fills `audioSrc`, `audioDurationSec`, `captions`, `ttsVoice`.
+- `images` attaches stock media to scenes without `assetUrl` and per-term pictures to `vocabulary` scenes (keeping the per-scene suitability rule: matching video for motion scenes, images otherwise).
+- JSON style presets live in `config/styles/*.json` (`modern_teal`, `dark_pro`, `playful_edu`) and are mirrored in the editor style list. Set `"stylePreset": "modern_teal"` on the project to restyle backgrounds, accents, transitions, media motion and captions consistently.
+
+### Word-anchored visual cues
+
+Scenes can contain an optional `visualCues` array (up to 6):
+
+```json
+{ "type": "highlight", "target": "term:0", "startWord": 1, "endWord": 1 }
+```
+
+- `type`: `highlight` | `arrow` | `zoom` | `fade_in` | `underline`
+- `target`: `title`, `subtitle`, `media`, `bullet:<index>`, `term:<index>`, or any on-screen phrase (matched against element text)
+- `startWord` / `endWord`: 0-based indices into the scene's spoken words (`description`), resolved against real `wordTimings` when present, otherwise caption-derived timings, otherwise estimated evenly across the scene. Explicit `startMs`/`endMs` are also accepted.
+- If a scene has no `visualCues`, the planner and API automatically derive 1–2 deterministic cues from spoken title/bullet/term words so every scene still gets beat-synced emphasis.
+
+### Hash cache
+
+TTS audio and AI-generated images are cached on disk by a SHA-256 key over normalized inputs (text + voice + rate + pitch for speech; prompt + model + size for images). Cache root is `RENDER_CACHE_DIR`, else Vercel's temp dir, else `data/cache` (git-ignored). Delete that directory to force fresh synthesis. Stock media search is not cached so suitability can be re-evaluated.
+
 ## Important behaviour and limits
 
 - Scene durations are read from each scene's `mm:ss` value. Total duration is calculated from the complete scene list; the composition is no longer locked to the three starter scenes.

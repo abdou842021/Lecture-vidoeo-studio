@@ -1,0 +1,21 @@
+{
+  "key": "dark_pro",
+  "name": "Dark Pro",
+  "description": "Premium dark presentation: deep navy/dark surfaces, amber accents, cinematic fades and slow zoom-out.",
+  "backgroundFor": {
+    "title": "navy",
+    "text": "dark",
+    "diagram": "dark",
+    "image": "dark",
+    "video": "dark",
+    "caption": "navy",
+    "audio": "dark"
+  },
+  "accentColor": "#f2bd68",
+  "transition": "fade",
+  "mediaMotion": "zoom-out",
+  "fontScale": "md",
+  "captionStyle": "big",
+  "captionPosition": "bottom",
+  "captionSize": "md"
+}

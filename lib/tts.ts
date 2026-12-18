@@ -6,6 +6,7 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import type { TtsCaptionCue } from "@/lib/asset-store";
+import { cacheKey, readBufferCache, readJsonCache, writeBufferCache, writeJsonCache } from "./cache.ts";
 
 export type TtsVoiceOption = {
   id: string;
@@ -806,7 +807,7 @@ async function synthesizeViaGoogleTranslate(
   }
 }
 
-async function synthesizeSpeechOnce(options: {
+async function synthesizeSpeechUncached(options: {
   text: string;
   voice?: string;
   rate?: string;
@@ -948,7 +949,47 @@ function makeSilentWav(seconds: number): Buffer {
   return buf;
 }
 
-type SynthResult = Awaited<ReturnType<typeof synthesizeSpeechOnce>>;
+type SynthResult = Awaited<ReturnType<typeof synthesizeSpeechUncached>>;
+type CachedTtsMeta = Omit<SynthResult, "audio">;
+
+// Same text + voice + rate + pitch always maps to the same hash, so reruns
+// reuse the cached audio/metadata instead of calling TTS again.
+export async function synthesizeSpeechOnce(options: {
+  text: string;
+  voice?: string;
+  rate?: string;
+  pitch?: string;
+}): Promise<SynthResult> {
+  const text = normalizeSpokenText(options.text);
+  if (!text) throw new Error("Narration text is empty.");
+  const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch)
+    ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`)
+    : "+0Hz";
+  const key = cacheKey({
+    namespace: "tts",
+    text,
+    voice: options.voice || "auto",
+    rate: normalizeRate(options.rate),
+    pitch
+  });
+  const meta = await readJsonCache<CachedTtsMeta>("tts-meta", key);
+  if (meta && typeof meta.voice === "string" && Number.isFinite(meta.durationSeconds) && Array.isArray(meta.captions)) {
+    const audio = await readBufferCache("tts-audio", key);
+    if (audio && audio.byteLength > 0) return { audio, ...meta };
+  }
+  const result = await synthesizeSpeechUncached(options);
+  await Promise.all([
+    writeBufferCache("tts-audio", key, result.audio),
+    writeJsonCache("tts-meta", key, {
+      voice: result.voice,
+      durationSeconds: result.durationSeconds,
+      captions: result.captions,
+      engine: result.engine,
+      mimeType: result.mimeType
+    } satisfies CachedTtsMeta)
+  ]);
+  return result;
+}
 
 // Public entry point: honors [pause: Xs] tags by synthesizing each text
 // segment separately and merging with real inserted silence when possible

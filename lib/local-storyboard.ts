@@ -7,6 +7,8 @@
  * AI planning path is used unchanged.
  */
 
+import { buildAutoCues, type VisualCue } from "./visual-cues.ts";
+
 export type LocalStoryboardScene = {
   title: string;
   duration: string;
@@ -14,6 +16,7 @@ export type LocalStoryboardScene = {
   layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist" | "split-media";
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
   terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
+  visualCues?: VisualCue[];
   visualText: string;
   description: string;
   bullets: string[];
@@ -475,6 +478,15 @@ export function buildLocalStoryboard(
               : "split-media";
 
     const backgroundFor = isFirst ? "navy" : isComparison ? "purple" : isTimeline ? "teal" : isDefinitionLoose ? "paper" : isExample ? "teal" : isDiagram ? backgrounds[index % 3] : isLast ? "dark" : backgrounds[index % backgrounds.length];
+    const sceneBullets = quizBullets ?? (diagramTypeFor === "vocabulary" ? vocabMatches.slice(0, 6).map((t) => `${t.term}: ${t.meaning}`) : bullets);
+    const sceneTerms = diagramTypeFor === "vocabulary" ? vocabMatches.slice(0, 6) : undefined;
+    const visualCues = buildAutoCues({
+      narration: description,
+      title,
+      bullets: sceneBullets,
+      terms: sceneTerms,
+      diagramType: diagramTypeFor
+    });
 
     return {
       title,
@@ -484,8 +496,9 @@ export function buildLocalStoryboard(
       ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
       visualText: isQuestion ? clip(firstSentence, 120) : segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
       description,
-      bullets: quizBullets ?? (diagramTypeFor === "vocabulary" ? vocabMatches.slice(0, 6).map((t) => `${t.term}: ${t.meaning}`) : bullets),
-      ...(diagramTypeFor === "vocabulary" ? { terms: vocabMatches.slice(0, 6) } : {}),
+      bullets: sceneBullets,
+      ...(sceneTerms ? { terms: sceneTerms } : {}),
+      ...(visualCues.length ? { visualCues } : {}),
       background: backgroundFor,
       transition: transitions[index % transitions.length],
       mediaQuery: mediaQueryFor(title, firstSentence),

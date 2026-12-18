@@ -83,7 +83,9 @@ export async function POST(request: NextRequest) {
         showCaptions: typeof raw?.showCaptions === "boolean" ? raw.showCaptions : undefined,
         captionStyle: ["pill", "big"].includes(raw?.captionStyle) ? raw.captionStyle : undefined,
         mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(raw?.mediaMotion) ? raw.mediaMotion : undefined,
-        preferredMedia: raw?.preferredMedia === "video" ? "video" : undefined
+        preferredMedia: raw?.preferredMedia === "video" ? "video" : undefined,
+        visualCues: Array.isArray(raw?.visualCues) ? raw.visualCues : undefined,
+        wordTimings: Array.isArray(raw?.wordTimings) ? raw.wordTimings : undefined
       }));
 
       for (const scene of scenes) {
@@ -163,6 +165,7 @@ export async function POST(request: NextRequest) {
       name: projectName,
       mode: "bridge",
       showCaptions: body?.showCaptions !== false,
+      ...(typeof body?.stylePreset === "string" && body.stylePreset.trim() ? { stylePreset: body.stylePreset.trim() } : {}),
       scenes
     };
     validateProjectPayload(projectPayload);
