@@ -552,8 +552,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
   }
 
   const autoMedia = options.autoMedia !== false;
-  const useAiImages = Boolean(options.useAiImages) && isCloudflareImageConfigured();
-  if (options.useAiImages && !isCloudflareImageConfigured()) {
+  const useAiImages = options.useAiImages !== false && isCloudflareImageConfigured();
+  if (options.useAiImages === true && !isCloudflareImageConfigured()) {
     warnings.push("Cloudflare Workers AI is not configured; using free stock media instead.");
   }
 
@@ -570,9 +570,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           if (!mediaDeadlineWarned) { mediaDeadlineWarned = true; warnings.push("Media matching stopped at the time budget; remaining scenes keep their programmatic visuals."); }
           return;
         }
-        const generateAiImage = async () => {
-          if (!scene.imagePrompt) return;
-          const generated = await generateCloudflareImage(scene.imagePrompt);
+        const generateAiImage = async (promptOverride?: string) => {
+          const prompt = (promptOverride || scene.imagePrompt || "").trim();
+          if (!prompt) return;
+          const generated = await generateCloudflareImage(prompt);
           scene.kind = "image";
           // The draft-time motion was computed for the original kind; a
           // scene that only becomes media now still needs the styled motion
@@ -593,9 +594,15 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           if (scene.diagramType === "vocabulary" && Array.isArray(scene.terms) && autoMedia) {
             for (const term of scene.terms) {
               if (term.imageUrl) continue;
-              const termQuery = /[\u0600-\u06FF]/.test(term.term) ? scene.mediaQuery : term.term;
+              const termQuery = /[\u0600-\u06FF]/.test(term.term) ? (scene.mediaQuery || term.term) : term.term;
               const m = await findBestStockMedia({ query: termQuery, preferredKind: "image", usedUrls });
               if (m) term.imageUrl = m.mediaUrl;
+              if (!term.imageUrl && useAiImages) {
+                try {
+                  const gen = await generateCloudflareImage(term.term);
+                  term.imageUrl = `/api/media/generated/${gen.imageId}`;
+                } catch { /* keep the letter tile fallback */ }
+              }
             }
           }
           if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
@@ -604,10 +611,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           return;
         }
 
-        // Stock first: ready-made free media (Unsplash/Pixabay/Pexels when
-        // configured, Wikimedia Commons/Openverse keyless) costs no image
-        // generation quota. Cloudflare AI images are generated only when no
-        // suitable stock asset was found for the scene.
+        // Per-scene suitability (owner rule: no fixed priority — the best
+        // source for THIS scene's meaning wins):
+        //  1) fitting free stock (motion scenes want real footage),
+        //  2) generated visual (video clip for motion scenes, AI image
+        //     otherwise) when stock is absent/unfitting,
+        //  3) non-fitting-kind stock as last media fallback.
         let matched = null;
         if (autoMedia && scene.mediaQuery) {
           matched = await findBestStockMedia({
@@ -616,12 +625,11 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
             usedUrls
           });
         }
-        if (matched) {
+        const attachMatched = () => {
+          if (!matched) return false;
           scene.kind = matched.kind;
           if (!scene.mediaMotion) scene.mediaMotion = mediaMotionForIndex(index);
-          if (scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist") {
-            // Keep layout but allow background/split media
-          } else {
+          if (!(scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist")) {
             scene.layout = "split-media";
           }
           scene.assetName = matched.title;
@@ -631,7 +639,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           scene.assetLicense = matched.license;
           scene.assetLicenseUrl = matched.licenseUrl;
           scene.assetAuthor = matched.author;
-          return;
+          return true;
+        };
+        if (matched && (scene.preferredMedia !== "video" || matched.kind === "video")) {
+          if (attachMatched()) return;
         }
         // Moving stock exhausted: for video-preferred scenes, an optional
         // text-to-video clip (env-gated) beats a still AI image.
@@ -648,9 +659,19 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
             return;
           }
         }
-        if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
-          await generateAiImage();
+        if (useAiImages && scene.preferredMedia !== "video") {
+          const aiPrompt = scene.imagePrompt || `${scene.title}. ${scene.visualText}`.trim();
+          if (aiPrompt) {
+            try {
+              await generateAiImage(aiPrompt);
+              if (scene.assetUrl) {
+                if (!(scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist")) scene.layout = "split-media";
+                return;
+              }
+            } catch { /* fall through to last-resort stock */ }
+          }
         }
+        attachMatched();
       } catch (err) {
         warnings.push(`Media matching skipped for "${scene.title}": ${err instanceof Error ? err.message : "unavailable"}`);
       }

@@ -3,7 +3,7 @@ import { saveTtsAudio } from "@/lib/asset-store";
 import { recordBridgeEvent } from "@/lib/bridge-audit";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { listBridgeProjects, saveBridgeProject } from "@/lib/bridge-store";
-import { findBestStockMedia } from "@/lib/media-matcher";
+import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
 import { validateProjectPayload } from "@/lib/render-jobs";
 import { synthesizeSpeech } from "@/lib/tts";
 import { produceVideoFromPromptOrLecture } from "@/lib/video-director";
@@ -108,6 +108,16 @@ export async function POST(request: NextRequest) {
             // Keep scene without media if lookup fails.
           }
         }
+        // Per-scene suitability: no fitting stock → generated illustration.
+        if (!scene.assetUrl && body?.useAiImages !== false && isCloudflareImageConfigured() && scene.kind !== "diagram") {
+          try {
+            const gen = await generateCloudflareImage(`${scene.title}. ${scene.visualText}`.trim());
+            scene.kind = "image";
+            scene.assetUrl = `/api/media/generated/${gen.imageId}`;
+            scene.assetName = `${scene.title} (AI)`;
+            scene.assetProvider = "Cloudflare Workers AI";
+          } catch { /* keep programmatic visual */ }
+        }
         if (autoVoice && scene.description.trim()) {
           try {
             const tts = await synthesizeSpeech({ text: scene.description, voice: scene.narrationVoice || voice, rate: scene.narrationRate || rate, pitch: scene.narrationPitch || undefined });
@@ -137,7 +147,7 @@ export async function POST(request: NextRequest) {
         voice: typeof body?.voice === "string" ? body.voice : "auto",
         sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
         autoMedia: body?.autoMedia !== false,
-        useAiImages: Boolean(body?.useAiImages),
+        useAiImages: body?.useAiImages !== false,
         autoVoice: body?.autoVoice !== false
       });
       projectName = produced.projectName;

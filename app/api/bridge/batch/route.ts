@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
         voice: typeof item.voice === "string" ? item.voice : "auto",
         sceneCount: typeof item.sceneCount === "number" ? item.sceneCount : undefined,
         autoMedia: item.autoMedia !== false,
-        useAiImages: Boolean(item.useAiImages),
+        useAiImages: item.useAiImages !== false,
         autoVoice: item.autoVoice !== false
       });
       const payload = {

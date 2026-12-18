@@ -533,7 +533,7 @@ export default function Home() {
   const [directorMotionStyle, setDirectorMotionStyle] = useState("dynamic");
   const [directorScenesCount, setDirectorScenesCount] = useState(7);
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
-  const [directorUseAiImages, setDirectorUseAiImages] = useState(false);
+  const [directorUseAiImages, setDirectorUseAiImages] = useState(true);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
   const [directorBusy, setDirectorBusy] = useState(false);
   const [assistantInstruction, setAssistantInstruction] = useState("");
@@ -2433,7 +2433,7 @@ export default function Home() {
                       </div>
                     ) : diagramMode === "vocabulary" ? (
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%" }}>
-                        {(selected.terms?.length ? selected.terms : selectedBullets.map((b) => { const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim()); return { term: term || b, meaning: rest.join(": ").trim() || undefined }; })).slice(0, 6).map((t, i) => (
+                        {(selected.terms?.length ? selected.terms : selectedBullets.map((b): { term: string; meaning?: string; imageUrl?: string } => { const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim()); return { term: term || b, meaning: rest.join(": ").trim() || undefined }; })).slice(0, 6).map((t, i) => (
                           <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, padding: 0, overflow: "hidden", textAlign: "center" }}>
                             {t.imageUrl ? <img src={t.imageUrl} alt="" style={{ width: "100%", height: 56, objectFit: "cover", display: "block" }} /> : <div style={{ height: 56, display: "grid", placeItems: "center", fontSize: 24, fontWeight: 900, color: accent, background: accent + "22" }}>{t.term.trim().charAt(0).toUpperCase()}</div>}
                             <div style={{ padding: "5px 8px 7px" }}><strong>{t.term}</strong>{t.meaning ? <div style={{ fontSize: 11, opacity: 0.8 }}>{t.meaning}</div> : null}</div>
@@ -3232,7 +3232,7 @@ export default function Home() {
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
-              <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Use Cloudflare AI images only if no free stock photo is found (saves generation quota)</label>
+              <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Generate a bespoke AI illustration per scene first (falls back to free stock media when unavailable)</label>
             </div>
             <div className="director-actions">
               <button className="beautify-button" onClick={runAiDirector} disabled={directorBusy}>{directorBusy ? <LoaderCircle size={15} className="reader-spin" /> : <Sparkles size={15} />}{directorBusy ? "Producing complete video…" : "Generate complete video"}</button>

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   AbsoluteFill,
   Audio,
@@ -12,7 +12,7 @@ import {
   useVideoConfig
 } from "remotion";
 import { Gif } from "@remotion/gif";
-import type { EducationalVideoProps, SceneLayout, VideoScene } from "./types";
+import type { EducationalVideoProps, SceneLayout, VideoScene, VocabTerm } from "./types";
 
 const font = "'Noto Sans Arabic', Inter, Arial, sans-serif";
 
@@ -79,6 +79,7 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   mediaTransform
 }) => {
   const src = resolveRemotionSrc(scene.mediaSrc);
+  const [imgFailed, setImgFailed] = useState(false);
   if (!src) return null;
   if (scene.mediaType === "video") {
     return (
@@ -87,14 +88,20 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
       </Loop>
     );
   }
+  // A dead image URL must never abort the whole render: degrade to a
+  // tinted placeholder tile instead of throwing on load failure.
+  if (imgFailed) {
+    return <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg, #334155, #64748b)", display: "grid", placeItems: "center", color: "#ffffff", fontSize: 44, fontWeight: 900 }}>{scene.title.trim().charAt(0).toUpperCase()}</div>;
+  }
   // Animated GIFs must use Remotion's Gif (frame-synced); a plain Img
   // would freeze on the first, often dark, frame.
   if (/\.gif(\?.*)?$/i.test(src)) {
-    return <Gif src={src} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />;
+    return <Gif src={src} onError={() => setImgFailed(true)} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />;
   }
   return (
     <Img
       src={src}
+      onError={() => setImgFailed(true)}
       style={{
         width: "100%",
         height: "100%",
@@ -103,6 +110,15 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
       }}
     />
   );
+};
+
+const TermImage: React.FC<{ src: string; term: string; accent: string; height: number }> = ({ src, term, accent, height }) => {
+  const [failed, setFailed] = useState(false);
+  const resolved = resolveRemotionSrc(src);
+  if (failed || !resolved) {
+    return <div style={{ height, display: "grid", placeItems: "center", background: `${accent}26`, color: accent, fontSize: 46, fontWeight: 900 }}>{term.trim().charAt(0).toUpperCase()}</div>;
+  }
+  return <Img src={resolved} onError={() => setFailed(true)} style={{ width: "100%", height, objectFit: "cover", display: "block" }} />;
 };
 
 const darkenHex = (hex: string, factor = 0.68) => {
@@ -593,7 +609,7 @@ const DiagramBlock: React.FC<{
   if (mode === "vocabulary") {
     // Term cards: every entry carries its own picture (stock/generated),
     // falling back to a big initial tile when no image was attached.
-    const parsedTerms = (scene.terms?.length ? scene.terms : items.map((b) => {
+    const parsedTerms: VocabTerm[] = (scene.terms?.length ? scene.terms : items.map((b): VocabTerm => {
       const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim());
       return { term: term || b, meaning: rest.join(": ").trim() || undefined };
     })).slice(0, 6);
@@ -611,7 +627,7 @@ const DiagramBlock: React.FC<{
             }}
           >
             {t.imageUrl ? (
-              <Img src={resolveRemotionSrc(t.imageUrl)} style={{ width: "100%", height: portrait ? 118 : 96, objectFit: "cover", display: "block" }} />
+              <TermImage src={t.imageUrl} term={t.term} accent={accent} height={portrait ? 118 : 96} />
             ) : (
               <div style={{ height: portrait ? 118 : 96, display: "grid", placeItems: "center", background: `${accent}26`, color: accent, fontSize: 46, fontWeight: 900 }}>{t.term.trim().charAt(0).toUpperCase()}</div>
             )}
