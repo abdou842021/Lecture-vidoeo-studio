@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireBridgeAuth } from "@/lib/bridge-auth";
 import { lectureProviderOrder } from "@/lib/ai-provider";
-import { isCloudflareImageConfigured } from "@/lib/media-matcher";
+import { isCloudflareImageConfigured, isEmbeddingsConfigured } from "@/lib/media-matcher";
+import { isVideoGenConfigured } from "@/lib/video-gen";
 import { TTS_VOICES } from "@/lib/tts";
 
 export const runtime = "nodejs";
@@ -42,7 +43,9 @@ export async function GET(request: NextRequest) {
         // Bridge projects persist across serverless instances only when a
         // Blob store is connected (BLOB_READ_WRITE_TOKEN present).
         configured: Boolean(process.env.BLOB_READ_WRITE_TOKEN)
-      }
+      },
+      videoGen: { configured: isVideoGenConfigured() },
+      embeddingsRerank: { configured: isEmbeddingsConfigured() }
     },
     mediaProviders: {
       wikimediaCommons: true,

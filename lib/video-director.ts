@@ -2,6 +2,7 @@ import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStoryboard } from "@/lib/local-storyboard";
 import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
+import { generateSceneVideoClip, isVideoGenConfigured } from "@/lib/video-gen";
 import { synthesizeSpeech } from "@/lib/tts";
 
 export type ProducedSceneKind = "title" | "text" | "diagram" | "image" | "video" | "caption";
@@ -608,6 +609,21 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           scene.assetLicenseUrl = matched.licenseUrl;
           scene.assetAuthor = matched.author;
           return;
+        }
+        // Moving stock exhausted: for video-preferred scenes, an optional
+        // text-to-video clip (env-gated) beats a still AI image.
+        if (scene.preferredMedia === "video" && isVideoGenConfigured()) {
+          const clip = await generateSceneVideoClip(scene.imagePrompt || scene.mediaQuery || scene.title);
+          if (clip) {
+            scene.kind = "video";
+            if (!scene.mediaMotion) scene.mediaMotion = mediaMotionForIndex(index);
+            if (!(scene.layout === "hero-title" || scene.layout === "diagram-visual" || scene.layout === "recap-checklist")) {
+              scene.layout = "split-media";
+            }
+            scene.assetName = "AI generated video clip";
+            scene.assetUrl = clip.url;
+            return;
+          }
         }
         if (useAiImages && scene.imagePrompt && scene.preferredMedia !== "video") {
           await generateAiImage();

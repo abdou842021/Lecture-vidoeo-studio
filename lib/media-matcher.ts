@@ -68,8 +68,60 @@ function scoreAsset(asset: MediaAsset, preferredKind: "image" | "video", tokens:
 
   if (asset.width && asset.height && asset.width >= asset.height) score += 12;
   if (asset.width && asset.width >= 1000) score += 8;
+  // Quality tie-break: prefer genuinely high-resolution sources when
+  // relevance scores are close (sharper on a 1080p canvas).
+  if (asset.width && asset.width >= 1920) score += 6;
+  if (asset.height && asset.height >= 1080) score += 4;
   score += relevanceScore(asset, tokens) * 30;
   return score;
+}
+
+// Optional semantic reranking when an OpenAI-compatible embeddings endpoint
+// is configured (EMBEDDINGS_API_URL + EMBEDDINGS_API_KEY or OPENAI_API_KEY).
+// Embeds the scene query and the top candidates' titles and reorders by
+// cosine similarity; any failure silently keeps the keyword order.
+function embeddingsConfig(): { url: string; key: string; model: string } | null {
+  const url = (process.env.EMBEDDINGS_API_URL || "").trim();
+  const key = (process.env.EMBEDDINGS_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+  if (!url || !key) return null;
+  return { url: url.replace(/\/+$/, ""), key, model: (process.env.EMBEDDINGS_MODEL || "text-embedding-3-small").trim() };
+}
+
+export function isEmbeddingsConfigured(): boolean {
+  return Boolean(embeddingsConfig());
+}
+
+async function rerankByEmbeddings(query: string, candidates: MediaAsset[]): Promise<MediaAsset[]> {
+  const cfg = embeddingsConfig();
+  if (!cfg || candidates.length < 2) return candidates;
+  try {
+    const head = candidates.slice(0, 10);
+    const tail = candidates.slice(10);
+    const texts = [query, ...head.map((c) => `${c.title} ${c.provider}`)];
+    const res = await fetch(`${cfg.url}/embeddings`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: cfg.model, input: texts }),
+      signal: AbortSignal.timeout(20_000)
+    });
+    if (!res.ok) return candidates;
+    const payload: any = await res.json().catch(() => null);
+    const embs = payload?.data?.map((d: any) => d?.embedding);
+    if (!Array.isArray(embs) || embs.length !== texts.length || !embs.every((e: any) => Array.isArray(e))) return candidates;
+    const sim = (a: number[], b: number[]) => {
+      let dist = 0;
+      for (let i = 0; i < Math.min(a.length, b.length); i += 1) { const diff = a[i] - b[i]; dist += diff * diff; }
+      return -dist;
+    };
+    const queryVec = embs[0] as number[];
+    const ranked = head
+      .map((c, i) => ({ c, s: sim(queryVec, embs[i + 1] as number[]) }))
+      .sort((x, y) => y.s - x.s)
+      .map((x) => x.c);
+    return [...ranked, ...tail];
+  } catch {
+    return candidates;
+  }
 }
 
 function pickCandidates(results: MediaAsset[], preferred: "image" | "video", query: string, usedUrls?: Set<string>): MediaAsset[] {
@@ -106,7 +158,7 @@ export async function findBestStockMedia(options: {
 
   const preferred = options.preferredKind ?? "image";
   const payload = await searchFreeMedia(query);
-  const candidates = pickCandidates(payload.results, preferred, query, options.usedUrls);
+  const candidates = await rerankByEmbeddings(query, pickCandidates(payload.results, preferred, query, options.usedUrls));
 
   if (candidates.length > 0) {
     const picked = candidates[0];
@@ -127,7 +179,7 @@ export async function findBestStockMedia(options: {
   if (words.length > 2) {
     const fallbackQuery = words.slice(0, 2).join(" ");
     const retry = await searchFreeMedia(fallbackQuery);
-    const retryCandidates = pickCandidates(retry.results, preferred, fallbackQuery, options.usedUrls);
+    const retryCandidates = await rerankByEmbeddings(fallbackQuery, pickCandidates(retry.results, preferred, fallbackQuery, options.usedUrls));
     if (retryCandidates.length > 0) {
       const picked = retryCandidates[0];
       options.usedUrls?.add(picked.mediaUrl);

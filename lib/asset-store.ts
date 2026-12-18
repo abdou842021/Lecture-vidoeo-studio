@@ -155,3 +155,23 @@ export async function readGeneratedImage(id: string): Promise<Buffer | null> {
     return blobGetBuffer(`images/${id}.png`);
   }
 }
+
+export async function saveGeneratedVideo(video: Buffer): Promise<string> {
+  const dir = path.join(cacheRoot(), "videos");
+  await fs.mkdir(dir, { recursive: true });
+  void pruneExpired(dir);
+  const id = randomUUID();
+  if (blobToken() && await blobPut(`videos/${id}.mp4`, video, "video/mp4")) return id;
+  await fs.writeFile(path.join(dir, `${id}.mp4`), video);
+  return id;
+}
+
+export async function readGeneratedVideo(id: string): Promise<Buffer | null> {
+  if (!isValidAssetId(id)) return null;
+  const dir = path.join(cacheRoot(), "videos");
+  try {
+    return await fs.readFile(path.join(dir, `${id}.mp4`));
+  } catch {
+    return blobGetBuffer(`videos/${id}.mp4`);
+  }
+}

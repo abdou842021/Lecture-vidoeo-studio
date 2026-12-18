@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "node --test tests/subtitles.test.ts tests/local-storyboard.test.ts tests/ai-rate-limit.test.ts",
+    "test": "node --test tests/subtitles.test.ts tests/local-storyboard.test.ts tests/ai-rate-limit.test.ts tests/tts-pause.test.ts",
     "start": "next start",
     "video:render:lecture": "node video-engine/render-long-lecture.mjs",
     "video:studio": "remotion studio video-engine/remotion/index.ts",

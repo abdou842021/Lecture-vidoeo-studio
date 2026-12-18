@@ -152,6 +152,27 @@ server.registerTool(
 );
 
 server.registerTool(
+  "studio_batch_create",
+  {
+    description: "Create up to 10 video projects in one batch (sequential). Each item takes prompt or lectureText like studio_create_video; returns per-item projectId/studioUrl or error.",
+    inputSchema: {
+      items: z.array(z.object({
+        prompt: z.string().optional(),
+        lectureText: z.string().optional(),
+        language: z.string().optional(),
+        voice: z.string().optional(),
+        sceneCount: z.number().int().min(4).max(20).optional(),
+        autoMedia: z.boolean().optional(),
+        useAiImages: z.boolean().optional(),
+        autoVoice: z.boolean().optional(),
+        showCaptions: z.boolean().optional()
+      })).min(1).max(10)
+    }
+  },
+  async ({ items }) => textResult(await bridgeFetch("/api/bridge/batch", { method: "POST", body: { items }, timeoutMs: 900_000 }))
+);
+
+server.registerTool(
   "studio_update_project",
   {
     description: "Update a saved project: rename, replace scenes (full render-validated replacement), toggle captions, change aspect ratio or music volume. Invalid payloads are rejected and nothing is stored.",

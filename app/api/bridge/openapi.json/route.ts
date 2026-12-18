@@ -103,6 +103,45 @@ export async function GET(request: NextRequest) {
           responses: { "201": { description: "Project created with studioUrl to preview/edit and projectId to render" } }
         }
       },
+      "/api/bridge/batch": {
+        post: {
+          operationId: "createVideoBatch",
+          summary: "Create up to 10 video projects in one batch (sequential; each item uses prompt or lectureText like createVideoProject)",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: {
+                    items: {
+                      type: "array",
+                      minItems: 1,
+                      maxItems: 10,
+                      items: {
+                        type: "object",
+                        properties: {
+                          prompt: { type: "string" },
+                          lectureText: { type: "string" },
+                          language: { type: "string", description: "auto, ar, en, or fr" },
+                          voice: { type: "string" },
+                          sceneCount: { type: "integer", minimum: 4, maximum: 20 },
+                          autoMedia: { type: "boolean", default: true },
+                          useAiImages: { type: "boolean", default: false },
+                          autoVoice: { type: "boolean", default: true },
+                          showCaptions: { type: "boolean", default: true }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Per-item results with projectId/studioUrl or error" } }
+        }
+      },
       "/api/bridge/render": {
         post: {
           operationId: "renderVideoProject",

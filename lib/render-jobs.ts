@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
+import { buildCuesFromWordTimings } from "@/lib/subtitles";
 
 export type RenderStatus = "queued" | "rendering" | "completed" | "failed" | "cancelled";
 
@@ -163,7 +164,7 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (scene.generatedImageId !== undefined && !isValidAssetId(scene.generatedImageId)) {
       throw new Error("Invalid generated image reference on scene " + String(scene.title) + ".");
     }
-    if (Array.isArray(scene.captions)) {
+    if (Array.isArray(scene.captions) && scene.captions.length) {
       scene.captions = scene.captions
         .slice(0, 120)
         .filter((cue: any) => Number.isFinite(cue?.startMs) && Number.isFinite(cue?.endMs) && typeof cue?.text === "string")
@@ -175,6 +176,12 @@ export function validateProjectPayload(project: Record<string, any>) {
             text: String(cue.text).slice(0, 240)
           };
         });
+    } else if (Array.isArray(scene.wordTimings) && scene.wordTimings.length) {
+      // Real Whisper word timings become the burned/exported cues (exact
+      // karaoke sync) when the scene has no TTS captions of its own.
+      const derived = buildCuesFromWordTimings(scene.wordTimings).slice(0, 120);
+      if (derived.length) scene.captions = derived;
+      else delete scene.captions;
     } else {
       delete scene.captions;
     }

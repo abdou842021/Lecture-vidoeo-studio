@@ -181,6 +181,50 @@ async function searchUnsplash(query: string): Promise<MediaAsset[]> {
   })).filter((item: MediaAsset) => item.thumbnailUrl && item.mediaUrl && item.sourceUrl);
 }
 
+export type MusicAsset = {
+  id: string;
+  provider: "Openverse";
+  title: string;
+  mediaUrl: string;
+  sourceUrl: string;
+  creator?: string;
+  license?: string;
+  licenseUrl?: string;
+  durationSec?: number;
+};
+
+const musicCache = new Map<string, { expiresAt: number; results: MusicAsset[] }>();
+
+// Free background music from Openverse Audio (CC-licensed, no key needed),
+// with license/creator attribution for the export credit line.
+export async function searchFreeMusic(rawQuery: string): Promise<{ results: MusicAsset[]; cachedForSeconds: number }> {
+  const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, 100);
+  if (query.length < 2) throw new Error("Enter at least two characters to search.");
+  const cacheKey = `music:${query.toLocaleLowerCase()}`;
+  const cached = musicCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return { results: cached.results, cachedForSeconds: 86400 };
+  const payload: any = await getJson(`https://api.openverse.org/v1/audio/?q=${encodeURIComponent(query)}&page_size=12`);
+  const results: MusicAsset[] = (Array.isArray(payload?.results) ? payload.results : [])
+    .map((item: any): MusicAsset | null => {
+      const mediaUrl = typeof item?.url === "string" ? item.url : "";
+      if (!/^https:\/\//i.test(mediaUrl)) return null;
+      return {
+        id: String(item?.id || mediaUrl),
+        provider: "Openverse",
+        title: typeof item?.title === "string" && item.title.trim() ? item.title.trim() : "Untitled track",
+        mediaUrl,
+        sourceUrl: typeof item?.foreign_landing_url === "string" ? item.foreign_landing_url : mediaUrl,
+        creator: typeof item?.creator === "string" ? item.creator : undefined,
+        license: [item?.license, item?.license_version].filter(Boolean).join(" ").trim() || undefined,
+        licenseUrl: typeof item?.license_url === "string" ? item.license_url : undefined,
+        durationSec: typeof item?.duration === "number" && item.duration > 0 ? item.duration : undefined
+      };
+    })
+    .filter((item: MusicAsset | null): item is MusicAsset => Boolean(item));
+  if (results.length) musicCache.set(cacheKey, { expiresAt: Date.now() + DAY, results });
+  return { results, cachedForSeconds: 86400 };
+}
+
 export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayload> {
   const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, 100);
   if (query.length < 2) {

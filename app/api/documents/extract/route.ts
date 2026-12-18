@@ -241,13 +241,14 @@ async function extractAudioFromVideo(buffer: Buffer, extension: string): Promise
   }
 }
 
-async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: string): Promise<string> {
+async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: string): Promise<{ text: string; words?: Array<{ w: string; startMs: number; endMs: number }> }> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("Groq transcription is not configured.");
   const form = new FormData();
   form.append("file", new Blob([buffer as unknown as BlobPart], { type: mimeType }), filename || "audio.wav");
   form.append("model", "whisper-large-v3-turbo");
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "word");
   const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -260,7 +261,15 @@ async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: st
   }
   const text = typeof payload?.text === "string" ? payload.text.trim() : "";
   if (!text) throw new Error("No speech was detected in this audio file.");
-  return text;
+  const rawWords = Array.isArray(payload?.words) ? payload.words : [];
+  const words = rawWords
+    .map((w: { word?: string; start?: number; end?: number }) => ({
+      w: String(w?.word || "").trim(),
+      startMs: Math.max(0, Math.round(Number(w?.start) * 1000)),
+      endMs: Math.max(0, Math.round(Number(w?.end) * 1000))
+    }))
+    .filter((w: { w: string; startMs: number; endMs: number }) => w.w && Number.isFinite(w.startMs) && Number.isFinite(w.endMs) && w.endMs >= w.startMs);
+  return { text, words: words.length ? words : undefined };
 }
 
 async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
@@ -309,6 +318,7 @@ export async function POST(request: NextRequest) {
     const extension = filename.split(".").pop()?.toLowerCase();
     const buffer = Buffer.from(await file.arrayBuffer());
     let text = "";
+    let wordTimings: Array<{ w: string; startMs: number; endMs: number }> | undefined;
     let pages: number | undefined;
     const warnings: string[] = [];
 
@@ -359,7 +369,9 @@ export async function POST(request: NextRequest) {
         audioName = filename.replace(/\.[^.]+$/, "") + ".wav";
       }
       if (process.env.GROQ_API_KEY) {
-        text = await transcribeWithGroq(audioBuffer, audioMime, audioName);
+        const transcribed = await transcribeWithGroq(audioBuffer, audioMime, audioName);
+        text = transcribed.text;
+        wordTimings = transcribed.words;
         warnings.push("Transcribed with Groq Whisper. Review the transcript for recognition errors before generating slides or video.");
       } else if (process.env.GEMINI_API_KEY) {
         text = await transcribeWithGemini(audioBuffer, audioMime);
@@ -380,7 +392,7 @@ export async function POST(request: NextRequest) {
     }
     if (!text) return NextResponse.json({ error: "The document contains no extractable text." }, { status: 422 });
 
-    return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, warnings });
+    return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, ...(wordTimings ? { wordTimings } : {}), warnings });
   } catch (error) {
     console.error("Document extraction failed:", error);
     const msg = error instanceof Error ? error.message : "The document could not be read.";

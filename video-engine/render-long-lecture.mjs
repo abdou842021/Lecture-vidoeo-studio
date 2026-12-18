@@ -28,6 +28,10 @@ const compositorTool = (name) => {
 };
 const FFMPEG = compositorTool("ffmpeg");
 const FFPROBE = compositorTool("ffprobe");
+// Optional render sharpness: RENDER_VIDEO_QUALITY=1..100 (Remotion quality,
+// roughly inverse CRF). Unset keeps Remotion defaults.
+const configuredQuality = Number(process.env.RENDER_VIDEO_QUALITY);
+const VIDEO_QUALITY = Number.isInteger(configuredQuality) && configuredQuality >= 1 && configuredQuality <= 100 ? configuredQuality : undefined;
 
 function parseDuration(value) {
   const match = /^(\d{1,4}):(\d{2})$/.exec(String(value ?? ""));
@@ -69,7 +73,26 @@ function toVideoScene(scene, index, showCaptions = true) {
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
     : 0;
   const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
-  const resolvedCaptions = captions?.length ? captions : (showCaptions && description.trim() ? [{ startMs: 0, endMs: Math.max(1200, Math.round((durationInFrames / FPS) * 1000)), text: description.trim().slice(0, 240) }] : captions);
+  const wordCues = (!captions?.length && Array.isArray(scene.wordTimings)) ? (() => {
+    const clean = scene.wordTimings
+      .filter((w) => w && typeof w.w === "string" && w.w.trim() && Number.isFinite(Number(w.startMs)) && Number.isFinite(Number(w.endMs)))
+      .map((w) => ({ w: w.w.trim(), startMs: Math.max(0, Number(w.startMs)), endMs: Math.max(0, Number(w.endMs)) }))
+      .sort((a, b) => a.startMs - b.startMs);
+    const cues = [];
+    let current = [];
+    const flush = () => {
+      if (!current.length) return;
+      cues.push({ startMs: current[0].startMs, endMs: Math.max(current[0].startMs + 1, current[current.length - 1].endMs), text: current.map((w) => w.w).join(" ") });
+      current = [];
+    };
+    for (const word of clean) {
+      if (current.length && (current.length >= 7 || word.endMs - current[0].startMs > 4000)) flush();
+      current.push(word);
+    }
+    flush();
+    return cues;
+  })() : undefined;
+  const resolvedCaptions = captions?.length ? captions : (wordCues?.length ? wordCues : (showCaptions && description.trim() ? [{ startMs: 0, endMs: Math.max(1200, Math.round((durationInFrames / FPS) * 1000)), text: description.trim().slice(0, 240) }] : captions));
   const mediaType = (() => {
     if (scene.kind === "audio" || !scene.assetUrl) return undefined;
     const src = String(scene.assetUrl).split(/[?#]/)[0].toLowerCase();
@@ -225,6 +248,7 @@ async function main() {
         serveUrl,
         codec: "h264",
         scale: qualityScale,
+        ...(VIDEO_QUALITY ? { quality: VIDEO_QUALITY } : {}),
         audioCodec: "aac",
         audioBitrate: "128k",
         outputLocation: chunkPath,

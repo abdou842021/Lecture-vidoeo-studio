@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import https from "node:https";
 import os from "node:os";
@@ -311,9 +312,27 @@ function concatWavBuffersAndMeasure(buffers: Buffer[]): { buffer: Buffer; durati
   };
 }
 
+// Prefer Remotion's bundled compositor binaries when present so TTS
+// normalization/pauses work on hosts without FFmpeg on PATH.
+function ffmpegBinary(): string {
+  if (process.platform === "win32") {
+    const candidate = path.join(process.cwd(), "node_modules", "@remotion", "compositor-win32-x64-msvc", "ffmpeg.exe");
+    try { if (existsSync(candidate)) return candidate; } catch { /* fall through to PATH */ }
+  }
+  return "ffmpeg";
+}
+
+function ffprobeBinary(): string {
+  if (process.platform === "win32") {
+    const candidate = path.join(process.cwd(), "node_modules", "@remotion", "compositor-win32-x64-msvc", "ffprobe.exe");
+    try { if (existsSync(candidate)) return candidate; } catch { /* fall through to PATH */ }
+  }
+  return "ffprobe";
+}
+
 function execFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile("ffmpeg", args, { timeout: 20_000 }, (err) => (err ? reject(err) : resolve()));
+    execFile(ffmpegBinary(), args, { timeout: 20_000 }, (err) => (err ? reject(err) : resolve()));
   });
 }
 
@@ -370,7 +389,7 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
     try {
       const probeOut = await new Promise<string>((resolve, reject) => {
         execFile(
-          "ffprobe",
+          ffprobeBinary(),
           ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", targetFile],
           { timeout: 8000 },
           (err, stdout) => (err ? reject(err) : resolve(stdout))
@@ -787,7 +806,7 @@ async function synthesizeViaGoogleTranslate(
   }
 }
 
-export async function synthesizeSpeech(options: {
+async function synthesizeSpeechOnce(options: {
   text: string;
   voice?: string;
   rate?: string;
@@ -878,6 +897,158 @@ export async function synthesizeSpeech(options: {
         `Voice generation failed (${parts.join("; ")}). Accept the Groq Orpheus terms (org admin) and choose a Groq voice with a valid GROQ_API_KEY, or run on a host where Edge TTS is reachable or espeak-ng is installed.`
       );
     }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+export type PauseSegment = { type: "text"; text: string } | { type: "pause"; seconds: number };
+
+// Parse director-style pause tags such as "[pause: 2s]" or "[pause: 500ms]"
+// (clamped to 0.1–10s) out of narration text. Pure and exported for tests.
+export function parsePauseTags(text: string): PauseSegment[] {
+  const out: PauseSegment[] = [];
+  const re = /\[pause:\s*(\d+(?:\.\d+)?)\s*(ms|s)?\]/gi;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  const pushText = (t: string) => {
+    const clean = t.trim();
+    if (clean) out.push({ type: "text", text: clean });
+  };
+  while ((match = re.exec(text)) !== null) {
+    pushText(text.slice(last, match.index));
+    const raw = Number(match[1]);
+    const seconds = match[2]?.toLowerCase() === "ms" ? raw / 1000 : raw;
+    out.push({ type: "pause", seconds: Math.min(10, Math.max(0.1, Number.isFinite(seconds) ? seconds : 0)) });
+    last = match.index + match[0].length;
+  }
+  pushText(text.slice(last));
+  return out;
+}
+
+function makeSilentWav(seconds: number): Buffer {
+  const rate = 44100;
+  const channels = 2;
+  const bytesPerFrame = channels * 2;
+  const dataSize = Math.round(seconds * rate) * bytesPerFrame;
+  const buf = Buffer.alloc(44 + dataSize); // zero-filled PCM16 = silence
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write("WAVE", 8, "ascii");
+  buf.write("fmt ", 12, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(channels, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * bytesPerFrame, 28);
+  buf.writeUInt16LE(bytesPerFrame, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataSize, 40);
+  return buf;
+}
+
+type SynthResult = Awaited<ReturnType<typeof synthesizeSpeechOnce>>;
+
+// Public entry point: honors [pause: Xs] tags by synthesizing each text
+// segment separately and merging with real inserted silence when possible
+// (WAV stitch or FFmpeg MP3 silence). Without FFmpeg the pause degrades to
+// a segment boundary and captions are rebuilt proportionally (no drift).
+export async function synthesizeSpeech(options: {
+  text: string;
+  voice?: string;
+  rate?: string;
+  pitch?: string;
+}): Promise<SynthResult> {
+  const segments = parsePauseTags(options.text || "");
+  if (!segments.some((s) => s.type === "pause")) return synthesizeSpeechOnce(options);
+  const textSegments = segments.filter((s): s is Extract<PauseSegment, { type: "text" }> => s.type === "text");
+  if (!textSegments.length) throw new Error("Narration text is empty.");
+
+  type Part =
+    | { kind: "audio"; result: SynthResult }
+    | { kind: "pause"; seconds: number };
+  const parts: Part[] = [];
+  for (const seg of segments) {
+    if (seg.type === "pause") parts.push({ kind: "pause", seconds: seg.seconds });
+    else parts.push({ kind: "audio", result: await synthesizeSpeechOnce({ ...options, text: seg.text }) });
+  }
+  const firstAudio = parts.find((p): p is Extract<Part, { kind: "audio" }> => p.kind === "audio");
+  if (!firstAudio) throw new Error("Narration text is empty.");
+  const allWav = parts.every((p) => p.kind === "pause" || p.result.mimeType === "audio/wav");
+  const allMp3 = parts.every((p) => p.kind === "pause" || p.result.mimeType === "audio/mpeg");
+  const plainText = textSegments.map((s) => s.text).join(" ");
+
+  // Mixed formats cannot be byte-stitched safely: fall back to one synth of
+  // the tag-stripped text (pauses become sentence boundaries only).
+  if (!allWav && !allMp3) {
+    return synthesizeSpeechOnce({ ...options, text: plainText });
+  }
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-pause-"));
+  try {
+    const files: string[] = [];
+    const insertedPause = new Map<number, boolean>();
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i];
+      if (part.kind === "pause") {
+        if (allWav) {
+          const sf = path.join(dir, `silence-${i}.wav`);
+          await fs.writeFile(sf, makeSilentWav(part.seconds));
+          files.push(sf);
+          insertedPause.set(i, true);
+        } else {
+          const sf = path.join(dir, `silence-${i}.mp3`);
+          try {
+            await execFfmpeg(["-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", String(part.seconds), "-codec:a", "libmp3lame", "-b:a", "128k", sf]);
+            files.push(sf);
+            insertedPause.set(i, true);
+          } catch {
+            insertedPause.set(i, false);
+          }
+        }
+        continue;
+      }
+      const ext = part.result.mimeType === "audio/wav" ? "wav" : "mp3";
+      const f = path.join(dir, `seg-${i}.${ext}`);
+      await fs.writeFile(f, part.result.audio);
+      files.push(f);
+    }
+
+    const loudInserted = parts.map((p, i) => (p.kind === "pause" ? insertedPause.get(i) === true : true));
+    const allPausesInserted = parts.every((p, i) => p.kind !== "pause" || loudInserted[i]);
+
+    const merged = await normalizeAndProbeFiles(files, allWav ? "wav" : "mp3");
+    const summedSeconds = parts.reduce((sum, p, i) => sum + (p.kind === "pause" ? (loudInserted[i] ? p.seconds : 0) : p.result.durationSeconds), 0);
+    const durationSeconds = Number(Math.max(1.5, merged.durationSeconds ?? summedSeconds).toFixed(2));
+
+    let captions: TtsCaptionCue[];
+    if (allPausesInserted) {
+      captions = [];
+      let offsetMs = 0;
+      for (let i = 0; i < parts.length; i += 1) {
+        const part = parts[i];
+        if (part.kind === "pause") {
+          offsetMs += Math.round(part.seconds * 1000);
+          continue;
+        }
+        for (const cue of part.result.captions) {
+          captions.push({ startMs: cue.startMs + offsetMs, endMs: cue.endMs + offsetMs, text: cue.text });
+        }
+        offsetMs += Math.round(part.result.durationSeconds * 1000);
+      }
+    } else {
+      captions = buildCaptionsFromTimings([], plainText, durationSeconds * 1000, merged.normalized ? 80 : 0);
+    }
+
+    return {
+      audio: merged.buffer,
+      voice: firstAudio.result.voice,
+      durationSeconds,
+      captions,
+      engine: firstAudio.result.engine,
+      mimeType: merged.mimeType
+    };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

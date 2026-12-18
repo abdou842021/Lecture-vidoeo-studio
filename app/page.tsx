@@ -83,6 +83,7 @@ type Scene = {
   audioFadeInSec?: number;
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
+  wordTimings?: Array<{ w: string; startMs: number; endMs: number }>;
   sourceRef?: string;
   layers?: SceneLayer[];
   captionPosition?: "bottom" | "top";
@@ -221,8 +222,20 @@ const VISUAL_STYLES: VisualStyle[] = [
   {
     key: "sticker-pop", name: "Sticker Pop", hint: "Neo-brutalist sticker cards on dotted cream paper, per-scene pastel colors", swatch: "#f9a8d4",
     backgroundFor: (scene) => (scene.kind === "image" || scene.kind === "video" ? "light" : "paper"), accentColor: "#ec4899", transitionFor: () => "zoom", mediaMotion: "float"
+  },
+  {
+    key: "sketch-note", name: "Sketch Note", hint: "Hand-drawn notebook feel: paper sheets, ink-slate accents, gentle pans", swatch: "#e8e3d3",
+    backgroundFor: (_scene, index) => (index % 2 === 0 ? "board" : "paper"), accentColor: "#334155", transitionFor: () => "slide", mediaMotion: "pan-left"
+  },
+  {
+    key: "scientific", name: "Scientific", hint: "Clean lab look: pale surfaces, precise teal accents, measured zooms", swatch: "#ccfbf1",
+    backgroundFor: (scene) => (scene.kind === "title" ? "light" : schemeForScientific(scene.kind)), accentColor: "#0f766e", transitionFor: () => "fade", mediaMotion: "zoom-in"
   }
 ];
+
+function schemeForScientific(kind: Scene["kind"]): Scene["background"] {
+  return kind === "diagram" ? "light" : kind === "image" || kind === "video" ? "paper" : "light";
+}
 
 const VOICE_OPTIONS = [
   { id: "auto", label: "Free Microsoft Edge Neural (Auto)" },
@@ -1883,8 +1896,18 @@ export default function Home() {
       });
       if (projectJson.length > 1_990_000) throw new Error("Embedded voice audio exceeds the render upload limit (2 MB). Remove some generated voices or render on a local/VPS host (see docs/deploy-vercel.md).");
       form.append("project", projectJson);
-      if (bgMusicFile) {
-        form.append("project-music", bgMusicFile, bgMusicFile.name);
+      let musicFileToSend = bgMusicFile;
+      if (!musicFileToSend && bgMusicUrl && /^https?:\/\//i.test(bgMusicUrl)) {
+        try {
+          const musicRes = await fetch(bgMusicUrl);
+          if (musicRes.ok) {
+            const blob = await musicRes.blob();
+            musicFileToSend = new File([blob], "background-music.mp3", { type: blob.type || "audio/mpeg" });
+          }
+        } catch { /* remote music unavailable: export without music */ }
+      }
+      if (musicFileToSend) {
+        form.append("project-music", musicFileToSend, musicFileToSend.name);
       }
       for (const [sceneId, file] of Object.entries(localMediaFiles)) {
         if (scenes.some(scene => scene.id === Number(sceneId))) {
@@ -2008,6 +2031,31 @@ export default function Home() {
     setPlaying(false);
     setShowBeautifier(false);
     setNotice(`Created ${next.length} video scenes from the beautified slides.`);
+  }
+
+  const [musicQuery, setMusicQuery] = useState("");
+  const [musicResults, setMusicResults] = useState<Array<{ id: string; title: string; mediaUrl: string; creator?: string; license?: string; durationSec?: number }>>([]);
+  const [musicBusy, setMusicBusy] = useState(false);
+  async function searchMusicTracks() {
+    if (musicQuery.trim().length < 2) return;
+    setMusicBusy(true);
+    try {
+      const res = await fetch(`/api/media/music?q=${encodeURIComponent(musicQuery.trim())}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Music search failed.");
+      const results = Array.isArray(data?.results) ? data.results : [];
+      setMusicResults(results);
+      if (!results.length) setNotice("No free music found for that search — try different keywords.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Music search failed.");
+    } finally {
+      setMusicBusy(false);
+    }
+  }
+  function useMusicTrack(track: { title: string; mediaUrl: string }) {
+    setBgMusicFile(undefined);
+    setBgMusicUrl(track.mediaUrl);
+    setNotice(`Background music "${track.title}" attached from the free library.`);
   }
 
   function toggleBgMusicPreview() {
@@ -2607,10 +2655,22 @@ export default function Home() {
               <div className="section-label">BACKGROUND MUSIC</div>
               <div className="scene-action-grid">
                 <button onClick={() => bgMusicInputRef.current?.click()}><Music2 size={14} />{bgMusicFile ? "Change music" : "Add music"}</button>
-                <button onClick={toggleBgMusicPreview} disabled={!bgMusicFile}>{bgMusicPlaying ? <Square size={14} /> : <Play size={14} />}{bgMusicPlaying ? "Stop preview" : "Preview music"}</button>
-                <button onClick={() => setBgMusicFile(undefined)} disabled={!bgMusicFile}><X size={14} />Clear music</button>
+                <button onClick={toggleBgMusicPreview} disabled={!bgMusicFile && !bgMusicUrl}>{bgMusicPlaying ? <Square size={14} /> : <Play size={14} />}{bgMusicPlaying ? "Stop preview" : "Preview music"}</button>
+                <button onClick={() => { setBgMusicFile(undefined); setBgMusicUrl(undefined); }} disabled={!bgMusicFile && !bgMusicUrl}><X size={14} />Clear music</button>
               </div>
-              {bgMusicFile && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input className="text-field" placeholder="Search free music (Openverse)…" value={musicQuery} onChange={(e) => setMusicQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchMusicTracks(); }} aria-label="Search free background music" />
+                  <button onClick={() => void searchMusicTracks()} disabled={musicBusy} style={{ whiteSpace: "nowrap" }}>{musicBusy ? "Searching…" : "Search"}</button>
+                </div>
+                {musicResults.map((track) => (
+                  <div key={track.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{track.title} <small style={{ opacity: 0.65 }}>· {track.creator || "Unknown artist"}{track.license ? ` · ${track.license}` : ""}{track.durationSec ? ` · ${Math.round(track.durationSec)}s` : ""}</small></span>
+                    <button onClick={() => useMusicTrack(track)} style={{ whiteSpace: "nowrap" }}>Use</button>
+                  </div>
+                ))}
+              </div>
+              {(bgMusicFile || bgMusicUrl) && (
                 <>
                   <label className="field-label">Music volume ({Math.round(musicVolume * 100)}%)
                     <input type="range" min={5} max={80} value={Math.round(musicVolume * 100)} onChange={(e) => setMusicVolume(Number(e.target.value) / 100)} />

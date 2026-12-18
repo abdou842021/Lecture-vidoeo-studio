@@ -149,6 +149,19 @@ Implementation stages (all on `main`, pushed to GitHub):
    subtitle||title) — frame-verified against those exemplars. Docs
    corrected (provider model defaults, env examples, bridge cap 120 vs
    planner cap 60) and tests grew 28→44. Tests 44/44, cold build green.
+13. Competitor-adoption pass (see docs/competitor-analysis.md): optional
+   AI video-clip generation per scene (env-gated VIDEO_GEN_API_*,
+   stock-first with silent semantic rejection preserved), optional
+   embeddings reranking of stock candidates (EMBEDDINGS_API_*), Whisper
+   word timings end-to-end (transcription words → scene wordTimings →
+   exact SRT/VTT/karaoke cues in editor export, web render, and CLI),
+   [pause: 2s] director tags in narration (real inserted silence via
+   FFmpeg/WAV stitch, graceful segment-boundary fallback), Bridge batch
+   creation (POST /api/bridge/batch + MCP studio_batch_create in both
+   servers, 18 tools), free music search (Openverse Audio API + editor
+   picker with preview/use and render-time download), Sketch Note and
+   Scientific styles (14 total), and RENDER_VIDEO_QUALITY sharpness
+   control. Tests 49→52, build green.
 11. NotebookLM-style visual library: following Google's NotebookLM
    (Gemini Notebook) Video Overview styles, seven more whole-project
    visual styles joined the templates modal — Classic, Watercolor,
