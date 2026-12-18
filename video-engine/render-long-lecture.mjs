@@ -41,11 +41,11 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   // Match the Remotion renderer caps exactly (table/chart show 6, generic 4).
-  const bulletCap = diagramType === "table" || diagramType === "chart" || diagramType === "quiz" ? 6 : 4;
+  const bulletCap = diagramType === "table" || diagramType === "chart" || diagramType === "quiz" || diagramType === "vocabulary" ? 6 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
@@ -152,6 +152,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     captionSize: ["sm", "md", "lg"].includes(String(scene.captionSize)) ? String(scene.captionSize) : undefined,
     captionKaraoke: typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined,
     captionStyle: ["pill", "big"].includes(String(scene.captionStyle)) ? String(scene.captionStyle) : undefined,
+    terms: Array.isArray(scene.terms) ? scene.terms.slice(0, 6).map((t) => ({ term: String(t?.term || "").trim().slice(0, 80), ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}), ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}) })).filter((t) => t.term) : undefined,
     showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
     audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,

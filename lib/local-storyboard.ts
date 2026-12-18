@@ -12,7 +12,8 @@ export type LocalStoryboardScene = {
   duration: string;
   kind: "title" | "text" | "diagram" | "caption" | "image";
   layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist" | "split-media";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+  terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
   visualText: string;
   description: string;
   bullets: string[];
@@ -425,7 +426,17 @@ export function buildLocalStoryboard(
     const enumeratedSentences = segment.sentences.filter((s) => /^\s*(\d+[.)]|[-•*])\s+/.test(s)).length;
     const exampleSentenceCount = segment.sentences.filter((s) => /\b(for example|such as|for instance)\b/i.test(s) || /على سبيل المثال|مثال على/u.test(s)).length;
     const isExampleSequence = isExample && (exampleSentenceCount >= 2 || enumeratedSentences >= 2 || (segment.sentences.length >= 3 && exampleSentenceCount >= 1));
-    const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess || questionOptions || isExampleSequence;
+    // Vocabulary/glossary segments: most sentences read "term = meaning" or
+    // "term: meaning" (word lists). Each becomes a term card with its own
+    // picture downstream (director/Bridge fetch per-term stock images).
+    const vocabMatches = segment.sentences
+      .map((s) => {
+        const m = s.replace(/[.!?؟]+$/, "").trim().match(/^([\p{L}][\p{L}\s-]{1,40}?)\s*(?:=|:|—|-)\s*(.{3,90})$/u);
+        return m ? { term: m[1].trim(), meaning: m[2].trim() } : null;
+      })
+      .filter((t): t is { term: string; meaning: string } => Boolean(t));
+    const isVocabulary = vocabMatches.length >= 3 && vocabMatches.length >= Math.ceil(segment.sentences.length * 0.6);
+    const isDiagram = isComparison || isTimeline || isCauseEffect || isClassification || isProcess || questionOptions || isExampleSequence || isVocabulary;
     const avgBulletWords = bullets.length
       ? bullets.reduce((sum, b) => sum + b.split(/\s+/).filter(Boolean).length, 0) / bullets.length
       : 0;
@@ -437,9 +448,11 @@ export function buildLocalStoryboard(
           ? (bullets.filter((b) => b.includes("/")).length >= 2 ? "hierarchy" : "cards")
           : isClassification
             ? (bullets.length >= 4 && avgBulletWords <= 8 ? "matrix" : "cards")
-            : questionOptions
-              ? "quiz"
-              : "flowchart";
+            : isVocabulary
+              ? "vocabulary"
+              : questionOptions
+                ? "quiz"
+                : "flowchart";
 
     // A classification opening (e.g. "economies are classified into four
     // types...") is shown as its diagram even in first position; other
@@ -471,7 +484,8 @@ export function buildLocalStoryboard(
       ...(kind === "diagram" ? { diagramType: diagramTypeFor } : {}),
       visualText: isQuestion ? clip(firstSentence, 120) : segment.heading ? clip(segment.heading, 120) : titleFromSentence(firstSentence, title),
       description,
-      bullets: quizBullets ?? bullets,
+      bullets: quizBullets ?? (diagramTypeFor === "vocabulary" ? vocabMatches.slice(0, 6).map((t) => `${t.term}: ${t.meaning}`) : bullets),
+      ...(diagramTypeFor === "vocabulary" ? { terms: vocabMatches.slice(0, 6) } : {}),
       background: backgroundFor,
       transition: transitions[index % transitions.length],
       mediaQuery: mediaQueryFor(title, firstSentence),

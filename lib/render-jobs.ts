@@ -120,7 +120,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"];
 
@@ -152,10 +152,24 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (Array.isArray(scene.bullets)) {
       // Match the renderer caps: table/chart show 6 rows/bars, every other
       // diagram/layout shows at most 4 bullets.
-      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" || scene.diagramType === "quiz" ? 6 : 4;
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" || scene.diagramType === "quiz" || scene.diagramType === "vocabulary" ? 6 : 4;
       scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;
+    }
+
+    if (Array.isArray(scene.terms)) {
+      scene.terms = scene.terms
+        .slice(0, 6)
+        .map((t: any) => ({
+          term: String(t?.term || "").trim().slice(0, 80),
+          ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}),
+          ...(typeof t?.imageUrl === "string" && t.imageUrl && (/^https:\/\//i.test(t.imageUrl) ? isRenderableMediaUrl(t.imageUrl) : t.imageUrl.startsWith("/")) ? { imageUrl: t.imageUrl.slice(0, 2000) } : {})
+        }))
+        .filter((t: any) => t.term);
+      if (!scene.terms.length) delete scene.terms;
+    } else {
+      delete scene.terms;
     }
 
     if (scene.ttsAudioId !== undefined && !isValidAssetId(scene.ttsAudioId)) {

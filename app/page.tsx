@@ -22,7 +22,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -84,6 +84,7 @@ type Scene = {
   audioFadeOutSec?: number;
   captions?: CaptionCue[];
   wordTimings?: Array<{ w: string; startMs: number; endMs: number }>;
+  terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
   sourceRef?: string;
   layers?: SceneLayer[];
   captionPosition?: "bottom" | "top";
@@ -154,7 +155,8 @@ const CANVA_TEMPLATES: Array<{
   { key: "timeline-map", layout: "diagram-visual", name: "Timeline Map", hint: "Events land on a timeline in chronological order", kind: "diagram", diagramType: "timeline", background: "teal", accentColor: "#f59e0b", transition: "slide", visualText: "Over Time", bullets: ["1900: the first event", "1950: the turning point", "2024: where we are today"], duration: "00:18", badge: "TIMELINE" },
   { key: "diagram-build", layout: "diagram-visual", name: "Diagram Build-Up", hint: "Concept map that assembles node by node with the narration", kind: "diagram", diagramType: "concept-map", background: "teal", accentColor: "#38bdf8", transition: "zoom", visualText: "How It Fits Together", bullets: ["Center idea: the main concept", "Part one: a connected piece", "Part two: another connected piece", "Part three: how they relate"], duration: "00:18", badge: "BUILD-UP" },
   { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" },
-  { key: "quiz-card", layout: "diagram-visual", name: "Quiz Question", hint: "Question card + options, correct choice marked ✓, answer explanation last", kind: "diagram", diagramType: "quiz", background: "light", accentColor: "#ec4899", transition: "zoom", visualText: "Quick Check", bullets: ["Your question here?", "Option A", "✓ Option B (correct)", "Option C", "Answer: Option B — because it matches the rule"], duration: "00:20", badge: "QUIZ" }
+  { key: "quiz-card", layout: "diagram-visual", name: "Quiz Question", hint: "Question card + options, correct choice marked ✓, answer explanation last", kind: "diagram", diagramType: "quiz", background: "light", accentColor: "#ec4899", transition: "zoom", visualText: "Quick Check", bullets: ["Your question here?", "Option A", "✓ Option B (correct)", "Option C", "Answer: Option B — because it matches the rule"], duration: "00:20", badge: "QUIZ" },
+  { key: "vocab-cards", layout: "diagram-visual", name: "Vocabulary Cards", hint: "Word list as picture cards — every term with its own small image", kind: "diagram", diagramType: "vocabulary", background: "paper", accentColor: "#ec4899", transition: "zoom", visualText: "Key Words", bullets: ["rabbit: أرنب", "book: كتاب", "garden: حديقة", "window: نافذة"], duration: "00:20", badge: "VOCAB" }
 ];
 
 type VisualStyle = {
@@ -2429,6 +2431,15 @@ export default function Home() {
                         ))}
                         <span style={{ position: "absolute", left: "50%", top: "46%", transform: "translate(-50%,-50%)", fontSize: 12, fontWeight: 800, maxWidth: "30%", textAlign: "center", lineHeight: 1.25 }}>{selected?.visualText || selected?.title}</span>
                       </div>
+                    ) : diagramMode === "vocabulary" ? (
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%" }}>
+                        {(selected.terms?.length ? selected.terms : selectedBullets.map((b) => { const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim()); return { term: term || b, meaning: rest.join(": ").trim() || undefined }; })).slice(0, 6).map((t, i) => (
+                          <div key={i} className={`canvas-diagram-box ${playing && i === liveActiveStep ? "active-step" : ""}`} style={{ borderColor: accent, padding: 0, overflow: "hidden", textAlign: "center" }}>
+                            {t.imageUrl ? <img src={t.imageUrl} alt="" style={{ width: "100%", height: 56, objectFit: "cover", display: "block" }} /> : <div style={{ height: 56, display: "grid", placeItems: "center", fontSize: 24, fontWeight: 900, color: accent, background: accent + "22" }}>{t.term.trim().charAt(0).toUpperCase()}</div>}
+                            <div style={{ padding: "5px 8px 7px" }}><strong>{t.term}</strong>{t.meaning ? <div style={{ fontSize: 11, opacity: 0.8 }}>{t.meaning}</div> : null}</div>
+                          </div>
+                        ))}
+                      </div>
                     ) : diagramMode === "quiz" ? (
                       <div style={{ display: "grid", gap: 6, width: "100%" }}>
                         <div className="canvas-diagram-box" style={{ borderColor: accent, fontWeight: 800 }}>{selectedBullets[0] || selected?.visualText || selected?.title}</div>
@@ -3037,7 +3048,7 @@ export default function Home() {
                       if (layout === "quote-spotlight") return 0;
                       if (layout === "diagram-visual" || s.kind === "diagram") {
                         const dt = s.diagramType || "flowchart";
-                        if (dt === "table" || dt === "chart" || dt === "quiz") return 6;
+                        if (dt === "table" || dt === "chart" || dt === "quiz" || dt === "vocabulary") return 6;
                         if (dt === "venn") return 3;
                         return 4;
                       }

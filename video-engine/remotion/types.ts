@@ -1,5 +1,11 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
-export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz";
+export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+
+export type VocabTerm = {
+  term: string;
+  meaning?: string;
+  imageUrl?: string;
+};
 export type SceneLayout =
   | "hero-title"
   | "split-media"
@@ -42,6 +48,7 @@ export type VideoScene = {
   visualKind: VisualKind;
   layout?: SceneLayout;
   diagramType?: DiagramStyle;
+  terms?: VocabTerm[];
   background?: "navy" | "blue" | "light" | "dark" | "paper" | "teal" | "purple" | "board";
   accent?: string;
   overlayOpacity?: number;

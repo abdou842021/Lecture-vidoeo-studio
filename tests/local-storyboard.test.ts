@@ -442,6 +442,28 @@ test("question with short options routes to a quiz diagram with the intact quest
   assert.ok(questionScene.visualText.includes("Which element"), `question visualText truncated: ${questionScene.visualText}`);
 });
 
+test("glossary-style segments route to vocabulary term cards", () => {
+  const text = [
+    "# Lesson Opening",
+    "Today we will learn a small set of everyday nouns with pictures attached.",
+    "",
+    "# New Words",
+    "rabbit = أرنب",
+    "book = كتاب",
+    "garden = حديقة",
+    "window = نافذة",
+    "",
+    "# Closing",
+    "Practice these words out loud before the next lesson begins tomorrow."
+  ].join("\n");
+  const storyboard = buildLocalStoryboard(text, { targetScenes: 3 });
+  const vocabScene = storyboard.scenes.find((s) => s.diagramType === "vocabulary");
+  assert.ok(vocabScene, "expected a vocabulary scene");
+  assert.equal(vocabScene.kind, "diagram");
+  assert.ok((vocabScene.terms || []).some((t) => t.term === "rabbit" && (t.meaning || "").includes("أرنب")), `terms: ${JSON.stringify(vocabScene.terms)}`);
+  assert.ok((vocabScene.terms || []).length >= 3);
+});
+
 test("enumerated examples route to a flowchart sequence, single example stays media", () => {
   const text = [
     "# Opening",

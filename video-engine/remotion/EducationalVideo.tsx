@@ -590,6 +590,41 @@ const DiagramBlock: React.FC<{
     );
   }
 
+  if (mode === "vocabulary") {
+    // Term cards: every entry carries its own picture (stock/generated),
+    // falling back to a big initial tile when no image was attached.
+    const parsedTerms = (scene.terms?.length ? scene.terms : items.map((b) => {
+      const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim());
+      return { term: term || b, meaning: rest.join(": ").trim() || undefined };
+    })).slice(0, 6);
+    return (
+      <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr 1fr" : "repeat(3, 1fr)", gap: 14, marginTop: 28 }}>
+        {parsedTerms.map((t, i) => (
+          <div
+            key={`${i}-${t.term.slice(0, 24)}`}
+            style={{
+              border: lightBg ? "3px solid #1c2430" : `2px solid ${i === activeStep ? accent : accent + "66"}`,
+              borderRadius: 18,
+              background: lightBg ? "#ffffff" : "rgba(255,255,255,0.08)",
+              overflow: "hidden",
+              ...itemAnim(i)
+            }}
+          >
+            {t.imageUrl ? (
+              <Img src={resolveRemotionSrc(t.imageUrl)} style={{ width: "100%", height: portrait ? 118 : 96, objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: portrait ? 118 : 96, display: "grid", placeItems: "center", background: `${accent}26`, color: accent, fontSize: 46, fontWeight: 900 }}>{t.term.trim().charAt(0).toUpperCase()}</div>
+            )}
+            <div style={{ padding: "10px 14px 14px" }}>
+              <div style={{ fontSize: portrait ? 24 : 26, fontWeight: 800, lineHeight: 1.25 }}>{t.term}</div>
+              {t.meaning ? <div style={{ fontSize: portrait ? 19 : 21, opacity: 0.85, marginTop: 4, lineHeight: 1.4 }}>{t.meaning}</div> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (mode === "quiz") {
     // Bullets convention: [question, option, option, ..., "Answer: <correct> — explanation"].
     // Options prefixed with ✓ (or "Correct") render as the correct choice.
