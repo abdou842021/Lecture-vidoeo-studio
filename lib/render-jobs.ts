@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { isValidAssetId, readGeneratedImage, readTtsAudio } from "@/lib/asset-store";
+import { isValidAssetId, readGeneratedImage, readGeneratedVideo, readTtsAudio } from "@/lib/asset-store";
 import { isRenderableMediaUrl } from "@/lib/media-search";
 import { getStylePreset } from "@/lib/style-presets";
 import { buildCuesFromWordTimings } from "@/lib/subtitles";
@@ -157,9 +157,10 @@ export function validateProjectPayload(project: Record<string, any>) {
     totalSeconds += seconds;
 
     if (Array.isArray(scene.bullets)) {
-      // Match the renderer caps: table/chart show 6 rows/bars, every other
-      // diagram/layout shows at most 4 bullets.
-      const bulletCap = scene.diagramType === "table" || scene.diagramType === "chart" || scene.diagramType === "quiz" || scene.diagramType === "vocabulary" ? 6 : 4;
+      // Match the renderer caps: table shows header + 6 rows (7), quiz shows
+      // question + up to 5 options + answer (7), chart/vocabulary show 6,
+      // every other diagram/layout shows at most 4 bullets.
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" ? 6 : 4;
       scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;
@@ -226,7 +227,8 @@ export function validateProjectPayload(project: Record<string, any>) {
             endMs: Math.max(startMs, Number(cue.endMs)),
             text: String(cue.text).slice(0, 240)
           };
-        });
+        })
+        .sort((a: any, b: any) => a.startMs - b.startMs);
     } else if (Array.isArray(scene.wordTimings) && scene.wordTimings.length) {
       // Real Whisper word timings become the burned/exported cues (exact
       // karaoke sync) when the scene has no TTS captions of its own.
@@ -281,7 +283,12 @@ export function validateProjectPayload(project: Record<string, any>) {
     if (scene.captionSize === undefined) delete scene.captionSize;
     if (scene.captionKaraoke === undefined) delete scene.captionKaraoke;
 
-    if (scene.assetUrl && !String(scene.assetUrl).startsWith("blob:") && !String(scene.assetUrl).startsWith("/api/media/generated/")) {
+    if (
+      scene.assetUrl &&
+      !String(scene.assetUrl).startsWith("blob:") &&
+      !String(scene.assetUrl).startsWith("/api/media/generated/") &&
+      !String(scene.assetUrl).startsWith("/api/media/generated-video/")
+    ) {
       if (!isRenderableMediaUrl(String(scene.assetUrl))) {
         throw new Error("This media host cannot be rendered directly. Upload the media file to the scene instead.");
       }
@@ -418,6 +425,13 @@ export async function startRender(
         await saveAsset(scene, genImg, "gen-" + String(scene.id) + ".png", "assetUrl");
       } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("blob:")) {
         throw new Error('The local file for scene "' + String(scene.title ?? scene.id) + '" is no longer available. Reattach it before exporting.');
+      } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("/api/media/generated-video/")) {
+        const extractedId = scene.assetUrl.slice("/api/media/generated-video/".length);
+        const genVideo = isValidAssetId(extractedId) ? await readGeneratedVideo(extractedId) : null;
+        if (!genVideo) {
+          throw new Error('The AI video clip for scene "' + String(scene.title ?? scene.id) + '" has expired. Regenerate it before exporting.');
+        }
+        await saveAsset(scene, genVideo, "gen-video-" + String(scene.id) + ".mp4", "assetUrl");
       } else if (typeof scene.assetUrl === "string" && scene.assetUrl.startsWith("/api/media/generated/")) {
         const extractedId = scene.assetUrl.slice("/api/media/generated/".length);
         const genImg = isValidAssetId(extractedId) ? await readGeneratedImage(extractedId) : null;

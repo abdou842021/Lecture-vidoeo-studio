@@ -58,6 +58,7 @@ export type AutoProduceOptions = {
   language?: string;
   voice?: string;
   rate?: string;
+  pitch?: string;
   sceneCount?: number;
   autoMedia?: boolean;
   useAiImages?: boolean;
@@ -711,7 +712,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
         const tts = await synthesizeSpeech({
           text: scene.description,
           voice: options.voice || "auto",
-          rate: options.rate || "+0%"
+          rate: options.rate || "+0%",
+          ...(options.pitch ? { pitch: options.pitch } : {})
         });
         const stored = await saveTtsAudio(tts.audio, {
           voice: tts.voice,

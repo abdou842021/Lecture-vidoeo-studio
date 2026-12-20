@@ -34,7 +34,8 @@ export const RENDERABLE_MEDIA_HOSTS = [
   "images.pexels.com",
   "videos.pexels.com",
   "cdn.pixabay.com",
-  "upload.wikimedia.org"
+  "upload.wikimedia.org",
+  "thumb.wikimedia.org"
 ];
 
 export function isRenderableMediaUrl(value: string): boolean {
@@ -126,6 +127,11 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
   const data = await getJson(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
     "User-Agent": "LectureVideoStudio/1.0 (educational media search)"
   });
+  // Commons sometimes answers HTTP 200 with an error payload (search busy);
+  // surface it as a failure instead of a fake-empty "connected" result set.
+  if (data?.error) {
+    throw new Error(`Provider returned 503 (${String((data.error as any).code || "commons-error")})`);
+  }
   const pages = (Object.values(data.query?.pages || {}) as any[]).filter((page: any) => {
     const mime = String(page.imageinfo?.[0]?.mime || "");
     return mime.startsWith("image/") || mime.startsWith("video/");
@@ -247,37 +253,57 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
     searchPexels(query), searchPixabay(query), searchCommons(query), searchOpenverse(query), searchUnsplash(query)
   ]);
 
-  for (const [providerName, settled] of [["Pexels", pexels], ["Pixabay", pixabay], ["Wikimedia Commons", commons], ["Openverse", openverse], ["Unsplash", unsplash]] as const) {
-    if (settled.status === "rejected") console.warn(`Media provider ${providerName} search failed:`, settled.reason instanceof Error ? settled.reason.message : settled.reason);
+  const providerLists: Array<{ name: string; settled: PromiseSettledResult<MediaAsset[]>; configured: boolean; hint: string }> = [
+    { name: "Pexels", settled: pexels, configured: Boolean(process.env.PEXELS_API_KEY), hint: "Add PEXELS_API_KEY to enable" },
+    { name: "Pixabay", settled: pixabay, configured: Boolean(process.env.PIXABAY_API_KEY), hint: "Add PIXABAY_API_KEY to enable" },
+    { name: "Wikimedia Commons", settled: commons, configured: true, hint: "" },
+    { name: "Openverse", settled: openverse, configured: true, hint: "" },
+    { name: "Unsplash", settled: unsplash, configured: Boolean(process.env.UNSPLASH_ACCESS_KEY), hint: "Add UNSPLASH_ACCESS_KEY to enable" }
+  ];
+
+  for (const { name, settled } of providerLists) {
+    if (settled.status === "rejected") console.warn(`Media provider ${name} search failed:`, settled.reason instanceof Error ? settled.reason.message : settled.reason);
   }
 
+  for (const { name, settled, configured, hint } of providerLists) {
+    if (settled.status === "fulfilled") {
+      const count = settled.value.length;
+      if (!configured) {
+        providers[name] = hint;
+      } else if (name === "Openverse") {
+        providers[name] = count > 0 ? `Free · no API key · ${count}` : "Free · no API key · 0 results";
+      } else {
+        providers[name] = count > 0 ? `connected · ${count}` : "connected · 0 results";
+      }
+    } else {
+      // Surface the upstream status class (401/403/429/5xx/timeout) so a
+      // present-but-rejected key is distinguishable from a missing one.
+      const reason = settled.reason instanceof Error ? settled.reason.message : String(settled.reason ?? "");
+      const statusMatch = /returned (\d{3})/.exec(reason);
+      providers[name] = configured
+        ? `Temporarily unavailable${statusMatch ? ` (${statusMatch[1]})` : ""}`
+        : "Temporarily unavailable";
+    }
+  }
+
+  // Round-robin interleave so no provider (e.g. Unsplash, last in the list)
+  // is starved by slice(0, 60) when earlier providers return full sets.
+  const queues = providerLists
+    .filter((entry) => entry.settled.status === "fulfilled")
+    .map((entry) => [...(entry.settled as PromiseFulfilledResult<MediaAsset[]>).value]);
   const results: MediaAsset[] = [];
-  if (pexels.status === "fulfilled") {
-    results.push(...pexels.value);
-    providers.Pexels = process.env.PEXELS_API_KEY ? "connected" : "Add PEXELS_API_KEY to enable";
-  } else providers.Pexels = "Temporarily unavailable";
+  while (results.length < 60 && queues.some((queue) => queue.length > 0)) {
+    for (const queue of queues) {
+      const asset = queue.shift();
+      if (asset) results.push(asset);
+      if (results.length >= 60) break;
+    }
+  }
 
-  if (pixabay.status === "fulfilled") {
-    results.push(...pixabay.value);
-    providers.Pixabay = process.env.PIXABAY_API_KEY ? "connected" : "Add PIXABAY_API_KEY to enable";
-  } else providers.Pixabay = "Temporarily unavailable";
-
-  if (commons.status === "fulfilled") {
-    results.push(...commons.value);
-    providers["Wikimedia Commons"] = "connected";
-  } else providers["Wikimedia Commons"] = "Temporarily unavailable";
-
-  if (openverse.status === "fulfilled") {
-    results.push(...openverse.value);
-    providers.Openverse = "Free · no API key";
-  } else providers.Openverse = "Temporarily unavailable";
-
-  if (unsplash.status === "fulfilled") {
-    results.push(...unsplash.value);
-    providers.Unsplash = process.env.UNSPLASH_ACCESS_KEY ? "connected" : "Add UNSPLASH_ACCESS_KEY to enable";
-  } else providers.Unsplash = "Temporarily unavailable";
-
-  const payload: MediaSearchPayload = { results: results.slice(0, 60), providers, cachedForSeconds: 86400 };
-  if (results.length) cache.set(cacheKey, { expiresAt: Date.now() + DAY, payload });
+  const payload: MediaSearchPayload = { results, providers, cachedForSeconds: 86400 };
+  // Cache only fully-healthy payloads: a rejected provider must not freeze
+  // its failure (or hide a newly-added key) for 24h on a warm instance.
+  const allFulfilled = providerLists.every((entry) => entry.settled.status === "fulfilled");
+  if (results.length && allFulfilled) cache.set(cacheKey, { expiresAt: Date.now() + DAY, payload });
   return payload;
 }

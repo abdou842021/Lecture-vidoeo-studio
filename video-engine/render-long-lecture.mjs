@@ -53,18 +53,19 @@ function toVideoScene(scene, index, showCaptions = true) {
   const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
-  // Match the Remotion renderer caps exactly (table/chart show 6, generic 4).
-  const bulletCap = diagramType === "table" || diagramType === "chart" || diagramType === "quiz" || diagramType === "vocabulary" ? 6 : 4;
+  // Match the Remotion renderer caps exactly (table header + 6 rows = 7,
+  // quiz question + up to 5 options + answer = 7, chart/vocabulary 6, generic 4).
+  const bulletCap = diagramType === "table" || diagramType === "quiz" ? 7 : diagramType === "chart" || diagramType === "vocabulary" ? 6 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
   const bullets = explicitBullets.length
     ? explicitBullets
     : description.split(/[.!?؟؛。\n]+/).map((part) => part.trim()).filter(Boolean).slice(0, bulletCap);
-  const kind = scene.kind === "diagram" ? "process" : scene.kind === "title" ? "title" : "concept";
   const layout = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(scene.layout))
     ? String(scene.layout)
-    : undefined;
+    : diagramType ? "diagram-visual" : undefined;
+  const kind = scene.kind === "diagram" || (Boolean(diagramType) && !layout) ? "process" : scene.kind === "title" ? "title" : "concept";
   const background = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(scene.background)) ? String(scene.background) : "navy";
   const accents = { navy: "#82aaff", blue: "#55c7ad", light: "#4f75c9", dark: "#f2bd68", paper: "#b91c1c", teal: "#f59e0b", purple: "#f59e0b", board: "#dc2626" };
   const accent = typeof scene.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(scene.accentColor)
@@ -75,14 +76,24 @@ function toVideoScene(scene, index, showCaptions = true) {
         .filter((c) => Number.isFinite(c?.startMs) && Number.isFinite(c?.endMs) && typeof c?.text === "string")
         .map((c) => {
           const startMs = Math.max(0, Number(c.startMs));
-          return { startMs, endMs: Math.max(startMs, Number(c.endMs)), text: String(c.text) };
+          return { startMs, endMs: Math.max(startMs, Number(c.endMs)), text: String(c.text).slice(0, 240) };
         })
+        .sort((a, b) => a.startMs - b.startMs)
     : undefined;
   const audioFrames = Number.isFinite(Number(scene.audioDurationSec))
     ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * FPS)
     : 0;
-  const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames);
-  const cleanWords = cleanWordTimings(scene.wordTimings).sort((a, b) => a.startMs - b.startMs);
+  // Keep narration order: cue startWord indices are positional into spoken
+  // order, so sorting by startMs would silently shift them when Whisper
+  // timestamps are non-monotonic.
+  const cleanWords = cleanWordTimings(scene.wordTimings);
+  const lastTimingEndMs = Math.max(
+    0,
+    ...cleanWords.map((w) => w.endMs),
+    ...(captions ?? []).map((c) => c.endMs)
+  );
+  const timingFrames = lastTimingEndMs > 0 ? Math.ceil((lastTimingEndMs / 1000) * FPS) : 0;
+  const durationInFrames = Math.max(parseDuration(scene.duration), audioFrames, timingFrames);
   const wordCues = (!captions?.length && cleanWords.length) ? (() => {
     const clean = cleanWords;
     const cues = [];
@@ -100,7 +111,31 @@ function toVideoScene(scene, index, showCaptions = true) {
     return cues;
   })() : undefined;
   const visualCues = normalizeVisualCues(scene.visualCues, countNarrationWords(description));
-  const resolvedCaptions = captions?.length ? captions : (wordCues?.length ? wordCues : (showCaptions && description.trim() ? [{ startMs: 0, endMs: Math.max(1200, Math.round((durationInFrames / FPS) * 1000)), text: description.trim().slice(0, 240) }] : captions));
+  // Fallback captions when neither TTS captions nor word timings exist:
+  // group the narration words into timed cues (spread over the scene) instead
+  // of one single truncated block, so karaoke highlight tracks the speech.
+  const fallbackCues = !captions?.length && !wordCues?.length && showCaptions && description.trim() ? (() => {
+    const tokens = description.trim().split(/\s+/).filter(Boolean);
+    const totalMs = Math.max(1200, Math.round((durationInFrames / FPS) * 1000));
+    const cues = [];
+    let current = [];
+    const flush = () => {
+      if (!current.length) return;
+      cues.push({
+        startMs: Math.round((current[0].index / tokens.length) * totalMs),
+        endMs: Math.round(((current[current.length - 1].index + 1) / tokens.length) * totalMs),
+        text: current.map((t) => t.word).join(" ")
+      });
+      current = [];
+    };
+    tokens.forEach((word, wordIndex) => {
+      current.push({ word, index: wordIndex });
+      if (current.length >= 7) flush();
+    });
+    flush();
+    return cues.length > 120 ? cues.slice(0, 120) : cues;
+  })() : [];
+  const resolvedCaptions = captions?.length ? captions : (wordCues?.length ? wordCues : (fallbackCues.length ? fallbackCues : captions));
   const mediaType = (() => {
     if (scene.kind === "audio" || !scene.assetUrl) return undefined;
     const src = String(scene.assetUrl).split(/[?#]/)[0].toLowerCase();
@@ -110,7 +145,7 @@ function toVideoScene(scene, index, showCaptions = true) {
   })();
 
   const titleText = String(scene.title || "Lecture section " + (index + 1));
-  const subtitleText = String(scene.visualText ?? "");
+  const subtitleText = String(scene.subtitle ?? scene.visualText ?? "");
   return {
     id: String(scene.id ?? index + 1),
     title: titleText,

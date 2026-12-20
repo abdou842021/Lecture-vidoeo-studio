@@ -215,7 +215,7 @@ export function buildAutoCues(input) {
   };
   const cues = [];
   if (input.diagramType === "vocabulary" && Array.isArray(input.terms) && input.terms.length) {
-    input.terms.slice(0, 4).forEach((entry, i) => {
+    input.terms.slice(0, 6).forEach((entry, i) => {
       const term = typeof entry === "string" ? entry : entry?.term;
       const phraseWords = tokenizeForMatch(term);
       if (!phraseWords.length) return;
@@ -227,17 +227,20 @@ export function buildAutoCues(input) {
   }
   const titleTokens = tokenizeForMatch(input.title ?? "").sort((a, b) => b.length - a.length);
   for (const token of titleTokens) {
-    if (token.length < 4) continue;
+    const minLen = /[\u0600-\u06FF]/.test(token) ? 3 : 4;
+    if (token.length < minLen) continue;
     const index = findWordIndex(token);
     if (index >= 0) {
-      cues.push({ type: "highlight", target: "title", startWord: index, endWord: Math.min(lastIndex, index + 1) });
+      // Match lib/visual-cues.ts exactly: endWord spans hyphen parts only.
+      cues.push({ type: "highlight", target: "title", startWord: index, endWord: Math.min(lastIndex, index + Math.max(0, token.split("-").length - 1)) });
       break;
     }
   }
   if (Array.isArray(input.bullets) && input.bullets.length) {
     const bulletTokens = tokenizeForMatch(input.bullets[0]).sort((a, b) => b.length - a.length);
     for (const token of bulletTokens) {
-      if (token.length < 4) continue;
+      const minLen = /[\u0600-\u06FF]/.test(token) ? 3 : 4;
+      if (token.length < minLen) continue;
       const index = findWordIndex(token);
       if (index >= 0) {
         cues.push({ type: "underline", target: "bullet:0", startWord: index, endWord: Math.min(lastIndex, index + 1) });
@@ -352,6 +355,31 @@ async function searchMedia(fetchImpl, base, query) {
   return [];
 }
 
+const RENDERABLE_IMAGE_HOSTS = [
+  "images.unsplash.com",
+  "plus.unsplash.com",
+  "images.pexels.com",
+  "videos.pexels.com",
+  "cdn.pixabay.com",
+  "upload.wikimedia.org",
+  "thumb.wikimedia.org"
+];
+
+function isRenderableStageUrl(value) {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      RENDERABLE_IMAGE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith("." + host))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function runImagesStage({ project, baseUrl = "http://localhost:3000", fetchImpl = fetch, log = () => {}, maxScenes = 60 }) {
   const base = String(baseUrl).replace(/\/+$/, "");
   const plan = JSON.parse(JSON.stringify(project));
@@ -361,8 +389,11 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
   let searched = 0;
 
   const pick = (results, preferredKind) => {
+    // Same renderable-host gate as the web director path: arbitrary hosts
+    // (Openverse origins, Pixabay photo previews) must never reach the plan,
+    // or the CLI render diverges from (and breaks) the web export.
     const usable = (Array.isArray(results) ? results : []).filter(
-      (asset) => asset && typeof asset.mediaUrl === "string" && /^https:\/\//i.test(asset.mediaUrl) && !usedUrls.has(asset.mediaUrl)
+      (asset) => asset && typeof asset.mediaUrl === "string" && isRenderableStageUrl(asset.mediaUrl) && !usedUrls.has(asset.mediaUrl)
     );
     if (!usable.length) return null;
     const preferred = usable.find((asset) => asset.kind === preferredKind);
@@ -402,7 +433,7 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     scene.assetLicense = picked.license;
     scene.assetLicenseUrl = picked.licenseUrl;
     scene.assetAuthor = picked.author;
-    if (!["hero-title", "diagram-visual", "recap-checklist"].includes(String(scene.layout))) scene.layout = "split-media";
+    if (!scene.diagramType && !["hero-title", "diagram-visual", "recap-checklist"].includes(String(scene.layout))) scene.layout = "split-media";
     if (!scene.mediaMotion) scene.mediaMotion = "zoom-in";
     usedUrls.add(picked.mediaUrl);
     attached += 1;

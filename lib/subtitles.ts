@@ -83,14 +83,22 @@ function buildCues(scenes: TimedSceneInput[]): SubtitleCue[] {
 
   for (const scene of scenes) {
     const sceneMs = sceneDurationMs(scene);
-    if (scene.captions && scene.captions.length > 0) {
-      for (const cue of scene.captions) {
-        const startRel = Math.max(0, cue.startMs);
+    // Drop blank cues before branch selection: a captions array holding only
+    // blanks must not block the word-timing fallback into silence.
+    const usableCaptions = (scene.captions ?? []).filter(
+      (cue) => cue && typeof cue.text === "string" && cue.text.trim() && Number.isFinite(Number(cue.startMs)) && Number.isFinite(Number(cue.endMs))
+    );
+    if (usableCaptions.length) {
+      const sorted = [...usableCaptions].sort((a, b) => Number(a.startMs) - Number(b.startMs));
+      for (let cueIndex = 0; cueIndex < sorted.length; cueIndex += 1) {
+        const cue = sorted[cueIndex];
+        const startRel = Math.max(0, Number(cue.startMs));
         // A cue starting at/after the scene end (renderer cuts the scene
         // there) would otherwise be emitted with endMs < startMs.
-        if (!cue.text.trim() || startRel >= sceneMs) continue;
-        const endRel = Math.min(sceneMs, Math.max(startRel + 400, cue.endMs));
-        cues.push({ startMs: offsetMs + startRel, endMs: offsetMs + endRel, text: cue.text.trim() });
+        if (startRel >= sceneMs) continue;
+        const nextStart = cueIndex + 1 < sorted.length ? Math.max(startRel + 1, Number(sorted[cueIndex + 1].startMs)) : sceneMs;
+        const endRel = Math.min(sceneMs, nextStart, Math.max(startRel + 400, Number(cue.endMs)));
+        cues.push({ startMs: offsetMs + startRel, endMs: offsetMs + Math.max(startRel + 1, endRel), text: cue.text.trim() });
       }
     } else if (scene.wordTimings?.length) {
       for (const cue of buildCuesFromWordTimings(scene.wordTimings)) {

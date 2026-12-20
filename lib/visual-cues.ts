@@ -240,7 +240,7 @@ export function buildAutoCues(input: {
   const cues: VisualCue[] = [];
 
   if (input.diagramType === "vocabulary" && input.terms?.length) {
-    input.terms.slice(0, 4).forEach((termEntry, i) => {
+    input.terms.slice(0, MAX_VISUAL_CUES).forEach((termEntry, i) => {
       const phraseWords = tokenizeForMatch(termEntry.term);
       if (!phraseWords.length) return;
       const index = findWordIndex(termEntry.term);
@@ -256,9 +256,12 @@ export function buildAutoCues(input: {
   }
 
   // Title: highlight/zoom when the narration says its most distinctive word.
+  // Anchor threshold: >=4 for Latin tokens but >=3 for Arabic-script tokens,
+  // whose key words are often short (e.g. باب، ماء، نور).
   const titleTokens = tokenizeForMatch(input.title ?? "").sort((a, b) => b.length - a.length);
   for (const token of titleTokens) {
-    if (token.length < 4) continue;
+    const minLen = /[\u0600-\u06FF]/.test(token) ? 3 : 4;
+    if (token.length < minLen) continue;
     const index = findWordIndex(token);
     if (index >= 0) {
       cues.push({ type: "highlight", target: "title", startWord: index, endWord: Math.min(lastIndex, index + Math.max(0, token.split("-").length - 1)) });
@@ -270,7 +273,8 @@ export function buildAutoCues(input: {
   if (input.bullets?.length) {
     const bulletTokens = tokenizeForMatch(input.bullets[0]).sort((a, b) => b.length - a.length);
     for (const token of bulletTokens) {
-      if (token.length < 4) continue;
+      const minLen = /[\u0600-\u06FF]/.test(token) ? 3 : 4;
+      if (token.length < minLen) continue;
       const index = findWordIndex(token);
       if (index >= 0) {
         cues.push({ type: "underline", target: "bullet:0", startWord: index, endWord: Math.min(lastIndex, index + 1) });

@@ -21,7 +21,7 @@ export type FreeMediaAsset = {
   downloadLocation?: string;
 };
 
-const RENDERABLE_HOSTS = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org"];
+const RENDERABLE_HOSTS = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org", "thumb.wikimedia.org"];
 
 function isRenderableAssetUrl(value: string): boolean {
   try {

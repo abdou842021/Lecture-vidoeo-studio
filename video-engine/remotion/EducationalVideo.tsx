@@ -52,7 +52,13 @@ type CueState = { opacity: number; scale: number; highlight: number; underline: 
 const CUE_TYPES: VisualCueType[] = ["highlight", "arrow", "zoom", "fade_in", "underline"];
 
 function normalizeCueTarget(target: unknown): string {
-  return String(target ?? "").toLowerCase().trim().replace(/_+/g, "-").replace(/\s+/g, " ");
+  return String(target ?? "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]+/gu, " ")
+    .replace(/_+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function withAlpha(hex: string, alpha: number): string {
@@ -78,20 +84,31 @@ function planWordTimings(scene: VideoScene, durationMs: number): WordTiming[] {
 
   const captions = (scene.captions ?? []).filter((cue) => cue && Number.isFinite(cue.startMs) && Number.isFinite(cue.endMs) && cue.text.trim());
   if (captions.length) {
-    const out: WordTiming[] = [];
-    for (const caption of captions) {
-      const tokens = caption.text.trim().split(/\s+/).filter(Boolean);
-      if (!tokens.length) continue;
-      const span = Math.max(1, caption.endMs - caption.startMs);
-      const totalChars = tokens.reduce((sum, token) => sum + token.length, 0) || tokens.length;
-      let cursor = Math.max(0, caption.startMs);
-      for (const token of tokens) {
-        const dur = Math.max(1, (token.length / totalChars) * span);
-        out.push({ w: token, startMs: Math.round(cursor), endMs: Math.round(cursor + dur) });
-        cursor += dur;
+    // Cue startWord/endWord indices are positional into the narration words.
+    // Caption-derived words are only trustworthy when the caption token count
+    // matches the narration closely (TTS/Whisper captions can paraphrase or
+    // truncate); otherwise fall through to the evenly-spread narration words.
+    const narrationTokens = String(scene.narration ?? "").trim().split(/\s+/).filter(Boolean);
+    const captionTokenCount = captions.reduce((sum, cue) => sum + cue.text.trim().split(/\s+/).filter(Boolean).length, 0);
+    const countsMatch =
+      narrationTokens.length === 0 ||
+      (captionTokenCount >= Math.floor(narrationTokens.length * 0.9) && captionTokenCount <= Math.ceil(narrationTokens.length * 1.1));
+    if (countsMatch) {
+      const out: WordTiming[] = [];
+      for (const caption of captions) {
+        const tokens = caption.text.trim().split(/\s+/).filter(Boolean);
+        if (!tokens.length) continue;
+        const span = Math.max(1, caption.endMs - caption.startMs);
+        const totalChars = tokens.reduce((sum, token) => sum + token.length, 0) || tokens.length;
+        let cursor = Math.max(0, caption.startMs);
+        for (const token of tokens) {
+          const dur = Math.max(1, (token.length / totalChars) * span);
+          out.push({ w: token, startMs: Math.round(cursor), endMs: Math.round(cursor + dur) });
+          cursor += dur;
+        }
       }
+      if (out.length) return out;
     }
-    if (out.length) return out;
   }
 
   const tokens = String(scene.narration ?? "").trim().split(/\s+/).filter(Boolean);
@@ -147,17 +164,25 @@ function evaluateCues(cues: ResolvedCue[], frameMs: number, ids: string[], text?
   const state: CueState = { opacity: 1, scale: 1, highlight: 0, underline: null, arrowBounce: null };
   if (!cues.length) return state;
   const normIds = ids.map((id) => normalizeCueTarget(id));
-  const haystack = text ? normalizeCueTarget(text) : "";
+  const haystack = text ? ` ${normalizeCueTarget(text)} ` : "";
+  const ID_TARGET_RE = /^(title|subtitle|media|bullet|term)\b/;
   for (const cue of cues) {
-    const matches = normIds.includes(cue.target) || (haystack.length > 0 && cue.target.length >= 2 && haystack.includes(cue.target));
-    if (!matches) continue;
+    // Stable ids match exactly. Free-text targets match whole words only, so
+    // the word "in" or "new" cannot cross-fire on every element containing it.
+    const idMatch = normIds.includes(cue.target);
+    const textMatch =
+      !ID_TARGET_RE.test(cue.target) &&
+      haystack.length > 2 &&
+      cue.target.length >= 3 &&
+      haystack.includes(` ${cue.target} `);
+    if (!idMatch && !textMatch) continue;
     if (cue.type === "fade_in") {
       if (frameMs < cue.startMs) state.opacity = 0;
       else if (frameMs < cue.startMs + 350) state.opacity = Math.min(state.opacity, (frameMs - cue.startMs) / 350);
     } else if (cue.type === "zoom") {
       if (frameMs >= cue.startMs && frameMs <= cue.endMs + 300) {
         const progress = Math.max(0, Math.min(1, (frameMs - cue.startMs) / Math.max(500, cue.endMs - cue.startMs)));
-        state.scale *= 1 + 0.09 * Math.sin(Math.PI * progress);
+        state.scale = Math.min(1.12, state.scale * (1 + 0.09 * Math.sin(Math.PI * progress)));
       }
     } else if (cue.type === "highlight") {
       if (frameMs >= cue.startMs) {
@@ -430,7 +455,7 @@ const KineticTitle: React.FC<{ text: string; frame: number; accent: string }> = 
   );
 };
 
-const DiagramBlock: React.FC<{
+type DiagramBlockProps = {
   scene: VideoScene;
   accent: string;
   rtl: boolean;
@@ -440,18 +465,26 @@ const DiagramBlock: React.FC<{
   lightBg?: boolean;
   cues?: ResolvedCue[];
   frameMs?: number;
-}> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg, cues = [], frameMs = 0 }) => {
-  const mode = scene.diagramType ?? "flowchart";
-  const items = scene.bullets.slice(0, mode === "table" || mode === "chart" || mode === "quiz" ? 6 : 4);
-  // Vocabulary cards must be on screen while the narration names each word,
-  // so they pop in quickly instead of waiting a full slide-step interval.
-  const baseStepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
-  const stepDelay = mode === "vocabulary" ? Math.min(baseStepDelay, 10) : baseStepDelay;
+  stepStartsMs?: number[];
+};
 
-  const itemAnim = (i: number) => {
-    const start = Math.min(scene.durationInFrames - 10, i * stepDelay);
+const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg, cues = [], frameMs = 0, stepStartsMs }) => {
+  const mode = scene.diagramType ?? "flowchart";
+  const itemCap = mode === "table" || mode === "quiz" ? 7 : mode === "chart" || mode === "vocabulary" ? 6 : 4;
+  const items = scene.bullets.slice(0, itemCap);
+  const baseStepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
+
+  const itemAnim = (i: number, opts?: { applyCue?: boolean }) => {
+    // Single clock: when the scene carries spoken-word step timings, items
+    // reveal exactly when the narration reaches them. The old per-mode frame
+    // stagger (and the vocabulary 10-frame cap) disagreed with that clock.
+    const spokenStartMs = stepStartsMs?.[i];
+    const start =
+      spokenStartMs !== undefined && Number.isFinite(spokenStartMs)
+        ? Math.min(scene.durationInFrames - 1, Math.max(0, (spokenStartMs / 1000) * 30))
+        : Math.min(scene.durationInFrames - 10, i * baseStepDelay);
     const prog = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-    const cue = evaluateCues(cues, frameMs, [`bullet:${i}`], items[i]);
+    const cue = opts?.applyCue === false ? { opacity: 1, scale: 1, highlight: 0 } : evaluateCues(cues, frameMs, [`bullet:${i}`], items[i]);
     return {
       opacity: prog * cue.opacity,
       transform: `translateY(${(1 - prog) * 18}px) scale(${(i === activeStep ? 1.03 : 1) * cue.scale})`,
@@ -644,8 +677,14 @@ const DiagramBlock: React.FC<{
   }
 
   if (mode === "table") {
-    const rows = scene.bullets.slice(0, 6).map((item) => item.split("|").map((cell) => cell.trim()));
+    const rows = scene.bullets.slice(0, 7).map((item) => item.split("|").map((cell) => cell.trim()));
     const cols = Math.max(1, ...rows.map((row) => row.length));
+    // Row 0 is a header only when it looks like labels (no numeric cells) and
+    // there are enough rows; otherwise it is a data row like any other.
+    const hasHeaderRow =
+      rows.length >= 3 &&
+      rows[0].every((cell) => cell.length > 0) &&
+      !rows[0].some((cell) => /(?:^|[^\d])(-?\d[\d\s.,]*)\s*(?:%|$)/.test(cell));
     return (
       <div style={{ position: "relative", zIndex: 2, marginTop: 30, border: `2px solid ${accent}88`, borderRadius: 16, overflow: "hidden" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -665,9 +704,9 @@ const DiagramBlock: React.FC<{
                           ? withAlpha(accent, 0.2 + 0.25 * rowCue.highlight)
                           : rowIndex === activeStep
                             ? accent + "55"
-                            : rowIndex === 0 && rows.length > 1 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
+                            : hasHeaderRow && rowIndex === 0 ? accent + "33" : rowIndex % 2 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
                         fontSize: portrait ? 20 : 23,
-                        fontWeight: rowIndex === activeStep || (rowIndex === 0 && rows.length > 1) ? 800 : 600,
+                        fontWeight: rowIndex === activeStep || (hasHeaderRow && rowIndex === 0) ? 800 : 600,
                         lineHeight: 1.4
                       }}
                     >
@@ -684,23 +723,41 @@ const DiagramBlock: React.FC<{
   }
 
   if (mode === "chart") {
-    const data = scene.bullets.slice(0, 6).map((item, idx) => {
-      const match = /^(.+?)[:=]\s*(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(item.trim());
-      if (match) {
-        return { label: match[1].trim(), value: Math.abs(Number(match[2].replace(",", "."))), raw: match[2], unit: match[3]?.trim() ?? "" };
+    // Parse numbers locale-tolerantly: strip thousands separators (spaces,
+    // commas between digit groups), accept Arabic-Indic digits, and keep the
+    // sign in the width (drawn as a diverging bar). Unparseable rows render
+    // label-only — never invented values.
+    const parseChartNumber = (raw: string): number | null => {
+      const arabicIndic = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+      const compact = arabicIndic.replace(/(\d)[\s\u00A0](?=\d{3}\b)/g, "$1").replace(/(\d),(?=\d{3}(\D|$))/g, "$1");
+      const normalized = compact.replace(",", ".");
+      const value = Number(normalized);
+      return Number.isFinite(value) ? value : null;
+    };
+    const data = scene.bullets.slice(0, 6).map((item) => {
+      const match = /^(.+?)[:=]\s*(-?[٠-٩\d]+(?:[.,][٠-٩\d]+)?)\s*(.*)$/.exec(item.trim());
+      const parsed = match ? parseChartNumber(match[2]) : null;
+      if (match && parsed !== null) {
+        return { label: match[1].trim(), value: parsed, raw: match[2], unit: match[3]?.trim() ?? "" };
       }
-      return { label: item, value: idx + 1, raw: String(idx + 1), unit: "" };
+      return { label: item, value: null as number | null, raw: "", unit: "" };
     });
-    const maxValue = Math.max(1, ...data.map((entry) => entry.value));
+    const maxAbs = Math.max(1, ...data.map((entry) => Math.abs(entry.value ?? 0)));
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 16, marginTop: 32 }}>
         {data.map((entry, i) => (
           <div key={`${i}-${entry.label.slice(0, 24)}`} style={{ display: "flex", flexDirection: portrait ? "column" : "row", alignItems: portrait ? "stretch" : "center", gap: portrait ? 6 : 14, ...itemAnim(i) }}>
             <div style={{ width: portrait ? undefined : 230, flexShrink: 0, fontSize: portrait ? 22 : 24, fontWeight: 700, lineHeight: 1.3 }}>{entry.label}</div>
-            <div style={{ flex: 1, height: 30, borderRadius: 999, background: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
-              <div style={{ width: `${Math.max(2, (entry.value / maxValue) * 100)}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
-            </div>
-            <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{entry.raw}{entry.unit ? ` ${entry.unit}` : ""}</div>
+            {entry.value === null ? (
+              <div style={{ flex: 1, fontSize: portrait ? 20 : 22, opacity: 0.75 }}>{entry.label}</div>
+            ) : (
+              <>
+                <div style={{ flex: 1, height: 30, borderRadius: 999, background: lightBg ? "rgba(28,36,48,0.12)" : "rgba(255,255,255,0.10)", overflow: "hidden", display: "flex", justifyContent: entry.value < 0 ? "flex-end" : "flex-start" }}>
+                  <div style={{ width: `${Math.max(2, (Math.abs(entry.value) / maxAbs) * 100)}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
+                </div>
+                <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{entry.raw}{entry.unit ? ` ${entry.unit}` : ""}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -829,13 +886,16 @@ const DiagramBlock: React.FC<{
     // Term cards: every entry carries its own picture (stock/generated),
     // falling back to a big initial tile when no image was attached.
     const parsedTerms: VocabTerm[] = (scene.terms?.length ? scene.terms : items.map((b): VocabTerm => {
-      const [term, ...rest] = b.split(/[:=—-]/).map((x) => x.trim());
-      return { term: term || b, meaning: rest.join(": ").trim() || undefined };
+      const match = /^([^:=—]{1,60})\s*[:=—]\s*(.*)$/.exec(b.trim());
+      return match ? { term: match[1].trim(), meaning: match[2].trim() || undefined } : { term: b.trim() };
     })).slice(0, 6);
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gridTemplateColumns: portrait ? "1fr 1fr" : "repeat(3, 1fr)", gap: 14, marginTop: 28 }}>
         {parsedTerms.map((t, i) => {
-          const anim = itemAnim(i);
+          // Apply the term cue exactly once: itemAnim skips its bullet cue
+          // here so fade_in/zoom cannot square/double (old double-apply hid
+          // cards whose cue had not started yet).
+          const anim = itemAnim(i, { applyCue: false });
           const termCue = evaluateCues(cues, frameMs, [`term:${i}`, `bullet:${i}`], t.term);
           return (
             <div
@@ -881,8 +941,29 @@ const DiagramBlock: React.FC<{
     const rest = items.slice(1);
     const answerIdx = rest.findIndex((b) => /^(answer|correct answer|explanation)\b|الإجابة/i.test(b.trim()));
     const options = answerIdx >= 0 ? rest.slice(0, answerIdx) : rest;
-    const explanation = answerIdx >= 0 ? rest[answerIdx].replace(/^(answer|correct answer|explanation)\s*[:\-—]\s*/i, "").trim() : undefined;
-    const isCorrect = (option: string) => /^[✓✔]\s/.test(option.trim()) || /^correct[:\s]/i.test(option.trim());
+    const explanation = answerIdx >= 0 ? rest[answerIdx].replace(/^(answer|correct answer|explanation|الإجابة|الجواب|الإجابة الصحيحة)\s*[:\-—]\s*/i, "").trim() : undefined;
+    // Match the correct option by text: the planner writes "Answer: <option text>",
+    // and only marks options with ✓ when instructed. Normalize both sides.
+    const normalizeForMatch = (value: string) =>
+      value
+        .toLowerCase()
+        .replace(/^[✓✔]\s*/, "")
+        .replace(/^correct[:\s]*/i, "")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+    const correctText = (() => {
+      if (answerIdx < 0) return "";
+      const answerBullet = rest[answerIdx].trim();
+      const afterPrefix = answerBullet.replace(/^(answer|correct answer|explanation|الإجابة|الجواب|الإجابة الصحيحة)\s*[:\-—]?\s*/i, "").trim();
+      return normalizeForMatch(afterPrefix.split(/[—–]/)[0] ?? afterPrefix);
+    })();
+    const isCorrect = (option: string) => {
+      const trimmed = option.trim();
+      if (/^[✓✔]\s/.test(trimmed) || /^correct[:\s]/i.test(trimmed)) return true;
+      if (!correctText) return false;
+      const cleaned = normalizeForMatch(trimmed);
+      return cleaned === correctText || cleaned.startsWith(correctText) || correctText.startsWith(cleaned);
+    };
     const cleanOption = (option: string) => option.replace(/^[✓✔]\s*/, "").trim();
     return (
       <div style={{ position: "relative", zIndex: 2, marginTop: 28, display: "grid", gap: 14 }}>
@@ -1005,10 +1086,20 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
   const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
   const isLightTheme = themeKey === "paper" || themeKey === "light" || themeKey === "board";
-  const rtl = hasArabic(`${scene.title} ${scene.subtitle ?? ""} ${scene.narration ?? ""}`);
+  // RTL detection weighs the visible text (title/subtitle/bullets/terms) over
+  // the narration so one Arabic word in an English scene cannot flip it all.
+  const rtl = (() => {
+    const visible = `${scene.title ?? ""} ${scene.subtitle ?? ""} ${(scene.bullets ?? []).join(" ")} ${(scene.terms ?? []).map((t) => t.term).join(" ")}`;
+    if (hasArabic(visible)) return true;
+    const narrationText = scene.narration ?? "";
+    const arabicChars = (narrationText.match(/[\u0600-\u06FF]/g) || []).length;
+    const latinChars = (narrationText.match(/[A-Za-z]/g) || []).length;
+    return arabicChars >= 20 && arabicChars >= latinChars * 0.5;
+  })();
   const frameMs = (frame / fps) * 1000;
   const durationMs = (scene.durationInFrames / Math.max(1, fps)) * 1000;
   const resolvedCues = resolveSceneCues(scene, durationMs);
+  const sceneWords = planWordTimings(scene, durationMs);
   const titleCue = evaluateCues(resolvedCues, frameMs, ["title"], scene.title);
   const subtitleCue = evaluateCues(resolvedCues, frameMs, ["subtitle"], scene.subtitle);
   const mediaCue = evaluateCues(resolvedCues, frameMs, ["media"]);
@@ -1016,19 +1107,98 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const fScale = fontMultiplier(scene.fontScale);
   const overlayAlpha = Math.max(0.1, Math.min(0.85, scene.overlayOpacity ?? 0.55));
   const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
-  const mediaFit = scene.mediaFit ?? "cover";
+  const mediaFit = scene.mediaFit ?? (resolvedLayout === "split-media" ? "contain" : "cover");
 
-  const bulletCount = Math.max(1, Math.min(scene.diagramType === "table" || scene.diagramType === "chart" ? 6 : 4, scene.bullets.length));
-  const activeStep = (() => {
-    if (scene.captions && scene.captions.length >= bulletCount) {
-      let cueIndex = 0;
-      scene.captions.forEach((cue, i) => { if (frameMs >= cue.startMs) cueIndex = i; });
-      return Math.min(bulletCount - 1, Math.floor((cueIndex * bulletCount) / scene.captions.length));
+  // One step clock for the whole scene: each bullet/term reveals when the
+  // narration first speaks its key phrase (falling back to evenly spread
+  // steps). Diagram items, split/recap lists, the active highlight and the
+  // bottom pill all derive from these same starts — no desync between them.
+  const bulletCapForScene =
+    scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" ? 6 : 4;
+  const bulletCount = Math.max(1, Math.min(bulletCapForScene, scene.bullets.length));
+  const stepStartsMs = ((): number[] => {
+    const tokens = sceneWords.map((word) => word.w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""));
+    const phraseTokens = (phrase: string) =>
+      phrase
+        .toLowerCase()
+        .split(/\s+/)
+        .map((token) => token.replace(/[^\p{L}\p{N}]+/gu, ""))
+        .filter((token) => token.length >= 2);
+    const looseMatch = (spoken: string, wanted: string) => {
+      if (spoken === wanted) return true;
+      if (wanted.length >= 4 && (spoken.startsWith(wanted) || wanted.startsWith(spoken))) return true;
+      if (wanted.length >= 5 && spoken.length >= 4 && spoken.slice(0, 4) === wanted.slice(0, 4)) return true;
+      return false;
+    };
+    const findStartMs = (phrase: string): number | undefined => {
+      const wanted = phraseTokens(phrase);
+      if (!wanted.length || !tokens.length) return undefined;
+      for (let i = 0; i <= tokens.length - wanted.length; i += 1) {
+        let ok = true;
+        for (let j = 0; j < wanted.length; j += 1) {
+          if (!tokens[i + j] || !looseMatch(tokens[i + j], wanted[j])) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) return sceneWords[i].startMs;
+      }
+      return undefined;
+    };
+    const phrases: string[] = [];
+    if (scene.diagramType === "vocabulary" && scene.terms?.length) {
+      for (let i = 0; i < bulletCount; i += 1) phrases.push(scene.terms[i]?.term ?? scene.bullets[i] ?? "");
+    } else {
+      for (let i = 0; i < bulletCount; i += 1) phrases.push(scene.bullets[i] ?? "");
     }
-    return Math.min(bulletCount - 1, Math.floor((frame / Math.max(1, scene.durationInFrames)) * bulletCount));
+    const found = phrases.map((phrase) => {
+      const direct = findStartMs(phrase);
+      if (direct !== undefined) return direct;
+      // Try the longest tokens of the phrase so a bullet whose opening words
+      // differ from the narration still anchors to its key spoken word.
+      const wanted = phraseTokens(phrase).sort((a, b) => b.length - a.length);
+      for (const token of wanted) {
+        if (token.length < 3) continue;
+        const idx = tokens.findIndex((spoken) => looseMatch(spoken, token));
+        if (idx >= 0) return sceneWords[idx].startMs;
+      }
+      return undefined;
+    });
+    if (found.some((value) => value !== undefined)) {
+      // Fill misses evenly between anchors and enforce monotonic order.
+      const starts: number[] = [];
+      let last = 0;
+      for (let i = 0; i < bulletCount; i += 1) {
+        const nextAnchor = found.findIndex((value, idx) => idx > i && value !== undefined);
+        if (found[i] !== undefined) {
+          last = Math.max(last, found[i] as number);
+          starts.push(last);
+        } else if (nextAnchor >= 0) {
+          const target = found[nextAnchor] as number;
+          const span = nextAnchor - i;
+          starts.push(Math.round(last + ((target - last) / (span + 1))));
+          last = starts[starts.length - 1];
+        } else {
+          starts.push(Math.round(Math.min(durationMs - 1, last + Math.max(300, durationMs / Math.max(1, bulletCount)))));
+          last = starts[starts.length - 1];
+        }
+      }
+      return starts;
+    }
+    return phrases.map((_, i) => Math.round((i / Math.max(1, bulletCount)) * durationMs));
   })();
-  const activeBulletStart = activeStep * Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, bulletCount)));
-  const activeBulletProg = interpolate(frame, [activeBulletStart, activeBulletStart + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const activeStep = ((): number => {
+    let step = 0;
+    stepStartsMs.forEach((startMs, i) => {
+      if (frameMs >= startMs) step = i;
+    });
+    return Math.min(bulletCount - 1, step);
+  })();
+  const activeBulletStartFrame = Math.min(
+    Math.max(0, scene.durationInFrames - 14),
+    Math.round(((stepStartsMs[activeStep] ?? 0) / 1000) * fps)
+  );
+  const activeBulletProg = interpolate(frame, [activeBulletStartFrame, activeBulletStartFrame + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   // Table rows are stored as "cell | cell" syntax; the white pill below a
   // diagram must show readable text, never the raw pipe separators.
   const activeBulletText = scene.bullets[activeStep]
@@ -1038,8 +1208,18 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
     : undefined;
   // Reserve vertical space for big center captions so they never cover the
   // diagram/bullets above them (static per scene — no layout jump when a
-  // cue appears or disappears).
-  const captionReservePad = scene.captionStyle === "big" ? (portrait ? "27%" : "23%") : (portrait ? "16%" : "11.5%");
+  // cue appears or disappears). Top captions reserve at the top instead.
+  const captionsOn = scene.showCaptions !== false && Boolean(captionCue || (scene.captions && scene.captions.length > 0));
+  const captionReservePad = !captionsOn
+    ? "0%"
+    : scene.captionStyle === "big"
+      ? portrait
+        ? "27%"
+        : "23%"
+      : portrait
+        ? "16%"
+        : "11.5%";
+  const captionsAtTop = scene.captionPosition === "top";
 
   return (
     <AbsoluteFill
@@ -1047,7 +1227,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
       style={{
         background: theme.bg,
         color: theme.ink,
-        padding: portrait ? `8% 7% ${captionReservePad}` : `6.5% 7.5% ${captionReservePad}`,
+        padding: captionsAtTop
+          ? `${captionReservePad} 7.5% 6.5%`
+          : portrait
+            ? `8% 7% ${captionReservePad}`
+            : `6.5% 7.5% ${captionReservePad}`,
         fontFamily: font,
         justifyContent: "center",
         opacity,
@@ -1127,7 +1311,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         }}
       />
 
-      {resolvedLayout === "split-media" && hasMedia ? (
+      {resolvedLayout === "split-media" ? (
         <div
           style={{
             position: "relative",
@@ -1154,9 +1338,9 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               </h2>
             ) : null}
             <div style={{ marginTop: 22, display: "grid", gap: 10 }}>
-              {scene.bullets.slice(0, 4).map((item, i) => {
-                const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
-                const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+              {scene.bullets.slice(0, bulletCount).map((item, i) => {
+                const startFrame = Math.min(scene.durationInFrames - 1, Math.max(0, Math.round(((stepStartsMs[i] ?? 0) / 1000) * fps)));
+                const itemProg = interpolate(frame, [startFrame, startFrame + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
                 const isActive = i === activeStep;
                 const bulletCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
                 return (
@@ -1250,8 +1434,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             </CueWrap>
           </h1>
           <div style={{ display: "grid", gap: 16, maxWidth: "88%" }}>
-            {scene.bullets.slice(0, 4).map((item, i) => {
-              const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
+            {scene.bullets.slice(0, bulletCount).map((item, i) => {
+              const start = Math.min(scene.durationInFrames - 1, Math.max(0, Math.round(((stepStartsMs[i] ?? 0) / 1000) * fps)));
               const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
               const isActive = i === activeStep;
               const checklistCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
@@ -1310,7 +1494,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           {scene.visualKind === "process" || resolvedLayout === "diagram-visual" ? (
             <>
               <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)", transform: `scale(${1 + 0.035 * Math.min(1, frame / Math.max(1, scene.durationInFrames))})`, transformOrigin: "center center" }}>
-                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} cues={resolvedCues} frameMs={frameMs} />
+                <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} cues={resolvedCues} frameMs={frameMs} stepStartsMs={stepStartsMs} />
               </div>
               {activeBulletText && scene.diagramType !== "quiz" ? (
                 <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", border: isLightTheme ? "3px solid #1c2430" : undefined, boxShadow: isLightTheme ? "6px 6px 0 rgba(28,36,48,.9)" : "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
@@ -1322,8 +1506,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             </>
           ) : !hasMedia ? (
             <div style={{ position: "relative", zIndex: 2, marginTop: 30, display: "grid", gap: 14, maxWidth: portrait || align === "center" ? "100%" : "84%", marginInline: align === "center" ? "auto" : undefined }}>
-              {scene.bullets.slice(0, 4).map((item, i) => {
-                const start = i * Math.max(8, Math.floor(scene.durationInFrames / 4));
+              {scene.bullets.slice(0, bulletCount).map((item, i) => {
+                const start = Math.min(scene.durationInFrames - 1, Math.max(0, Math.round(((stepStartsMs[i] ?? 0) / 1000) * fps)));
                 const itemProg = interpolate(frame, [start, start + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
                 const lineCue = evaluateCues(resolvedCues, frameMs, [`bullet:${i}`], item);
                 return (

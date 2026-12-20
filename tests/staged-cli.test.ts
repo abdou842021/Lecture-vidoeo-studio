@@ -163,10 +163,10 @@ test("Images stage attaches stock media and vocabulary term pictures", async () 
         results: [
           {
             title: `${query} photo`,
-            mediaUrl: `https://example.org/${encodeURIComponent(query)}.jpg`,
+            mediaUrl: `https://upload.wikimedia.org/${encodeURIComponent(query)}.jpg`,
             kind: "image",
             provider: "Wikimedia Commons",
-            sourceUrl: "https://example.org/",
+            sourceUrl: "https://commons.wikimedia.org/",
             license: "CC BY",
             licenseUrl: "https://example.org/license",
             author: "Tester"
@@ -181,12 +181,12 @@ test("Images stage attaches stock media and vocabulary term pictures", async () 
   assert.equal(result.attached, 4);
   assert.ok(calls.every((url) => url.startsWith("http://studio.test/api/media/search?q=")));
   const firstScene = result.project.scenes[0];
-  assert.equal(firstScene.assetUrl, "https://example.org/Photosynthesis.jpg");
+  assert.equal(firstScene.assetUrl, "https://upload.wikimedia.org/Photosynthesis.jpg");
   assert.equal(firstScene.kind, "image");
   assert.equal(firstScene.provider, undefined);
   assert.equal(firstScene.assetProvider, "Wikimedia Commons");
   assert.equal(firstScene.layout, "split-media");
-  assert.equal(result.project.scenes[1].terms[0].imageUrl, "https://example.org/rabbit.jpg");
-  assert.equal(result.project.scenes[1].terms[1].imageUrl, "https://example.org/garden.jpg");
-  assert.equal(result.project.scenes[1].terms[2].imageUrl, "https://example.org/window.jpg");
+  assert.equal(result.project.scenes[1].terms[0].imageUrl, "https://upload.wikimedia.org/rabbit.jpg");
+  assert.equal(result.project.scenes[1].terms[1].imageUrl, "https://upload.wikimedia.org/garden.jpg");
+  assert.equal(result.project.scenes[1].terms[2].imageUrl, "https://upload.wikimedia.org/window.jpg");
 });
