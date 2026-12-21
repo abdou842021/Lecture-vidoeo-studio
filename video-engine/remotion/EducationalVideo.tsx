@@ -1082,8 +1082,14 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const resolvedLayout: SceneLayout =
     scene.layout ??
     (scene.visualKind === "process" ? "diagram-visual" : scene.visualKind === "title" ? "hero-title" : hasMedia ? "split-media" : "fullscreen-cinematic");
+  // Diagram scenes are programmatic visuals: a background photo behind the
+  // diagram boxes makes the boxes unreadable and "covers" the picture with
+  // text. Never render scene media behind diagram-visual/process scenes —
+  // vocabulary term pictures still render inside their own cards below.
+  const isDiagramScene = scene.visualKind === "process" || resolvedLayout === "diagram-visual";
+  const backgroundMediaVisible = hasMedia && !isDiagramScene;
 
-  const themeKey = hasMedia && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
+  const themeKey = backgroundMediaVisible && resolvedLayout !== "split-media" ? "navy" : (scene.background ?? "navy");
   const theme = BACKGROUNDS[themeKey] ?? BACKGROUNDS.navy;
   const isLightTheme = themeKey === "paper" || themeKey === "light" || themeKey === "board";
   // RTL detection weighs the visible text (title/subtitle/bullets/terms) over
@@ -1107,7 +1113,11 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
   const fScale = fontMultiplier(scene.fontScale);
   const overlayAlpha = Math.max(0.1, Math.min(0.85, scene.overlayOpacity ?? 0.55));
   const align = scene.textAlign ?? (resolvedLayout === "hero-title" || resolvedLayout === "quote-spotlight" ? "center" : "start");
-  const mediaFit = scene.mediaFit ?? (resolvedLayout === "split-media" ? "contain" : "cover");
+  // Photos must FILL their slot: "contain" leaves empty panel bars (the
+  // exact failure the strict QA gate caught on real renders). Default to
+  // cover everywhere; only an explicit scene.mediaFit:"contain" opts out,
+  // and the plan gate warns about that combination for split-media.
+  const mediaFit = scene.mediaFit ?? "cover";
 
   // One step clock for the whole scene: each bullet/term reveals when the
   // narration first speaks its key phrase (falling back to evenly spread
@@ -1270,7 +1280,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           </div>
         )
       ) : null}
-      {hasMedia && resolvedLayout !== "split-media" ? (
+      {backgroundMediaVisible && resolvedLayout !== "split-media" ? (
         <>
           <div
             style={{
@@ -1306,7 +1316,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           aspectRatio: "1",
           borderRadius: "50%",
           background: accent,
-          opacity: hasMedia ? 0.05 : 0.1,
+          opacity: backgroundMediaVisible ? 0.05 : 0.1,
           filter: "blur(3px)"
         }}
       />
@@ -1478,7 +1488,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               <div style={{ width: 88, height: 88, flexShrink: 0, borderRadius: "50%", background: stickerColor(index), border: "4px solid #1c2430", boxShadow: "5px 5px 0 rgba(28,36,48,.9)", display: "grid", placeItems: "center", fontSize: 42, fontWeight: 900, color: "#1c2430" }}>{index + 1}</div>
             ) : null}
             <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: hasMedia ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
+              <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: backgroundMediaVisible ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
                 <CueWrap state={titleCue} accent={accent} rtl={rtl}>
                   <KineticTitle text={scene.title} frame={frame} accent={accent} />
                 </CueWrap>

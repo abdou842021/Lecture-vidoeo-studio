@@ -35,7 +35,14 @@ export const RENDERABLE_MEDIA_HOSTS = [
   "videos.pexels.com",
   "cdn.pixabay.com",
   "upload.wikimedia.org",
-  "thumb.wikimedia.org"
+  "thumb.wikimedia.org",
+  // Openverse serves CC images from source CDNs; Flickr is by far the most
+  // common origin host in search results. Allowlisting these exact hosts
+  // (still https-only, no credentials/ports) lets verified Openverse assets
+  // render instead of being silently dropped by every gate.
+  "live.staticflickr.com",
+  "farm.staticflickr.com",
+  "staticflickr.com"
 ];
 
 export function isRenderableMediaUrl(value: string): boolean {

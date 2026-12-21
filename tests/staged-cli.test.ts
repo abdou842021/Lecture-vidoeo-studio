@@ -164,6 +164,8 @@ test("Images stage attaches stock media and vocabulary term pictures", async () 
           {
             title: `${query} photo`,
             mediaUrl: `https://upload.wikimedia.org/${encodeURIComponent(query)}.jpg`,
+            width: 1920,
+            height: 1080,
             kind: "image",
             provider: "Wikimedia Commons",
             sourceUrl: "https://commons.wikimedia.org/",

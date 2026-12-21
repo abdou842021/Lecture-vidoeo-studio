@@ -14,6 +14,8 @@ import {
   runImagesStage,
   runTtsStage
 } from "./plan-utils.mjs";
+import { validatePlanMediaAsync } from "./media-qa.mjs";
+import { auditVideoScenes } from "./scene-qa.mjs";
 
 const FPS = 30;
 const configuredChunkSeconds = Number(process.env.RENDER_CHUNK_MAX_SEC);
@@ -265,14 +267,18 @@ const USAGE = [
   "Usage: node video-engine/render-long-lecture.mjs <project.json> <final-video.mp4> [options]",
   "",
   "Options:",
-  "  --stage planner | tts | images | compose   Run one stage (omit to run everything)",
+  "  --stage planner | tts | images | compose | qa   Run one stage (omit to run everything)",
   "  --plan <file>                              Plan/state file (default: <project>.plan.json)",
   "  --out <file>                               Output MP4 (or plan file for the planner stage)",
   "  --server <url>                             Studio server for tts/images stages (default http://localhost:3000)",
+  "  --strict                                   Fail fast: plan media gate before compose + pixel QA after render (default on compose/all unless --no-strict)",
+  "  --no-strict                                Skip strict gates (legacy behaviour, not recommended)",
+  "  --qa-report <file>                         Write the pixel-QA JSON report here (default: <output>.qa.json)",
   "",
   "Stages are deterministic and resumable: planner resolves style presets + word-anchored visual cues,",
   "tts synthesizes missing narration through the studio API, images attaches suitable stock media,",
-  "compose renders the plan to MP4."
+  "qa audits an already-rendered MP4 against its plan (slot fill, no text over picture, no empty slot),",
+  "compose renders the plan to MP4 and (in strict mode) audits every finished frame."
 ].join(String.fromCharCode(10));
 
 async function main() {
@@ -318,6 +324,41 @@ async function main() {
     return;
   }
 
+  // Standalone pixel-QA stage: audit an already-rendered MP4 against its
+  // plan. Usage: --stage qa <video.mp4> --plan <project.plan.json>
+  // (the plan JSON comes from --plan; bare `inputPath` is the MP4 itself)
+  if (stage === "qa") {
+    const videoFile = args.outputPath && /\.mp4$/i.test(args.outputPath) ? args.outputPath : inputPath;
+    if (!videoFile || !/\.mp4$/i.test(videoFile)) {
+      throw new Error(USAGE + "\n\nQA usage: node video-engine/render-long-lecture.mjs <video.mp4> --stage qa --plan <project.plan.json>");
+    }
+    if (!(await exists(planPath))) {
+      throw new Error("QA plan file not found: " + planPath + " (pass --plan <project.plan.json>)");
+    }
+    const planForQa = buildPlan(await readJsonFile(planPath));
+    const report = await auditVideoScenes({
+      videoPath: path.resolve(videoFile),
+      plan: planForQa,
+      ffmpegPath: FFMPEG,
+      ffprobePath: FFPROBE,
+      requireTermImages: false
+    });
+    const reportPath = args.qaReportPath || path.resolve(String(videoFile).replace(/\.mp4$/i, "") + ".qa.json");
+    await writeJsonFile(reportPath, report);
+    console.log("QA report: " + reportPath);
+    console.log(`QA scenes: ${report.summary.passed}/${report.summary.total} passed`);
+    for (const sceneReport of report.scenes) {
+      if (sceneReport.issues.length) {
+        console.log(`  scene ${sceneReport.sceneId} FAIL: ${sceneReport.issues.join("; ")}`);
+      }
+    }
+    if (!report.ok) {
+      throw new Error("Pixel QA failed — see report above. The MP4 must not ship until these scenes pass.");
+    }
+    console.log("QA pixel audit: PASS");
+    return;
+  }
+
   // compose / all: use the prepared plan when one exists, otherwise plan on the fly.
   const outputPath = args.outputPath;
   if (!outputPath) throw new Error(USAGE);
@@ -336,6 +377,31 @@ async function main() {
       throw new Error("Unsupported project file: expected schemaVersion 1 and at least one scene.");
     }
     throw error;
+  }
+
+  // Strict QA gate (default ON for compose/all): a plan whose media does
+  // not semantically match its scenes, whose picture slot would render
+  // empty, or whose diagram is empty must fail BEFORE the expensive render
+  // instead of producing a defective MP4 we then have to throw away.
+  const strictMode = stage === "compose" || stage === "all" ? !args.noStrict : args.strict;
+  if (strictMode) {
+    // Async gate: semantic/layout checks PLUS live reachability of every
+    // external asset — a search hit that 404s at render time must fail here,
+    // before the expensive render, not inside it.
+    const gate = await validatePlanMediaAsync(project, {
+      requireMediaForKinds: ["image", "video"],
+      requireTermImages: false,
+      allowMissingMedia: false
+    });
+    for (const warning of gate.warnings) console.log("QA-WARN: " + warning);
+    if (!gate.ok) {
+      throw new Error(
+        "Strict media QA failed before render:\n" +
+        gate.issues.map((issue) => "  - " + issue).join("\n") +
+        "\nFix the plan (run --stage images, or attach matching media) or pass --no-strict to bypass."
+      );
+    }
+    console.log("QA plan gate: PASS (" + project.scenes.length + " scenes)");
   }
 
   const showCaptions = project.showCaptions !== false;
@@ -473,6 +539,34 @@ async function main() {
     }
     console.log("Verified MP4: " + finalDuration.toFixed(2) + "s; streams=" + Array.from(streamTypes).join(","));
     console.log("PROGRESS: 99");
+
+    // Pixel QA gate: never report success for a defective render. In strict
+    // mode (default for compose/all) every scene's mid-frame must pass the
+    // slot-fill / no-text-over-picture / not-blank checks, and the report
+    // is written next to the MP4 for the record.
+    if (strictMode) {
+      const qaReportPath = args.qaReportPath || finalPath.replace(/\.mp4$/i, "") + ".qa.json";
+      const qaReport = await auditVideoScenes({
+        videoPath: finalPath,
+        plan: project,
+        ffmpegPath: FFMPEG,
+        ffprobePath: FFPROBE,
+        requireTermImages: false
+      });
+      await writeJsonFile(qaReportPath, qaReport);
+      console.log("QA report: " + qaReportPath);
+      console.log(`QA scenes: ${qaReport.summary.passed}/${qaReport.summary.total} passed`);
+      if (!qaReport.ok) {
+        for (const sceneReport of qaReport.scenes) {
+          if (sceneReport.issues.length) {
+            console.log(`  scene ${sceneReport.sceneId} FAIL: ${sceneReport.issues.join("; ")}`);
+          }
+        }
+        throw new Error("Pixel QA failed after render — the MP4 is defective and must not ship. See " + qaReportPath + " (use --no-strict only to reproduce legacy behaviour).");
+      }
+      console.log("QA pixel audit: PASS");
+    }
+
     console.log("Completed: " + finalPath);
     console.log("Total scenes: " + scenes.length + " | Render segments: " + chunks.length);
   } finally {

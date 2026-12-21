@@ -15,13 +15,17 @@ import { fileURLToPath } from "node:url";
 
 const STYLE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "config", "styles");
 const VISUAL_CUE_TYPES = ["highlight", "arrow", "zoom", "fade_in", "underline"];
-export const STAGES = ["all", "planner", "tts", "images", "compose"];
+export const STAGES = ["all", "planner", "tts", "images", "compose", "qa"];
+export const SCENE_QA_STAGES = ["qa"];
 
 export function parseCliArgs(argv = process.argv.slice(2)) {
   const positional = [];
   let stage = "all";
   let outPath;
   let planPath;
+  let qaReportPath;
+  let strict = false;
+  let noStrict = false;
   let serverUrl = process.env.STUDIO_API_URL || "http://localhost:3000";
   let help = false;
 
@@ -30,9 +34,10 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
     if (raw === "-h" || raw === "--help") { help = true; continue; }
     if (raw === "--stage" || raw.startsWith("--stage=")) {
       const value = raw.includes("=") ? raw.slice("--stage=".length) : argv[++i];
-      if (!value) throw new Error("--stage requires a value: planner, tts, images, or compose.");
+      if (!value) throw new Error("--stage requires a value: planner, tts, images, compose, or qa.");
       stage = String(value).trim().toLowerCase();
       if (stage === "plan") stage = "planner";
+      if (stage === "verify" || stage === "check") stage = "qa";
       continue;
     }
     if (raw === "--out" || raw.startsWith("--out=")) {
@@ -50,12 +55,19 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
       if (!serverUrl) throw new Error("--server requires a URL.");
       continue;
     }
+    if (raw === "--strict") { strict = true; continue; }
+    if (raw === "--no-strict") { noStrict = true; continue; }
+    if (raw === "--qa-report" || raw.startsWith("--qa-report=")) {
+      qaReportPath = raw.includes("=") ? raw.slice("--qa-report=".length) : argv[++i];
+      if (!qaReportPath) throw new Error("--qa-report requires a file path.");
+      continue;
+    }
     if (raw.startsWith("--")) throw new Error("Unknown option: " + raw);
     positional.push(raw);
   }
 
   if (!STAGES.includes(stage)) {
-    throw new Error(`Invalid --stage "${stage}". Use planner, tts, images, or compose (omit for all).`);
+    throw new Error(`Invalid --stage "${stage}". Use planner, tts, images, compose, or qa (omit for all).`);
   }
   const inputPath = positional[0];
   const outputPath = outPath || positional[1];
@@ -67,6 +79,9 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
     inputPath,
     outputPath,
     stage,
+    strict: strict && !noStrict,
+    noStrict,
+    qaReportPath,
     planPath: planPath || derivedPlan,
     serverUrl: String(serverUrl || "http://localhost:3000").replace(/\/+$/, "")
   };
@@ -362,7 +377,10 @@ const RENDERABLE_IMAGE_HOSTS = [
   "videos.pexels.com",
   "cdn.pixabay.com",
   "upload.wikimedia.org",
-  "thumb.wikimedia.org"
+  "thumb.wikimedia.org",
+  "live.staticflickr.com",
+  "farm.staticflickr.com",
+  "staticflickr.com"
 ];
 
 function isRenderableStageUrl(value) {
@@ -392,12 +410,43 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     // Same renderable-host gate as the web director path: arbitrary hosts
     // (Openverse origins, Pixabay photo previews) must never reach the plan,
     // or the CLI render diverges from (and breaks) the web export.
+    //
+    // Strong gate (port of lib/media-matcher relevance): a candidate must
+    // also MATCH the scene query — early title tokens, not just any tag hit.
+    // The images stage historically took results[0] here, which is how the
+    // "classroom photo for a water-cycle scene" failure shipped.
+    const queryFor = pick.query || "";
+    const tokens = queryFor.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+    const specific = tokens.filter((t) => t.length > 2 && !["the", "and", "with", "for", "from", "use", "using"].includes(t));
+    const matchesQuery = (asset) => {
+      if (!specific.length) return true;
+      const words = String(asset?.title ?? "").toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
+      if (!words.length) return true; // placeholder titles carry no signal
+      const early = words.slice(0, 6);
+      let score = 0;
+      for (const token of specific) {
+        const idx = words.indexOf(token);
+        if (idx >= 0) score += idx < 6 ? 2 : 1;
+        else if (token.length >= 9 && words.some((w) => w.startsWith(token.slice(0, 8)))) score += 2;
+      }
+      return specific.some((token) => token.length >= 9 && words.includes(token) && score >= 2) ||
+        (specific.some((token) => early.includes(token)) && (specific.length === 1 ? score >= 2 : score >= 3));
+    };
     const usable = (Array.isArray(results) ? results : []).filter(
-      (asset) => asset && typeof asset.mediaUrl === "string" && isRenderableStageUrl(asset.mediaUrl) && !usedUrls.has(asset.mediaUrl)
+      (asset) =>
+        asset &&
+        typeof asset.mediaUrl === "string" &&
+        isRenderableStageUrl(asset.mediaUrl) &&
+        !usedUrls.has(asset.mediaUrl) &&
+        matchesQuery(asset)
     );
     if (!usable.length) return null;
-    const preferred = usable.find((asset) => asset.kind === preferredKind);
-    return preferred || usable[0];
+    // Prefer landscape sources for wide slots (split-media panels crop or
+    // letterbox portrait photos — the exact empty-bar failure QA catches).
+    const landscape = usable.filter((a) => Number(a.width) > 0 && Number(a.height) > 0 && Number(a.width) >= Number(a.height));
+    const pool = landscape.length ? landscape : usable;
+    const preferred = pool.find((asset) => asset.kind === preferredKind);
+    return preferred || pool[0];
   };
 
   for (const scene of plan.scenes.slice(0, maxScenes)) {
@@ -408,6 +457,7 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
           if (!term || typeof term.term !== "string" || !term.term.trim() || term.imageUrl) continue;
           const query = /[\u0600-\u06FF]/.test(term.term) ? (scene.mediaQuery || term.term) : term.term;
           searched += 1;
+          pick.query = query;
           const picked = pick(await searchMedia(fetchImpl, base, query), "image");
           if (!picked) continue;
           term.imageUrl = picked.mediaUrl;
@@ -423,6 +473,7 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     if (!query) continue;
     const preferredKind = scene.preferredMedia === "video" || scene.kind === "video" ? "video" : "image";
     searched += 1;
+    pick.query = query;
     const picked = pick(await searchMedia(fetchImpl, base, query), preferredKind);
     if (!picked) continue;
     if (picked.kind === "video" || picked.kind === "image") scene.kind = picked.kind;
@@ -433,6 +484,9 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     scene.assetLicense = picked.license;
     scene.assetLicenseUrl = picked.licenseUrl;
     scene.assetAuthor = picked.author;
+    if (Number.isFinite(Number(picked.width))) scene.assetWidth = Number(picked.width);
+    if (Number.isFinite(Number(picked.height))) scene.assetHeight = Number(picked.height);
+    if (!scene.mediaFit) scene.mediaFit = "cover";
     if (!scene.diagramType && !["hero-title", "diagram-visual", "recap-checklist"].includes(String(scene.layout))) scene.layout = "split-media";
     if (!scene.mediaMotion) scene.mediaMotion = "zoom-in";
     usedUrls.add(picked.mediaUrl);
