@@ -42,7 +42,8 @@ export async function POST(request: NextRequest) {
       autoMedia: asBool(body?.autoMedia, true),
       useAiImages: asBool(body?.useAiImages, false),
       motionStyle: (body?.motionStyle === "calm" || body?.motionStyle === "bold" ? body.motionStyle : undefined),
-      autoVoice: asBool(body?.autoVoice, true)
+      autoVoice: asBool(body?.autoVoice, true),
+      twoHostDialogue: asBool(body?.twoHostDialogue, false)
     });
 
     return NextResponse.json(result);

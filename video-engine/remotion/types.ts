@@ -86,6 +86,8 @@ export type VideoScene = {
   audioSrc?: string;
   mediaSrc?: string;
   mediaType?: "image" | "video";
+  mediaStartSec?: number;
+  mediaEndSec?: number;
   captions?: CaptionCue[];
   wordTimings?: WordTiming[];
   visualCues?: VisualCue[];

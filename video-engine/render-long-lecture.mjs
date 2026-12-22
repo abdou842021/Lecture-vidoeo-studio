@@ -171,6 +171,8 @@ function toVideoScene(scene, index, showCaptions = true) {
     audioSrc: scene.audioSrc ? String(scene.audioSrc) : scene.kind === "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaSrc: scene.kind !== "audio" && scene.assetUrl ? String(scene.assetUrl) : undefined,
     mediaType,
+    mediaStartSec: Number.isFinite(Number(scene.mediaStartSec)) ? Math.max(0, Number(scene.mediaStartSec)) : undefined,
+    mediaEndSec: Number.isFinite(Number(scene.mediaEndSec)) ? Math.max(0, Number(scene.mediaEndSec)) : undefined,
     captions: resolvedCaptions,
     ...(cleanWords.length ? { wordTimings: cleanWords } : {}),
     ...(visualCues.length ? { visualCues } : {}),

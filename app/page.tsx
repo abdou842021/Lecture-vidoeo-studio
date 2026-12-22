@@ -158,6 +158,8 @@ const CANVA_TEMPLATES: Array<{
   { key: "experiment-result", layout: "diagram-visual", name: "Experiment & Result", hint: "Question, action, visible result, then the conclusion", kind: "diagram", diagramType: "flowchart", background: "board", accentColor: "#dc2626", transition: "slide", visualText: "Try It and See", bullets: ["Question: what happens if…?", "Do: the action, step by step", "Observe: the result you can see", "Conclude: what it means"], duration: "00:20", badge: "TRY IT" },
   { key: "timeline-map", layout: "diagram-visual", name: "Timeline Map", hint: "Events land on a timeline in chronological order", kind: "diagram", diagramType: "timeline", background: "teal", accentColor: "#f59e0b", transition: "slide", visualText: "Over Time", bullets: ["1900: the first event", "1950: the turning point", "2024: where we are today"], duration: "00:18", badge: "TIMELINE" },
   { key: "diagram-build", layout: "diagram-visual", name: "Diagram Build-Up", hint: "Concept map that assembles node by node with the narration", kind: "diagram", diagramType: "concept-map", background: "teal", accentColor: "#38bdf8", transition: "zoom", visualText: "How It Fits Together", bullets: ["Center idea: the main concept", "Part one: a connected piece", "Part two: another connected piece", "Part three: how they relate"], duration: "00:18", badge: "BUILD-UP" },
+  { key: "pyramid-build", layout: "diagram-visual", name: "Priority Pyramid", hint: "Layered levels from the apex (most important) to the base, revealed top-down", kind: "diagram", diagramType: "pyramid", background: "purple", accentColor: "#a78bfa", transition: "flip", visualText: "Most Important First", bullets: ["Top priority: the apex goal", "Second level: key goals", "Third level: supporting tasks", "Base level: routine basics"], duration: "00:18", badge: "PYRAMID" },
+  { key: "steps-chain", layout: "diagram-visual", name: "Steps Chain", hint: "Linked numbered steps flowing in reading order — the sequence itself is the point", kind: "diagram", diagramType: "steps", background: "teal", accentColor: "#55c7ad", transition: "push", visualText: "Step by Step", bullets: ["First: understand the idea", "Second: practice it", "Third: apply it yourself", "Finally: review and check"], duration: "00:18", badge: "STEPS" },
   { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" },
   { key: "quiz-card", layout: "diagram-visual", name: "Quiz Question", hint: "Question card + options, correct choice marked ✓, answer explanation last", kind: "diagram", diagramType: "quiz", background: "light", accentColor: "#ec4899", transition: "zoom", visualText: "Quick Check", bullets: ["Your question here?", "Option A", "✓ Option B (correct)", "Option C", "Answer: Option B — because it matches the rule"], duration: "00:20", badge: "QUIZ" },
   { key: "vocab-cards", layout: "diagram-visual", name: "Vocabulary Cards", hint: "Word list as picture cards — every term with its own small image", kind: "diagram", diagramType: "vocabulary", background: "paper", accentColor: "#ec4899", transition: "zoom", visualText: "Key Words", bullets: ["rabbit: أرنب", "book: كتاب", "garden: حديقة", "window: نافذة"], duration: "00:20", badge: "VOCAB" }
@@ -555,6 +557,7 @@ export default function Home() {
   const [directorAutoMedia, setDirectorAutoMedia] = useState(true);
   const [directorUseAiImages, setDirectorUseAiImages] = useState(true);
   const [directorAutoVoice, setDirectorAutoVoice] = useState(true);
+  const [directorTwoHost, setDirectorTwoHost] = useState(false);
   const [directorBusy, setDirectorBusy] = useState(false);
   const [assistantInstruction, setAssistantInstruction] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
@@ -1750,7 +1753,8 @@ export default function Home() {
           sceneCount: directorScenesCount,
           autoMedia: directorAutoMedia,
           useAiImages: directorUseAiImages,
-          autoVoice: directorAutoVoice
+          autoVoice: directorAutoVoice,
+          twoHostDialogue: directorTwoHost
         })
       });
       const data = await res.json();
@@ -3272,6 +3276,7 @@ export default function Home() {
             <div className="director-checks">
               <label><input type="checkbox" checked={directorAutoMedia} onChange={(e) => setDirectorAutoMedia(e.target.checked)} /> Auto-attach free stock photos & videos</label>
               <label><input type="checkbox" checked={directorAutoVoice} onChange={(e) => setDirectorAutoVoice(e.target.checked)} /> Generate synced neural voiceover + captions</label>
+              <label><input type="checkbox" checked={directorTwoHost} onChange={(e) => setDirectorTwoHost(e.target.checked)} /> Two-host dialogue narration (alternating voices)</label>
               <label><input type="checkbox" checked={directorUseAiImages} onChange={(e) => setDirectorUseAiImages(e.target.checked)} /> Generate a bespoke AI illustration per scene first (falls back to free stock media when unavailable)</label>
             </div>
             <div className="director-actions">

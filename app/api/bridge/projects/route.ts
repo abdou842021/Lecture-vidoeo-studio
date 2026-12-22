@@ -7,6 +7,7 @@ import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigure
 import { validateProjectPayload } from "@/lib/render-jobs";
 import { synthesizeSpeech } from "@/lib/tts";
 import { produceVideoFromPromptOrLecture } from "@/lib/video-director";
+import { buildPublishPack } from "@/lib/publish-pack";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -157,7 +158,8 @@ export async function POST(request: NextRequest) {
         sceneCount: typeof body?.sceneCount === "number" ? body.sceneCount : undefined,
         autoMedia: body?.autoMedia !== false,
         useAiImages: body?.useAiImages !== false,
-        autoVoice: body?.autoVoice !== false
+        autoVoice: body?.autoVoice !== false,
+        twoHostDialogue: body?.twoHostDialogue === true
       });
       projectName = produced.projectName;
       scenes = produced.scenes;
@@ -193,7 +195,8 @@ export async function POST(request: NextRequest) {
         provider,
         scenesCount: scenes.length,
         scenes,
-        warnings
+        warnings,
+        publishPack: buildPublishPack({ name: projectName, summary, scenes })
       },
       { status: 201 }
     );

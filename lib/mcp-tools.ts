@@ -139,7 +139,8 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
         autoMedia: z.boolean().optional().default(true),
         autoVoice: z.boolean().optional().default(true),
         useAiImages: z.boolean().optional().default(false),
-        showCaptions: z.boolean().optional().default(true)
+        showCaptions: z.boolean().optional().default(true),
+        twoHostDialogue: z.boolean().optional().describe("Two-host conversational narration with alternating voices (NotebookLM-style Audio Overview)")
       }
     },
     async (args) => textResult(await bridgeFetch("/api/bridge/projects", { method: "POST", body: args, timeoutMs: 600_000 }))
@@ -353,6 +354,7 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
         autoMedia: z.boolean().optional().default(true),
         autoVoice: z.boolean().optional().default(true),
         showCaptions: z.boolean().optional().describe("Captions on/off for the created project (and its render)"),
+        twoHostDialogue: z.boolean().optional().describe("Two-host conversational narration with alternating voices"),
         render: z.boolean().optional().default(false),
         waitSeconds: z.number().int().min(0).max(900).optional().default(180)
       }

@@ -3,7 +3,7 @@ import { buildLocalStoryboard } from "@/lib/local-storyboard";
 import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
 import { generateSceneVideoClip, isVideoGenConfigured } from "@/lib/video-gen";
-import { synthesizeSpeech } from "@/lib/tts";
+import { dialogueVoicePair, synthesizeSpeech } from "@/lib/tts";
 import { buildAutoCues, countNarrationWords, normalizeVisualCues, type VisualCue } from "./visual-cues.ts";
 
 export type ProducedSceneKind = "title" | "text" | "diagram" | "image" | "video" | "caption";
@@ -14,7 +14,7 @@ export type ProducedSceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-export type ProducedTransition = "fade" | "slide" | "zoom" | "wipe" | "none";
+export type ProducedTransition = "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
 
 export type ProducedScene = {
   id: number;
@@ -45,6 +45,7 @@ export type ProducedScene = {
   ttsAudioId?: string;
   ttsAudioUrl?: string;
   ttsVoice?: string;
+  narrationVoice?: string;
   audioDurationSec?: number;
   captions?: TtsCaptionCue[];
   visualCues?: VisualCue[];
@@ -63,6 +64,7 @@ export type AutoProduceOptions = {
   autoMedia?: boolean;
   useAiImages?: boolean;
   autoVoice?: boolean;
+  twoHostDialogue?: boolean;
   motionStyle?: "calm" | "dynamic" | "bold";
 };
 
@@ -200,6 +202,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "Turn the user's command or lecture into a tightly synchronized, engaging educational video project where every scene's visual, bullet steps, and spoken narration match closely. " +
     "Preserve facts accurately when lecture material is provided. Never invent facts, numbers, factors, examples, or quotations that are not in the source; if unsure, omit instead of guessing. Write clear, natural spoken narration (without robotic lists or symbols) for each scene. " +
     "TEACHER PRESENCE (mandatory style): write every description as a warm teacher speaking WITH the viewer, never as text being read aloud. Greet the viewer in scene 1; announce each transition in the target language (Now let us move to... / Next, notice that...); direct attention before key points (Pay attention to this important point...); ask the viewer a quick question about once per video and follow it with a [pause: 1s] or [pause: 2s] tag before giving the answer; encourage the viewer when they answer correctly. In Arabic narration use the same moves in Arabic (هيّا بنا ننتقل الآن، لاحظوا معي، ركّزوا على هذه النقطة، ماذا تتوقعون؟، أحسنتم). Keep sentences short and spoken; use [pause: Xs] tags (1-3s) only at natural thinking moments; never read the on-screen bullets verbatim — the narration guides and explains, the screen shows. " +
+    (options.twoHostDialogue ? "TWO-HOST DIALOGUE MODE: write the narration as a friendly conversation between two hosts who alternate every scene — host one introduces, asks and reacts, host two explains and answers; keep one coherent lesson in order, address each other naturally, and never break character or mention scenes/templates. " : "") +
     "Return ONLY valid JSON with keys: " +
     "projectName (concise title), summary (1-2 sentence overview), and scenes (array of " + requestedCount + " objects). " +
     "Each scene MUST have: " +
@@ -711,12 +714,16 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     let embeddedAudioChars = 0;
     let fileUrlScenes = 0;
     const fallbackVoicesUsed = new Set<string>();
+    if (options.twoHostDialogue) {
+      const pair = dialogueVoicePair(languageHint);
+      draftScenes.forEach((scene, i) => { scene.narrationVoice = pair[i % 2]; });
+    }
     await runPool(draftScenes, 2, async (scene) => {
       try {
         if (Date.now() > voiceDeadline) { voiceBudgetSkipped += 1; return; }
         const tts = await synthesizeSpeech({
           text: scene.description,
-          voice: options.voice || "auto",
+          voice: scene.narrationVoice || options.voice || "auto",
           rate: options.rate || "+0%",
           ...(options.pitch ? { pitch: options.pitch } : {})
         });
@@ -726,7 +733,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           captions: tts.captions,
           mimeType: tts.mimeType,
           engine: tts.engine,
-          requestedVoice: options.voice || "auto"
+          requestedVoice: scene.narrationVoice || options.voice || "auto"
         });
         scene.ttsAudioId = stored.id;
         const dataUrl = `data:${tts.mimeType};base64,${tts.audio.toString("base64")}`;

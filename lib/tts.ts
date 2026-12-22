@@ -62,6 +62,19 @@ export function effectiveVoiceFor(text: string, requested?: string): string {
   return resolveVoice(text, req === "auto" ? undefined : req);
 }
 
+/**
+ * Two-host dialogue pair (NotebookLM Audio Overview style): one female and
+ * one male Edge voice per language, alternating scene by scene. The French
+ * male id is pattern-valid (VOICE_RE) even though it is not in the picker
+ * catalog; synthesis falls back gracefully if a provider rejects it.
+ */
+export function dialogueVoicePair(language: string): [string, string] {
+  const lang = String(language || "").toLowerCase();
+  if (lang.startsWith("ar") || lang.includes("arab")) return ["ar-SA-ZariyahNeural", "ar-SA-HamedNeural"];
+  if (lang.startsWith("fr") || lang.includes("fran")) return ["fr-FR-DeniseNeural", "fr-FR-HenriNeural"];
+  return ["en-US-AriaNeural", "en-US-GuyNeural"];
+}
+
 export function resolveVoice(text: string, requested?: string): string {
   if (requested && requested !== "auto") {
     if (GROQ_VOICE_RE.test(requested) || VOICE_RE.test(requested)) return requested;

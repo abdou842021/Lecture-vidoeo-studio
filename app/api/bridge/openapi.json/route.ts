@@ -90,6 +90,7 @@ export async function GET(request: NextRequest) {
                     useAiImages: { type: "boolean", default: false },
                     autoVoice: { type: "boolean", default: true },
                     showCaptions: { type: "boolean", default: true },
+                    twoHostDialogue: { type: "boolean", default: false, description: "Two-host conversational narration with alternating voices" },
                     name: { type: "string", description: "Optional project name when supplying explicit scenes" },
                     scenes: {
                       type: "array",

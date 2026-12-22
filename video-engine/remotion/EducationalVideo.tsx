@@ -320,13 +320,19 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   fit,
   mediaTransform
 }) => {
+  const { fps } = useVideoConfig();
   const src = resolveRemotionSrc(scene.mediaSrc);
   const [imgFailed, setImgFailed] = useState(false);
   if (!src) return null;
   if (scene.mediaType === "video") {
+    const startFrame = Number.isFinite(scene.mediaStartSec) ? Math.round(Math.max(0, (scene.mediaStartSec as number) * fps)) : 0;
+    const endFrame = Number.isFinite(scene.mediaEndSec) && (scene.mediaEndSec as number) > (scene.mediaStartSec ?? 0)
+      ? Math.round((scene.mediaEndSec as number) * fps)
+      : undefined;
+    const loopFrames = endFrame ? Math.max(1, endFrame - startFrame) : scene.durationInFrames;
     return (
-      <Loop durationInFrames={scene.durationInFrames}>
-        <OffthreadVideo src={src} muted style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />
+      <Loop durationInFrames={loopFrames}>
+        <OffthreadVideo src={src} muted startFrom={startFrame} endAt={endFrame} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />
       </Loop>
     );
   }
@@ -754,6 +760,13 @@ const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrai
       return { label: item, value: null as number | null, raw: "", unit: "" };
     });
     const maxAbs = Math.max(1, ...data.map((entry) => Math.abs(entry.value ?? 0)));
+    const chartProgress = (i: number) => {
+      const spokenStartMs = stepStartsMs?.[i];
+      const start = spokenStartMs !== undefined && Number.isFinite(spokenStartMs)
+        ? Math.min(scene.durationInFrames - 1, Math.max(0, (spokenStartMs / 1000) * 30))
+        : Math.min(scene.durationInFrames - 10, i * baseStepDelay);
+      return interpolate(frame, [start, start + 16], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    };
     return (
       <div style={{ position: "relative", zIndex: 2, display: "grid", gap: 16, marginTop: 32 }}>
         {data.map((entry, i) => (
@@ -764,7 +777,7 @@ const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrai
             ) : (
               <>
                 <div style={{ flex: 1, height: 30, borderRadius: 999, background: lightBg ? "rgba(28,36,48,0.12)" : "rgba(255,255,255,0.10)", overflow: "hidden", display: "flex", justifyContent: entry.value < 0 ? "flex-end" : "flex-start" }}>
-                  <div style={{ width: `${Math.max(2, (Math.abs(entry.value) / maxAbs) * 100)}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
+                  <div style={{ width: `${Math.max(2, (Math.abs(entry.value) / maxAbs) * 100 * chartProgress(i))}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
                 </div>
                 <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{entry.raw}{entry.unit ? ` ${entry.unit}` : ""}</div>
               </>
