@@ -127,8 +127,8 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"];
-  const allowedTransitions = ["fade", "slide", "zoom", "wipe", "none"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"];
+  const allowedTransitions = ["fade", "slide", "zoom", "wipe", "flip", "push", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"];
 
   for (const scene of project.scenes) {
@@ -160,7 +160,7 @@ export function validateProjectPayload(project: Record<string, any>) {
       // Match the renderer caps: table shows header + 6 rows (7), quiz shows
       // question + up to 5 options + answer (7), chart/vocabulary show 6,
       // every other diagram/layout shows at most 4 bullets.
-      const bulletCap = scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" ? 6 : 4;
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" ? 6 : scene.diagramType === "pyramid" || scene.diagramType === "steps" ? 5 : 4;
       scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;

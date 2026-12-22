@@ -1,5 +1,5 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
-export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
 
 export type VocabTerm = {
   term: string;
@@ -98,7 +98,7 @@ export type VideoScene = {
   narrationVolume?: number;
   audioFadeInSec?: number;
   audioFadeOutSec?: number;
-  transition?: "fade" | "slide" | "zoom" | "wipe" | "none";
+  transition?: "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
 };
 
 export type EducationalVideoProps = {

@@ -52,12 +52,12 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   // Match the Remotion renderer caps exactly (table header + 6 rows = 7,
   // quiz question + up to 5 options + answer = 7, chart/vocabulary 6, generic 4).
-  const bulletCap = diagramType === "table" || diagramType === "quiz" ? 7 : diagramType === "chart" || diagramType === "vocabulary" ? 6 : 4;
+  const bulletCap = diagramType === "table" || diagramType === "quiz" ? 7 : diagramType === "chart" || diagramType === "vocabulary" ? 6 : diagramType === "pyramid" || diagramType === "steps" ? 5 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
@@ -204,7 +204,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,
     audioFadeInSec: Number.isFinite(Number(scene.audioFadeInSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeInSec))) : undefined,
     audioFadeOutSec: Number.isFinite(Number(scene.audioFadeOutSec)) ? Math.max(0, Math.min(10, Number(scene.audioFadeOutSec))) : undefined,
-    transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
+    transition: ["fade", "slide", "zoom", "wipe", "flip", "push", "none"].includes(String(scene.transition)) ? scene.transition : "fade"
   };
 }
 

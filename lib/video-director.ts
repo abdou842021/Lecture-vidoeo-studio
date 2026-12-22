@@ -22,7 +22,7 @@ export type ProducedScene = {
   duration: string;
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
   terms?: Array<{ term: string; meaning?: string; imageUrl?: string; imageTitle?: string }>;
   visualText: string;
   bullets?: string[];
@@ -206,7 +206,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
-    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets), quiz (bullets: [full question, option, option, option, option, 'Answer: correct option — short explanation']), vocabulary (word-list scenes: fill terms array with {term, meaning} per word — each term gets its own picture card; bullets mirror 'term: meaning')), " +
+    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), pyramid (bullets are pyramid levels from apex/top first to base/last, max 5, most important at the apex), steps (sequential chain of max 5 linked steps in order), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets), quiz (bullets: [full question, option, option, option, option, 'Answer: correct option — short explanation']), vocabulary (word-list scenes: fill terms array with {term, meaning} per word — each term gets its own picture card; bullets mirror 'term: meaning')), " +
     "visualText (short impactful on-screen headline, max 10 words — written in " + languageHint + ", never in English when the narration language is Arabic), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences written as teacher speech to the viewer — open with the scene's transition or attention cue, include the video's one quick question with its [pause: 1s]/[pause: 2s] tag in the scene where it belongs, and never read the bullets verbatim), " +
@@ -214,10 +214,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "imagePrompt (brief English visual prompt for AI illustration if needed), " +
     "preferredMedia ('video' for concrete real-world actions/examples that benefit from motion, otherwise 'image'), " +
     "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
-    "transition (one of: fade, slide, zoom, wipe, none), " +
+    "transition (one of: fade, slide, zoom, wipe, flip, push, none), " +
     "visualCues (optional, up to 4 per scene: array of {type: highlight|arrow|zoom|fade_in|underline, target: title|subtitle|bullet:0|bullet:1|bullet:2|term:0|term:1|term:2|media, startWord: 0-based index, endWord: 0-based index} — word indices into THIS scene's description, timed to the exact spoken word(s) being explained; highlight key terms/numbers, underline rules/formulas, zoom the media or result, arrow to point at the key element; never add a cue unrelated to a spoken word). " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
-    " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
+    " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media; layered importance or priority -> pyramid (apex first); ordered procedures where the sequence itself matters -> steps chain; transitions: flip for a contrast or turning-point reveal, push when the next scene continues the same movement. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
 
   let providerName = "";
   let modelName = "";
@@ -336,7 +336,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     // hyphen form so prompt-conformant "concept-map" output survives.
     const canonicalDiagram = DIAGRAM_ALIASES[rawDiagram] || rawDiagram.replace(/_/g, "-");
     if (canonicalDiagram !== rawDiagramInput && rawDiagram) repairCount += 1;
-    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"].includes(canonicalDiagram)
+    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"].includes(canonicalDiagram)
       ? (canonicalDiagram as ProducedScene["diagramType"])
       : (rawDiagram ? repairCount++ : undefined, undefined);
     const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : (raw.background ? repairCount++ : 0, "navy" as ProducedScene["background"]);

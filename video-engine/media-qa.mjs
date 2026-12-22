@@ -102,6 +102,30 @@ export function isRenderableStageUrl(value) {
 }
 
 /**
+ * Derive an asset's descriptive name from a Wikimedia Commons URL when the
+ * plan carries no assetName. On Commons the URL filename IS the file title
+ * (e.g. /commons/thumb/a/ab/Green_leaves_and_plants.../1920px-...), so it is
+ * genuine identity evidence for the semantic gate — unlike CDN URLs whose
+ * paths are opaque ids (those return "" and the gate still fails closed).
+ */
+export function assetNameFromUrl(value) {
+  try {
+    const url = new URL(String(value ?? ""));
+    if (!url.hostname.endsWith("wikimedia.org")) return "";
+    const parts = url.pathname.split("/").filter(Boolean).map((p) => {
+      try { return decodeURIComponent(p); } catch { return p; }
+    });
+    const ci = parts.indexOf("commons");
+    if (ci < 0) return "";
+    const filePart = parts[ci + 1] === "thumb" ? parts[ci + 4] : parts[ci + 3];
+    if (!filePart) return "";
+    return filePart.replace(/\.(jpe?g|png|gif|webp|svg|mp4|webm|ogv|mov|oga|mp3)$/i, "").replace(/_/g, " ").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Aspect classification used by the strict fit gates. `landscape` is the
  * only safe default for the wide split-media panel; `portrait` sources and
  * unknown sizes are handled by the caller (unknown = fail closed in
@@ -201,10 +225,12 @@ export function validateSceneMedia(scene, options = {}) {
   // Semantic gate: the attached asset must match this scene's query.
   // No assetName = no identity evidence: fail closed. Falling back to the
   // scene title here let hand-authored plans self-certify (title == query).
-  const assetTitle = String(scene.assetName || "").trim();
+  // One honest exception: a Wikimedia URL's filename is the Commons file
+  // title, so it counts as identity evidence when assetName is absent.
+  const assetTitle = String(scene.assetName || "").trim() || assetNameFromUrl(url);
   if (query && !assetTitle) {
     issues.push(
-      `scene ${scene?.id ?? "?"}: media has no assetName — cannot prove it matches query "${query}" (fail closed)`
+      `scene ${scene?.id ?? "?"}: media has no assetName and its URL carries no descriptive filename — cannot prove it matches query "${query}" (fail closed)`
     );
   } else if (query && assetTitle) {
     const match = semanticMatch({ title: assetTitle }, query);

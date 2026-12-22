@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   aspectClass,
+  assetNameFromUrl,
   isRenderableStageUrl,
   mediaQueryTokens,
   semanticMatch,
@@ -96,6 +97,36 @@ test("validatePlanMedia rejects wrong photo, empty slot, diagram abuse", () => {
     assetHeight: 1200
   };
   assert.ok(validateSceneMedia(portraitInSplit).some((i) => /empty side bars|portrait source/.test(i)));
+});
+
+test("assetNameFromUrl uses Wikimedia filenames as match evidence", () => {
+  assert.equal(
+    assetNameFromUrl("https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Green_leaves_and_plants_growing_on_forest_floor.jpg/1920px-Green_leaves_and_plants_growing_on_forest_floor.jpg"),
+    "Green leaves and plants growing on forest floor"
+  );
+  assert.equal(
+    assetNameFromUrl("https://upload.wikimedia.org/wikipedia/commons/1/11/A_stoma_on_croton_leaf.jpg"),
+    "A stoma on croton leaf"
+  );
+  assert.equal(assetNameFromUrl("https://live.staticflickr.com/2694/5860601572_3c163a1daa.jpg"), "");
+
+  // No assetName, but the Wikimedia filename proves the match: gate passes.
+  const nameless = validateSceneMedia({
+    id: 9, kind: "image", layout: "split-media", mediaFit: "cover", title: "Leaves",
+    mediaQuery: "green leaves sunlight",
+    assetUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Green_leaves_and_plants_growing_on_forest_floor_in_a_shaded_area.jpg/1920px-Green_leaves_and_plants_growing_on_forest_floor_in_a_shaded_area.jpg",
+    assetWidth: 1920, assetHeight: 1080
+  });
+  assert.ok(!nameless.some((i) => /assetName|does not match/.test(i)), nameless.join("; "));
+
+  // Opaque CDN URL without assetName still fails closed.
+  const opaque = validateSceneMedia({
+    id: 10, kind: "image", layout: "split-media", mediaFit: "cover", title: "Leaves",
+    mediaQuery: "green leaves sunlight",
+    assetUrl: "https://live.staticflickr.com/2694/5860601572_3c163a1daa.jpg",
+    assetWidth: 1920, assetHeight: 1080
+  });
+  assert.ok(opaque.some((i) => /no assetName/.test(i)), opaque.join("; "));
 });
 
 test("validatePlanMedia passes a matching landscape photo and a diagram", () => {

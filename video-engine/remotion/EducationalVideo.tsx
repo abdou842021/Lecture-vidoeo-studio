@@ -304,6 +304,17 @@ function fontMultiplier(scale?: VideoScene["fontScale"]): number {
   return 1;
 }
 
+// Shrink text smoothly as it grows past a soft character limit so long
+// titles/bullets fit their frame instead of overflowing or dwarfing it.
+// Returns 1 at/below softLimit and 0.68 at/above hardLimit (linear between).
+function textFitScale(text: string, softLimit: number, hardLimit: number): number {
+  const len = [...String(text ?? "")].filter((ch) => ch !== " ").length;
+  if (len <= softLimit) return 1;
+  if (len >= hardLimit) return 0.68;
+  const t = (len - softLimit) / Math.max(1, hardLimit - softLimit);
+  return 1 - 0.32 * t;
+}
+
 const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaTransform: string }> = ({
   scene,
   fit,
@@ -470,7 +481,7 @@ type DiagramBlockProps = {
 
 const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg, cues = [], frameMs = 0, stepStartsMs }) => {
   const mode = scene.diagramType ?? "flowchart";
-  const itemCap = mode === "table" || mode === "quiz" ? 7 : mode === "chart" || mode === "vocabulary" ? 6 : 4;
+  const itemCap = mode === "table" || mode === "quiz" ? 7 : mode === "chart" || mode === "vocabulary" ? 6 : mode === "pyramid" || mode === "steps" ? 5 : 4;
   const items = scene.bullets.slice(0, itemCap);
   const baseStepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
@@ -764,6 +775,56 @@ const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrai
     );
   }
 
+
+  if (mode === "pyramid") {
+    const levels = items.slice(0, 5);
+    return (
+      <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 34, width: "100%" }}>
+        {levels.map((label, i) => {
+          const t = levels.length > 1 ? i / (levels.length - 1) : 0;
+          const widthPct = 38 + t * 60;
+          const active = i === activeStep;
+          return (
+            <div
+              key={i + "-" + label.slice(0, 24)}
+              style={{
+                width: widthPct + "%",
+                textAlign: "center",
+                borderRadius: 12,
+                border: "2px solid " + (active ? accent : accent + "88"),
+                background: active ? accent + "55" : i % 2 ? accent + "2e" : accent + "40",
+                padding: "14px 18px",
+                ...itemAnim(i)
+              }}
+            >
+              <span style={{ fontSize: Math.round((portrait ? 21 : 24) * textFitScale(label, 26, 52)), fontWeight: 800, lineHeight: 1.3 }}>{label}</span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (mode === "steps") {
+    const steps = items.slice(0, 5);
+    return (
+      <div style={{ position: "relative", zIndex: 2, width: "100%", marginTop: 36 }}>
+        <div style={portrait ? { position: "absolute", top: 24, bottom: 24, insetInlineStart: 27, width: 3, background: accent + "55", borderRadius: 99 } : { position: "absolute", top: 27, left: "7%", right: "7%", height: 3, background: accent + "55", borderRadius: 99 }} />
+        <div style={{ display: "flex", flexDirection: portrait ? "column" : "row", gap: portrait ? 18 : 10, position: "relative" }}>
+          {steps.map((label, i) => {
+            const active = i === activeStep;
+            return (
+              <div key={i + "-" + label.slice(0, 24)} style={{ flex: 1, display: "flex", flexDirection: portrait ? "row" : "column", alignItems: "center", gap: portrait ? 14 : 0, textAlign: "center", ...itemAnim(i) }}>
+                <div style={{ width: 54, height: 54, flexShrink: 0, borderRadius: "50%", background: active ? accent : accent + "44", color: active ? "#0b1730" : accent, border: "2px solid " + accent, display: "grid", placeItems: "center", fontSize: 24, fontWeight: 900, position: "relative", zIndex: 1 }}>{i + 1}</div>
+                <div style={{ flex: 1, marginTop: portrait ? 0 : 12, borderRadius: 14, border: "2px solid " + (active ? accent : accent + "66"), background: active ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)", padding: "12px 14px", fontSize: Math.round((portrait ? 21 : 23) * textFitScale(label, 30, 60)), fontWeight: 700, lineHeight: 1.35, textAlign: portrait ? "start" : "center" }}>{label}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   if (mode === "hierarchy") {
     const rows = items.map((item) => {
       const pathParts = item.split(/\s*(?:\/|>)\s*/).map((part) => part.trim()).filter(Boolean);
@@ -1045,13 +1106,19 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         extrapolateRight: "clamp"
       })
     : 1;
-  const opacity = scene.transition === "fade" ? transitionProgress * exitProgress : 1;
+  const opacity = scene.transition === "fade" || scene.transition === "flip" ? transitionProgress * exitProgress : 1;
   const rise = scene.transition === "slide"
     ? interpolate(frame, [0, Math.min(22, scene.durationInFrames / 2)], [44, 0], { extrapolateRight: "clamp" })
     : 0;
   const scale = scene.transition === "zoom"
     ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [1.08, 1], { extrapolateRight: "clamp" })
     : 1;
+  const pushX = scene.transition === "push"
+    ? interpolate(frame, [0, Math.min(18, scene.durationInFrames / 3)], [110, 0], { extrapolateRight: "clamp" })
+    : 0;
+  const flipDeg = scene.transition === "flip"
+    ? interpolate(frame, [0, Math.min(16, scene.durationInFrames / 3)], [-34, 0], { extrapolateRight: "clamp" })
+    : 0;
   const kbProgress = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [0, 1], {
     extrapolateRight: "clamp"
   });
@@ -1245,7 +1312,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         fontFamily: font,
         justifyContent: "center",
         opacity,
-        transform: `scale(${scale})`,
+        transform: "translateX(" + pushX + "px) perspective(1000px) rotateY(" + flipDeg + "deg) scale(" + scale + ")",
         clipPath
       }}
     >
@@ -1337,7 +1404,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             <div style={{ color: isLightTheme ? darkenHex(accent, 0.72) : accent, fontSize: 20, fontWeight: 700, letterSpacing: rtl ? 0 : 3 }}>
               LECTURE STUDIO · {String(index + 1).padStart(2, "0")}
             </div>
-            <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
+            <h1 style={{ fontSize: Math.round((portrait ? 44 : 54) * fScale * textFitScale(scene.title, 26, 48)), lineHeight: 1.15, margin: "18px 0 0", fontWeight: 800 }}>
               <CueWrap state={titleCue} accent={accent} rtl={rtl}>
                 <KineticTitle text={scene.title} frame={frame} accent={accent} />
               </CueWrap>
@@ -1361,7 +1428,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                       display: "flex",
                       alignItems: "flex-start",
                       gap: 12,
-                      fontSize: Math.round(23 * fScale),
+                      fontSize: Math.round(23 * fScale * textFitScale(item, 55, 110)),
                       lineHeight: 1.4,
                       opacity: itemProg * bulletCue.opacity,
                       transform: `translateY(${(1 - itemProg) * 12}px) scale(${bulletCue.scale})`,
@@ -1424,7 +1491,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           }}
         >
           <div style={{ color: accent, fontSize: 54, fontWeight: 800, lineHeight: 0.7 }}>&ldquo;</div>
-          <h1 style={{ color: isLightTheme ? theme.ink : "#f6f8fc", fontSize: Math.round((portrait ? 46 : 56) * fScale), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
+          <h1 style={{ color: isLightTheme ? theme.ink : "#f6f8fc", fontSize: Math.round((portrait ? 46 : 56) * fScale * textFitScale(scene.subtitle || scene.title, 26, 48)), lineHeight: 1.2, margin: "16px 0", fontWeight: 800 }}>
             <CueWrap state={subtitleCue.opacity < 1 || subtitleCue.highlight > 0 || subtitleCue.scale !== 1 || subtitleCue.underline !== null || subtitleCue.arrowBounce !== null ? subtitleCue : titleCue} accent={accent} rtl={rtl}>
               <KineticTitle text={scene.subtitle || scene.title} frame={frame} accent={accent} />
             </CueWrap>
@@ -1438,7 +1505,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           <div style={{ color: accent, fontSize: 21, fontWeight: 700 }}>
             KEY TAKEAWAYS · {String(index + 1).padStart(2, "0")}
           </div>
-          <h1 style={{ fontSize: Math.round((portrait ? 48 : 58) * fScale), lineHeight: 1.15, margin: "14px 0 24px", fontWeight: 800 }}>
+          <h1 style={{ fontSize: Math.round((portrait ? 48 : 58) * fScale * textFitScale(scene.title, 26, 48)), lineHeight: 1.15, margin: "14px 0 24px", fontWeight: 800 }}>
             <CueWrap state={titleCue} accent={accent} rtl={rtl}>
               <KineticTitle text={scene.title} frame={frame} accent={accent} />
             </CueWrap>
@@ -1463,7 +1530,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
                     border: `1px solid ${checklistCue.highlight > 0 || isActive ? accent : accent + "44"}`,
                     borderRadius: 16,
                     padding: "16px 22px",
-                    fontSize: Math.round((portrait ? 24 : 28) * fScale),
+                    fontSize: Math.round((portrait ? 24 : 28) * fScale * textFitScale(item, 55, 110)),
                     fontWeight: 600,
                     opacity: itemProg * checklistCue.opacity,
                     transform: `translateY(${(1 - itemProg) * 14}px) scale(${checklistCue.scale})`
@@ -1488,7 +1555,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               <div style={{ width: 88, height: 88, flexShrink: 0, borderRadius: "50%", background: stickerColor(index), border: "4px solid #1c2430", boxShadow: "5px 5px 0 rgba(28,36,48,.9)", display: "grid", placeItems: "center", fontSize: 42, fontWeight: 900, color: "#1c2430" }}>{index + 1}</div>
             ) : null}
             <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: backgroundMediaVisible ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
+              <h1 style={{ fontSize: Math.round((portrait ? 50 : 62) * fScale * textFitScale(scene.title, 26, 48)), lineHeight: 1.15, margin: 0, fontWeight: 800, textShadow: backgroundMediaVisible ? "0 4px 20px rgba(0,0,0,0.45)" : undefined }}>
                 <CueWrap state={titleCue} accent={accent} rtl={rtl}>
                   <KineticTitle text={scene.title} frame={frame} accent={accent} />
                 </CueWrap>

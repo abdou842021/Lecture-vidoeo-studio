@@ -14,7 +14,7 @@ export type LocalStoryboardScene = {
   duration: string;
   kind: "title" | "text" | "diagram" | "caption" | "image";
   layout: "hero-title" | "diagram-visual" | "quote-spotlight" | "recap-checklist" | "split-media";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
   terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
   visualCues?: VisualCue[];
   visualText: string;

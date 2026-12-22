@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
         assetName: typeof raw?.assetName === "string" ? raw.assetName : undefined,
         mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined,
         layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(raw?.layout) ? raw.layout : undefined,
-        diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary"].includes(raw?.diagramType) ? raw.diagramType : undefined,
+        diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"].includes(raw?.diagramType) ? raw.diagramType : undefined,
         bullets: Array.isArray(raw?.bullets) ? raw.bullets.map((b: unknown) => String(b).trim().slice(0, 240)).filter(Boolean).slice(0, ["table", "chart", "quiz", "vocabulary"].includes(String(raw?.diagramType)) ? 6 : 4) : undefined,
         terms: Array.isArray(raw?.terms) ? raw.terms.slice(0, 6).map((t: any) => ({ term: String(typeof t === "string" ? t : t?.term || "").trim().slice(0, 80), ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}), ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}) })).filter((t: any) => t.term) : undefined,
         accentColor: typeof raw?.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.accentColor) ? raw.accentColor : undefined,

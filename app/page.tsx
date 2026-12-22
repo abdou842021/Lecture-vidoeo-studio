@@ -23,9 +23,9 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
 type AspectRatio = "16:9" | "9:16" | "1:1";
-type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "none";
+type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
 type VisualCueKind = "highlight" | "arrow" | "zoom" | "fade_in" | "underline";
 type VisualCue = { type: VisualCueKind; target: string; startWord?: number; endWord?: number; startMs?: number; endMs?: number };
@@ -446,7 +446,7 @@ function normalizeScenes(input: unknown): Scene[] {
       duration: validDuration,
       kind: ["title", "text", "diagram", "image", "video", "audio", "caption"].includes(String(s.kind)) ? String(s.kind) as SceneKind : "text",
       layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(s.layout)) ? String(s.layout) as SceneLayout : undefined,
-      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
+      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "pyramid", "steps"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
       background: ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(s.background)) ? String(s.background) : "navy",
       transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(s.transition)) ? String(s.transition) as TransitionKind : "fade",
       accentColor: typeof s.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(s.accentColor) ? s.accentColor : undefined,
@@ -2599,7 +2599,7 @@ export default function Home() {
                     <option value="concept-map">Concept Map (center + connected ideas)</option>
                     <option value="table">Data Table (bullets with | separators)</option>
                     <option value="chart">Bar Chart (bullets like Label: 42)</option>
-                    <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option>
+                    <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option><option value="pyramid">Pyramid (levels top to base)</option><option value="steps">Steps Chain (linked sequence)</option>
                     <option value="venn">Venn Diagram (2-3 overlapping sets)</option>
                     <option value="matrix">2×2 Matrix (four quadrants)</option>
                   </select>
@@ -2613,7 +2613,7 @@ export default function Home() {
                 </label>
                 <label>Transition
                   <select className="studio-select" value={selected.transition} onChange={(event) => updateSelected({ transition: event.target.value as TransitionKind })}>
-                    <option value="fade">Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="none">None</option>
+                    <option value="fade">Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option><option value="wipe">Wipe</option><option value="flip">Flip</option><option value="push">Push</option><option value="none">None</option>
                   </select>
                 </label>
               </div>
