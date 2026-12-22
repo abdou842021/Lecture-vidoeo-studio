@@ -560,7 +560,7 @@ function isPortrait(width, height) {
  * RTL does not move the grid (gridTemplateColumns is physical), so the slot
  * stays on the same side.
  */
-export function mediaSlotFor(scene, portrait) {
+export function mediaSlotFor(scene, portrait, frameDims) {
   const layout = String(scene?.layout ?? "");
   const hasMedia = Boolean(scene?.assetUrl || scene?.mediaSrc);
   // Diagram scenes render programmatically (no background photo slot) —
@@ -588,10 +588,37 @@ export function mediaSlotFor(scene, portrait) {
     if (portrait) {
       return { x0: 0.08, y0: 0.40, x1: 0.92, y1: 0.66 };
     }
+    // Vertical geometry must mirror the renderer EXACTLY, including the
+    // caption reserve. In EducationalVideo.tsx the container padding is
+    // `6.5% 7.5% <reserve>` where CSS padding percentages resolve against
+    // the container WIDTH (not height): big captions reserve 23% of width
+    // (=41% of height at 16:9), so the 78%-height panel ends near y=0.54,
+    // not 0.72. The old fixed y1=0.72 sampled scene background BELOW the
+    // panel and flagged it as a text block over the picture.
+    // Scenes with no caption information at all (hand-built synthetics)
+    // keep the legacy approximation.
+    let slotY0 = 0.15;
+    let slotY1 = 0.72;
+    const captionInfoKnown =
+      scene?.captions !== undefined || scene?.description !== undefined ||
+      scene?.captionStyle !== undefined || scene?.showCaptions !== undefined;
+    if (captionInfoKnown) {
+      const aspect = frameDims && frameDims.height > 0 ? frameDims.width / frameDims.height : 16 / 9;
+      const captionsOn = scene?.showCaptions !== false &&
+        Boolean((Array.isArray(scene?.captions) && scene.captions.length) || String(scene?.description ?? "").trim());
+      const reservePct = !captionsOn ? 0 : scene?.captionStyle === "big" ? 0.23 : 0.115;
+      const captionsAtTop = scene?.captionPosition === "top";
+      const padTop = (captionsAtTop ? reservePct : 0.065) * aspect;
+      const padBot = (captionsAtTop ? 0.065 : reservePct) * aspect;
+      const contentH = Math.max(0.05, 1 - padTop - padBot);
+      const panelH = 0.78 * contentH;
+      slotY0 = padTop + (contentH - panelH) / 2;
+      slotY1 = slotY0 + panelH;
+    }
     // LTR: panel is second track (right). RTL: panel is first track (left).
     return rtl
-      ? { x0: 0.07, y0: 0.15, x1: 0.47, y1: 0.72 }
-      : { x0: 0.53, y0: 0.15, x1: 0.93, y1: 0.72 };
+      ? { x0: 0.07, y0: slotY0, x1: 0.47, y1: slotY1 }
+      : { x0: 0.53, y0: slotY0, x1: 0.93, y1: slotY1 };
   }
   if (hasMedia && (layout === "fullscreen-cinematic" || layout === "hero-title" || layout === "")) {
     // The photo covers the whole frame, but the title/subtitle/karaoke text
@@ -644,7 +671,7 @@ export function auditFrame(frame, scene, options = {}) {
   const portrait = options.portrait ?? isPortrait(frame.width, frame.height);
   const layout = String(scene?.layout ?? "");
   const isDiagram = scene?.kind === "diagram" || Boolean(scene?.diagramType);
-  const slotNorm = mediaSlotFor(scene, portrait);
+  const slotNorm = mediaSlotFor(scene, portrait, frame);
 
   // Whole-frame sanity: not blank, not a single flat color.
   const whole = sampleRegion(frame, 0, 0, frame.width, frame.height, 8);

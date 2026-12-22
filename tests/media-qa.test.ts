@@ -257,6 +257,21 @@ test("mediaSlotFor mirrors the split-media geometry (LTR right, RTL left)", () =
     description: "هذا شرح مفصل ومبسط لدرس اليوم الذي سنتعلمه معا خطوة بخطوة"
   }, false)!;
   assert.ok(narrationRtl.x0 < 0.2 && narrationRtl.x1 < 0.5, JSON.stringify(narrationRtl));
+
+  // Big captions reserve 23% of WIDTH (=41% of height at 16:9) in the
+  // renderer, so the panel ends near y=0.54 — not the legacy 0.72, which
+  // sampled scene background below the panel as a fake "text block".
+  const bigCaption = mediaSlotFor({
+    layout: "split-media", assetUrl: "x", title: "T", captionStyle: "big",
+    captions: [{ startMs: 0, endMs: 1000, text: "hi" }], description: "hi"
+  }, false, { width: 1920, height: 1080 })!;
+  assert.ok(bigCaption.y1 > 0.50 && bigCaption.y1 < 0.58, JSON.stringify(bigCaption));
+  assert.ok(bigCaption.y0 > 0.13 && bigCaption.y0 < 0.21, JSON.stringify(bigCaption));
+  const standardCaption = mediaSlotFor({
+    layout: "split-media", assetUrl: "x", title: "T", captionStyle: "standard",
+    captions: [{ startMs: 0, endMs: 1000, text: "hi" }], description: "hi"
+  }, false, { width: 1920, height: 1080 })!;
+  assert.ok(standardCaption.y1 > 0.68 && standardCaption.y1 < 0.76, JSON.stringify(standardCaption));
 });
 
 test("auditFrame does not flag a full-bleed natural band as a text block", () => {
