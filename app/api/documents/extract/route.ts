@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
+import { detectScenes } from "@/video-engine/scene-detect.mjs";
 import mammoth from "mammoth";
 import { parseSharedStrings, sheetXmlToText } from "@/lib/xlsx-text";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -386,6 +387,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer());
     let text = "";
     let wordTimings: Array<{ w: string; startMs: number; endMs: number }> | undefined;
+    let sceneCuts: number[] | undefined;
     let pages: number | undefined;
     const warnings: string[] = [];
 
@@ -439,6 +441,28 @@ export async function POST(request: NextRequest) {
         audioMime = "audio/wav";
         audioName = filename.replace(/\.[^.]+$/, "") + ".wav";
       }
+      if (isVideo) {
+        try {
+          const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-scene-detect-"));
+          try {
+            const extName = extension === "webm" ? ".webm" : extension === "mkv" ? ".mkv" : extension === "avi" ? ".avi" : ".mp4";
+            const videoPath = path.join(tmpDir, "source" + extName);
+            await fs.writeFile(videoPath, buffer);
+            const detected = (await Promise.race([
+              detectScenes(videoPath, { threshold: 0.35, minDurationSec: 1 }),
+              new Promise((_resolve, reject) => setTimeout(() => reject(new Error("scene detection timed out")), Math.max(5_000, remainingBudgetMs() - 30_000))),
+            ]) as Awaited<ReturnType<typeof detectScenes>>);
+            if (detected.cuts.length) {
+              sceneCuts = detected.cuts;
+              warnings.push(`Detected ${detected.cuts.length} scene cut(s) in the source video; timestamps are included as sceneCuts.`);
+            }
+          } finally {
+            await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+          }
+        } catch {
+          warnings.push("Scene detection was unavailable for this video; transcript extraction is unaffected.");
+        }
+      }
       if (process.env.GROQ_API_KEY) {
         const transcribed = await transcribeWithGroq(audioBuffer, audioMime, audioName, Math.min(240_000, remainingBudgetMs()));
         text = transcribed.text;
@@ -463,7 +487,7 @@ export async function POST(request: NextRequest) {
     }
     if (!text) return NextResponse.json({ error: "The document contains no extractable text." }, { status: 422 });
 
-    return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, ...(wordTimings ? { wordTimings } : {}), warnings });
+    return NextResponse.json({ filename, format: extension, ...(pages !== undefined ? { pages } : {}), words: countWords(text), characters: text.length, text, ...(wordTimings ? { wordTimings } : {}), ...(sceneCuts ? { sceneCuts } : {}), warnings });
   } catch (error) {
     console.error("Document extraction failed:", error);
     const msg = error instanceof Error ? error.message : "The document could not be read.";

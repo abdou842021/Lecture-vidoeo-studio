@@ -173,6 +173,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaType,
     mediaStartSec: Number.isFinite(Number(scene.mediaStartSec)) ? Math.max(0, Number(scene.mediaStartSec)) : undefined,
     mediaEndSec: Number.isFinite(Number(scene.mediaEndSec)) ? Math.max(0, Number(scene.mediaEndSec)) : undefined,
+    audioPeaks: Array.isArray(scene.audioPeaks) ? scene.audioPeaks.filter((v) => Number.isFinite(Number(v))).map((v) => Math.max(0, Math.min(1, Number(v)))).slice(0, 72) : undefined,
     mediaFocusX: Number.isFinite(Number(scene.mediaFocusX)) ? Math.max(0, Math.min(100, Number(scene.mediaFocusX))) : undefined,
     mediaFocusY: Number.isFinite(Number(scene.mediaFocusY)) ? Math.max(0, Math.min(100, Number(scene.mediaFocusY))) : undefined,
     mediaSpeed: Number.isFinite(Number(scene.mediaSpeed)) ? Math.max(0.25, Math.min(3, Number(scene.mediaSpeed))) : undefined,
@@ -320,7 +321,7 @@ async function main() {
     const source = (await exists(planPath)) ? await readJsonFile(planPath) : await readJsonFile(inputPath);
     const plan = buildPlan(source);
     const result = stage === "tts"
-      ? await runTtsStage({ project: plan, baseUrl: serverUrl, publicDir: path.resolve("public"), log: (line) => console.log(line) })
+      ? await runTtsStage({ project: plan, baseUrl: serverUrl, publicDir: path.resolve("public"), ffmpegPath: FFMPEG, log: (line) => console.log(line) })
       : await runImagesStage({ project: plan, baseUrl: serverUrl, log: (line) => console.log(line) });
     const updated = buildPlan(result.project);
     await writeJsonFile(planPath, updated);

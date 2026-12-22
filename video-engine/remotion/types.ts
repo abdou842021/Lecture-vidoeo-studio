@@ -88,6 +88,7 @@ export type VideoScene = {
   mediaType?: "image" | "video";
   mediaStartSec?: number;
   mediaEndSec?: number;
+  audioPeaks?: number[];
   mediaFocusX?: number;
   mediaFocusY?: number;
   mediaSpeed?: number;

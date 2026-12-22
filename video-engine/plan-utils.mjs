@@ -344,7 +344,55 @@ export function buildPlan(project) {
   return planned;
 }
 
-export async function runTtsStage({ project, baseUrl = "http://localhost:3000", publicDir, fetchImpl = fetch, log = () => {} }) {
+
+// RMS peaks per bar from mono s16le PCM (pure; unit-tested). Used for the
+// waveform diagram so bars reflect the actual narration energy.
+export function computePeaksFromPcm(samples, bars = 36) {
+  const count = Math.max(1, Math.floor(bars));
+  if (!samples || samples.length === 0) return [];
+  const perBar = Math.max(1, Math.floor(samples.length / count));
+  const peaks = [];
+  for (let b = 0; b < count; b++) {
+    const start = b * perBar;
+    const end = b === count - 1 ? samples.length : Math.min(samples.length, start + perBar);
+    let sum = 0;
+    for (let i = start; i < end; i++) {
+      const v = samples[i] / 32768;
+      sum += v * v;
+    }
+    peaks.push(end > start ? Math.sqrt(sum / (end - start)) : 0);
+  }
+  const max = Math.max(...peaks, 0);
+  return peaks.map((v) => Math.round((max > 0 ? v / max : 0) * 1000) / 1000);
+}
+
+export async function computeAudioPeaks(ffmpegPath, filePath, bars = 36) {
+  const { spawn } = await import("node:child_process");
+  const chunks = [];
+  let total = 0;
+  await new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, [
+      "-nostats", "-i", filePath,
+      "-ac", "1", "-ar", "8000",
+      "-f", "wav", "-c:a", "pcm_s16le", "pipe:1",
+    ], { windowsHide: true });
+    child.stdout.on("data", (c) => {
+      total += c.length;
+      if (total > 64 * 1024 * 1024) { child.kill(); reject(new Error("audio too long for peak scan")); return; }
+      chunks.push(c);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("peak scan failed (exit " + code + ")"))));
+  });
+  const buf = Buffer.concat(chunks);
+  // Skip the WAV header: payload starts after the "data" subchunk header.
+  const dataIdx = buf.indexOf("data");
+  const pcm = dataIdx >= 0 && dataIdx + 8 <= buf.length ? buf.subarray(dataIdx + 8) : buf;
+  const ab = pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length);
+  return computePeaksFromPcm(new Int16Array(ab), bars);
+}
+
+export async function runTtsStage({ project, baseUrl = "http://localhost:3000", publicDir, fetchImpl = fetch, log = () => {}, ffmpegPath = undefined }) {
   const base = String(baseUrl).replace(/\/+$/, "");
   const plan = JSON.parse(JSON.stringify(project));
   const slug = String(plan.name || "lecture").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "lecture";
@@ -390,6 +438,10 @@ export async function runTtsStage({ project, baseUrl = "http://localhost:3000", 
     if (Array.isArray(payload?.captions) && payload.captions.length) scene.captions = payload.captions;
     if (payload?.voice) scene.ttsVoice = String(payload.voice);
     scene.captionKaraoke = true;
+    if (ffmpegPath) {
+      const peaks = await computeAudioPeaks(ffmpegPath, target).catch(() => null);
+      if (peaks && peaks.length) scene.audioPeaks = peaks;
+    }
     synthesized += 1;
     log(`TTS scene ${idSafe}: ${relUrl} (${scene.audioDurationSec ?? "?"}s, voice ${scene.ttsVoice ?? "?"})`);
   }

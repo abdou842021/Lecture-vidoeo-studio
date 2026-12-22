@@ -168,3 +168,18 @@ engines, voice cloning servers, GL-transition shader pipeline,
 timeline editor UI, face-tracked auto-reframe, and WhisperX sidecar
 (our Groq Whisper word timings already cover word-level alignment
 when a key is configured).
+
+## Round 6 — real waveform peaks + extract-time scene cuts (2026-12-22)
+
+- **Real audio peaks for the waveform diagram**: the TTS stage now
+  decodes each synthesized clip to mono PCM (WAV pipe — the bundled
+  ffmpeg lacks the s16le muxer) and stores 36 normalized RMS bars as
+  `scene.audioPeaks`; the renderer prefers real peaks over the
+  deterministic pseudo-random fallback. Verified end-to-end on a
+  re-synthesized scene (36 varying bars, min 0, max 1).
+- **Scene cuts inside document extraction**: video uploads now also
+  return `sceneCuts` timestamps (same detector, time-boxed by the
+  route budget, failures non-fatal) alongside the transcript and word
+  timings — the NarratoAI commentary-mapping half, ready to feed
+  trim fields. Live verification needs a transcription key on the host
+  (detection itself was verified on the showcase MP4 in round 4/5).
