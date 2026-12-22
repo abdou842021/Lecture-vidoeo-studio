@@ -2,6 +2,7 @@ import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalStoryboard } from "@/lib/local-storyboard";
 import { saveTtsAudio, type TtsCaptionCue } from "@/lib/asset-store";
 import { findBestStockMedia, generateCloudflareImage, isCloudflareImageConfigured } from "@/lib/media-matcher";
+import { imageFocusFromUrl } from "@/lib/focal-point";
 import { generateSceneVideoClip, isVideoGenConfigured } from "@/lib/video-gen";
 import { dialogueVoicePair, synthesizeSpeech } from "@/lib/tts";
 import { buildAutoCues, countNarrationWords, normalizeVisualCues, type VisualCue } from "./visual-cues.ts";
@@ -41,6 +42,8 @@ export type ProducedScene = {
   assetLicense?: string;
   assetLicenseUrl?: string;
   assetAuthor?: string;
+  mediaFocusX?: number;
+  mediaFocusY?: number;
   generatedImageId?: string;
   ttsAudioId?: string;
   ttsAudioUrl?: string;
@@ -652,7 +655,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
             usedUrls
           });
         }
-        const attachMatched = () => {
+        const attachMatched = async () => {
           if (!matched) return false;
           scene.kind = matched.kind;
           if (!scene.mediaMotion) scene.mediaMotion = mediaMotionForIndex(index);
@@ -666,10 +669,18 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           scene.assetLicense = matched.license;
           scene.assetLicenseUrl = matched.licenseUrl;
           scene.assetAuthor = matched.author;
+          if (scene.mediaFocusX === undefined && scene.mediaFocusY === undefined) {
+            const focusUrl = matched.kind === "video" ? (matched.thumbnailUrl || matched.mediaUrl) : matched.mediaUrl;
+            const focus = focusUrl ? await imageFocusFromUrl(focusUrl).catch(() => null) : null;
+            if (focus) {
+              scene.mediaFocusX = focus.x;
+              scene.mediaFocusY = focus.y;
+            }
+          }
           return true;
         };
         if (matched && (scene.preferredMedia !== "video" || matched.kind === "video")) {
-          if (attachMatched()) return;
+          if (await attachMatched()) return;
         }
         // Moving stock exhausted: for video-preferred scenes, an optional
         // text-to-video clip (env-gated) beats a still AI image.
@@ -698,7 +709,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
             } catch { /* fall through to last-resort stock */ }
           }
         }
-        attachMatched();
+        await attachMatched();
       } catch (err) {
         warnings.push(`Media matching skipped for "${scene.title}": ${err instanceof Error ? err.message : "unavailable"}`);
       }

@@ -120,3 +120,33 @@ presets and the TikTok caption style. Still deferred: face-tracked
 auto-reframe and beat-sync cutting (need vision/music analysis),
 background removal (imgly-class WASM segmentation), and silhouette/
 green-screen compositing.
+
+## Round 4 — Vanta audit + mobile-editor essence (2026-12-22)
+
+Vanta's ENHANCEMENTS audit (fetched directly) recommends: ComfyUI as a
+universal local generation backend, WhisperX forced-alignment captions,
+portable enhance binaries (Real-ESRGAN/RIFE/GFPGAN), mediabunny for
+TS-native media, Remocn component registry, remotion-dev agent skills,
+and studying OpenMontage's agent orchestration without copying its AGPL
+code. Mobile editors (CapCut/VN class) contribute smart focal crop,
+playback-speed ramps, blur-fill behind contain media, and one-tap color
+presets. PySceneDetect contributes source-footage scene splitting.
+
+Adopted now, in our own code and with free tooling only:
+
+- **Saliency focal point**: the director computes a gradient-energy
+  centroid (`lib/focal-point.ts`) for every attached stock image/video
+  thumbnail and stores `mediaFocusX/Y`, so cover-crops keep the subject
+  instead of blind center-cropping. No vision model or API key needed.
+- **Scene detection CLI** (`video-engine/scene-detect.mjs`): mean
+  absolute frame-difference over a tiny decoded MJPEG stream (the
+  bundled Remotion ffmpeg lacks `select`/`showinfo`/rawvideo muxer),
+  emitting JSON segments ready to map onto `mediaStartSec/mediaEndSec`
+  trim fields for source-footage commentary.
+
+Still deferred (need GPU services, paid keys, or a large UI build):
+ComfyUI/GPU generation backends (Wan/LTX/FramePack), avatar/lip-sync
+engines, voice cloning servers, GL-transition shader pipeline,
+timeline editor UI, face-tracked auto-reframe, and WhisperX sidecar
+(our Groq Whisper word timings already cover word-level alignment
+when a key is configured).
