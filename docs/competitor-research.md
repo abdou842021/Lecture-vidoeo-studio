@@ -121,6 +121,24 @@ auto-reframe and beat-sync cutting (need vision/music analysis),
 background removal (imgly-class WASM segmentation), and silhouette/
 green-screen compositing.
 
+## Round 5 — own-engineering batch (2026-12-22)
+
+Built from the accumulated research, with free/local tooling only:
+
+- **Lower-third title bar** (`lowerThird`): broadcast-style name/title
+  strap over media scenes, sliding in with the scene transition and
+  respecting caption position — the motion-graphics lower-third essence
+  (Vanta templates) without any external service.
+- **Silence-trim utility** (`video-engine/silence-trim.mjs`): auto-editor
+  essence — detects silent ranges with ffmpeg `silencedetect`, builds
+  keep-ranges with breath padding, and can apply them (atrim/trim +
+  concat) to rough-cut narration or source footage. Verified live:
+  the 63s showcase contains 24 silences ≥0.25s (kept 47.2s at padding
+  0.08s); a scene MP3 trims 6.24s → 5.59s with words intact.
+- **Saliency focal point** (round 4, shipped): gradient-centroid smart
+  crop in the director — the free-tooling answer to face-tracked
+  auto-reframe until a vision model is available.
+
 ## Round 4 — Vanta audit + mobile-editor essence (2026-12-22)
 
 Vanta's ENHANCEMENTS audit (fetched directly) recommends: ComfyUI as a

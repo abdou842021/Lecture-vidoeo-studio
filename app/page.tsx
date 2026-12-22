@@ -95,6 +95,7 @@ type Scene = {
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
   captionStyle?: "pill" | "big" | "tiktok";
+  lowerThird?: boolean;
   showCaptions?: boolean;
   badge?: string;
   background: string;
@@ -451,7 +452,7 @@ function normalizeScenes(input: unknown): Scene[] {
       layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(s.layout)) ? String(s.layout) as SceneLayout : undefined,
       diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "pyramid", "steps", "waveform"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
       background: ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(s.background)) ? String(s.background) : "navy",
-      transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(s.transition)) ? String(s.transition) as TransitionKind : "fade",
+      transition: ["fade", "slide", "zoom", "wipe", "flip", "push", "none"].includes(String(s.transition)) ? String(s.transition) as TransitionKind : "fade",
       accentColor: typeof s.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(s.accentColor) ? s.accentColor : undefined,
       mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(String(s.mediaMotion)) ? String(s.mediaMotion) as Scene["mediaMotion"] : undefined,
       captionPosition: ["bottom", "top"].includes(String(s.captionPosition)) ? String(s.captionPosition) as Scene["captionPosition"] : undefined,
@@ -2762,6 +2763,10 @@ export default function Home() {
                   <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
                     <input type="checkbox" checked={selected.showCaptions !== false} onChange={(e) => updateSelected({ showCaptions: e.target.checked })} />
                     Show captions on this scene in the video
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                    <input type="checkbox" checked={Boolean(selected.lowerThird)} onChange={(e) => updateSelected({ lowerThird: e.target.checked })} />
+                    Lower-third title bar over the media
                   </label>
                 </div>
               )}

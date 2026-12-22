@@ -1747,6 +1747,29 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         return <div key={layer.id} style={{ ...layerStyle, height: 90, borderRadius: 18, background: layer.color ?? accent }} />;
       })}
 
+      {scene.lowerThird && backgroundMediaVisible && (resolvedLayout === "split-media" || resolvedLayout === "fullscreen-cinematic" || resolvedLayout === "hero-title") ? (
+        <div
+          dir={rtl ? "rtl" : "ltr"}
+          style={{
+            position: "absolute",
+            insetInlineStart: "7.5%",
+            bottom: scene.captionPosition === "top" ? "6%" : portrait ? "30%" : "27%",
+            zIndex: 3,
+            maxWidth: "52%",
+            background: isLightTheme ? "rgba(255,255,255,0.92)" : "rgba(5,10,20,0.78)",
+            borderInlineStart: "5px solid " + accent,
+            borderRadius: 10,
+            padding: "12px 18px",
+            opacity: transitionProgress,
+            transform: "translateX(" + (rtl ? 1 : -1) * (1 - transitionProgress) * 48 + "px)",
+            pointerEvents: "none"
+          }}
+        >
+          <div style={{ fontSize: Math.round((portrait ? 26 : 30) * fScale * textFitScale(scene.title, 24, 44)), fontWeight: 800, lineHeight: 1.25, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{scene.title}</div>
+          {scene.subtitle ? <div style={{ fontSize: Math.round(18 * fScale), fontWeight: 600, opacity: 0.85, marginTop: 4, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{scene.subtitle}</div> : null}
+        </div>
+      ) : null}
+
       {captionCue && scene.captionStyle === "tiktok" ? (
         <div
           dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}

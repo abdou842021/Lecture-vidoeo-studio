@@ -92,6 +92,7 @@ export type VideoScene = {
   mediaFocusY?: number;
   mediaSpeed?: number;
   mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
+  lowerThird?: boolean;
   captions?: CaptionCue[];
   wordTimings?: WordTiming[];
   visualCues?: VisualCue[];

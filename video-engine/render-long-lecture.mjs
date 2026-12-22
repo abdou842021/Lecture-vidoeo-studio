@@ -177,6 +177,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaFocusY: Number.isFinite(Number(scene.mediaFocusY)) ? Math.max(0, Math.min(100, Number(scene.mediaFocusY))) : undefined,
     mediaSpeed: Number.isFinite(Number(scene.mediaSpeed)) ? Math.max(0.25, Math.min(3, Number(scene.mediaSpeed))) : undefined,
     mediaFilter: ["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"].includes(String(scene.mediaFilter)) ? String(scene.mediaFilter) : undefined,
+    lowerThird: scene.lowerThird === true ? true : undefined,
     captions: resolvedCaptions,
     ...(cleanWords.length ? { wordTimings: cleanWords } : {}),
     ...(visualCues.length ? { visualCues } : {}),

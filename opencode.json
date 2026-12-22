@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "lecture-studio": {
+        "type": "local",
+        "command": ["node", "mcp-server/index.mjs"],
+        "cwd": ".",
+        "environment": {
+          "LECTURE_STUDIO_URL": "http://localhost:3212",
+          "BRIDGE_API_KEY": "{env:BRIDGE_API_KEY}"
+        }
+      }
+    }
+  }
+}
