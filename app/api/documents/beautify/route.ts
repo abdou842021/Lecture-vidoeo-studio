@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import { generateWithFallback, lectureProviderOrder } from "@/lib/ai-provider";
 import { buildLocalBeautified } from "@/lib/local-content";
+import { buildBeautifyHtmlDocument } from "@/lib/beautify-html";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -45,12 +46,14 @@ export async function POST(request: NextRequest) {
     try {
     result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 35_000, deadlineAt: Date.now() + 105_000, providerOrder: lectureProviderOrder() });
     if (!result.text) throw new Error("The AI returned an empty document.");
-    return NextResponse.json({ improved: result.text, provider: result.provider, model: result.model, sourceCharacters: source.length });
+    return NextResponse.json({ improved: result.text, html: buildBeautifyHtmlDocument(result.text), provider: result.provider, model: result.model, sourceCharacters: source.length });
     } catch (providerError) {
       const message = providerError instanceof Error ? providerError.message : "AI provider unavailable";
       console.warn("AI beautification unavailable; using local beautifier:", message);
+      const improvedText = buildLocalBeautified(source, style);
       return NextResponse.json({
-        improved: buildLocalBeautified(source, style),
+        improved: improvedText,
+        html: buildBeautifyHtmlDocument(improvedText),
         provider: "Local deterministic beautifier",
         model: "local-beautify-v1",
         sourceCharacters: source.length,

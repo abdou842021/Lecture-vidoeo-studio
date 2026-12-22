@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowAiRequest, clientIp } from "@/lib/ai-rate-limit";
 import mammoth from "mammoth";
+import { parseSharedStrings, sheetXmlToText } from "@/lib/xlsx-text";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { inflateRawSync } from "node:zlib";
 import { execFile } from "node:child_process";
@@ -210,6 +211,63 @@ function extractPptx(buffer: Buffer) {
   return { text: slides.map(slide => `[Slide ${slide.number}]\n${slide.text || "[No selectable text]"}`).join("\n\n"), pages: slides.length, warnings };
 }
 
+
+function extractXlsx(buffer: Buffer) {
+  const minOffset = Math.max(0, buffer.length - 65_557);
+  let eocd = -1;
+  for (let i = buffer.length - 22; i >= minOffset; i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("The spreadsheet file is not a valid ZIP package.");
+  const entries = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (entries > 5000 || centralOffset >= buffer.length) throw new Error("The spreadsheet package structure is not supported.");
+  let sharedXml = "";
+  const sheets: { number: number; xml: string }[] = [];
+  let cursor = centralOffset;
+  let totalExpanded = 0;
+  for (let i = 0; i < entries; i++) {
+    if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error("The spreadsheet package has a damaged ZIP directory.");
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const expandedSize = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const extraLength = buffer.readUInt16LE(cursor + 30);
+    const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
+    cursor += 46 + nameLength + extraLength + commentLength;
+    const isShared = name === "xl/sharedStrings.xml";
+    const sheetMatch = /^xl\/worksheets\/sheet(\d+)\.xml$/i.exec(name);
+    if (!isShared && !sheetMatch) continue;
+    if (method !== 0 && method !== 8) throw new Error("A spreadsheet entry uses an unsupported ZIP compression method.");
+    if (expandedSize > 20 * 1024 * 1024 || totalExpanded + expandedSize > 50 * 1024 * 1024) throw new Error("The spreadsheet content exceeds the safe extraction limit.");
+    if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error("A spreadsheet entry is damaged.");
+    const localNameLength = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
+    if (compressed.length !== compressedSize) throw new Error("A spreadsheet entry is truncated.");
+    const xmlBuffer = method === 0 ? compressed : inflateRawSync(compressed, { maxOutputLength: 20 * 1024 * 1024 });
+    totalExpanded += xmlBuffer.length;
+    const xml = xmlBuffer.toString("utf8");
+    if (isShared) sharedXml = xml;
+    else sheets.push({ number: Number(sheetMatch?.[1] ?? sheets.length + 1), xml });
+  }
+  sheets.sort((a, b) => a.number - b.number);
+  if (!sheets.length) throw new Error("No worksheets were found in this spreadsheet file.");
+  const shared = parseSharedStrings(sharedXml);
+  const parts = sheets.map((sheet, idx) => {
+    const text = sheetXmlToText(sheet.xml, shared);
+    return "[Sheet " + (idx + 1) + "]\n" + (text || "[No readable cell values]");
+  });
+  return {
+    text: parts.join("\n\n"),
+    pages: sheets.length,
+    warnings: ["Spreadsheet formulas are shown as their last saved values; charts, images and pivot tables are not extracted."],
+  };
+}
+
 const AUDIO_MIME_TYPES: Record<string, string> = {
   mp3: "audio/mpeg",
   wav: "audio/wav",
@@ -315,10 +373,10 @@ export async function POST(request: NextRequest) {
     try {
       form = await request.formData();
     } catch {
-      return NextResponse.json({ error: "Expected a multipart file upload (PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video)." }, { status: 400 });
+      return NextResponse.json({ error: "Expected a multipart file upload (PDF, DOCX, PPTX, XLSX, TXT, MD, CSV, image, audio, or video)." }, { status: 400 });
     }
     const file = form.get("file");
-    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });
+    if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, XLSX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     const maxUploadBytes = process.env.VERCEL ? 4_500_000 : MAX_FILE_BYTES;
     if (file.size > maxUploadBytes) return NextResponse.json({ error: process.env.VERCEL ? "This host accepts uploads up to about 4.5 MB. Split or compress the file, or run the studio locally for larger files." : "The file exceeds the 25 MB limit. Split large lectures into smaller files." }, { status: 413 });
@@ -358,6 +416,10 @@ export async function POST(request: NextRequest) {
       if (buffer.subarray(0, 2).toString() !== "PK") return NextResponse.json({ error: "The file does not appear to be a valid PowerPoint package." }, { status: 400 });
       const extracted = extractPptx(buffer);
       text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
+    } else if (extension === "xlsx") {
+      if (buffer.subarray(0, 2).toString() !== "PK") return NextResponse.json({ error: "The file does not appear to be a valid Excel spreadsheet." }, { status: 400 });
+      const extracted = extractXlsx(buffer);
+      text = extracted.text; pages = extracted.pages; warnings.push(...extracted.warnings);
     } else if (extension === "txt" || extension === "md" || extension === "markdown" || extension === "csv") {
       text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
     } else if (extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp") {
@@ -391,7 +453,7 @@ export async function POST(request: NextRequest) {
     } else if (extension === "doc") {
       return NextResponse.json({ error: "Legacy .doc files are not supported yet. Open the file in Word and save it as .docx, then upload it again." }, { status: 415 });
     } else {
-      return NextResponse.json({ error: "Unsupported format. Upload PDF (including scanned PDFs when GEMINI_API_KEY is set), DOCX, PPTX, TXT, MD, CSV, PNG/JPG/WebP images, or audio/video files for transcription (requires GROQ_API_KEY or GEMINI_API_KEY on the server)." }, { status: 415 });
+      return NextResponse.json({ error: "Unsupported format. Upload PDF (including scanned PDFs when GEMINI_API_KEY is set), DOCX, PPTX, XLSX, TXT, MD, CSV, PNG/JPG/WebP images, or audio/video files for transcription (requires GROQ_API_KEY or GEMINI_API_KEY on the server)." }, { status: 415 });
     }
 
     text = cleanText(text);
