@@ -65,7 +65,16 @@ function validatePack(value: unknown): StudyPack {
 export async function POST(request: Request) {
   try {
     if (!allowAiRequest(`study-pack:${clientIp(request)}`, 6)) return NextResponse.json({ error: "Study-pack limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
-    const body = await request.json().catch(() => null) as { text?: unknown; language?: unknown } | null;
+    let body: { text?: unknown; language?: unknown } | null;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
+    const rawText = typeof body?.text === "string" ? body.text : "";
+    if (rawText.length > 80000) {
+      return NextResponse.json({ error: "This lecture exceeds the 80,000-character study-pack limit. Split it into smaller sections." }, { status: 413 });
+    }
     const text = cleanText(body?.text, 80000);
     const language = body?.language === "ar" ? "Arabic" : body?.language === "fr" ? "French" : body?.language === "bilingual" ? "clear English with concise Arabic explanations for difficult academic terms" : "English";
     if (text.length < 300) return NextResponse.json({ error: "Provide at least 300 characters of lecture text." }, { status: 400 });
@@ -75,6 +84,7 @@ export async function POST(request: Request) {
       temperature: 0.2,
       json: true,
       timeoutMs: 35_000,
+      deadlineAt: Date.now() + 105_000,
       providerOrder: lectureProviderOrder(),
       system: [
         "You are an academic learning designer. Create a faithful study pack from the supplied lecture only.",

@@ -5,6 +5,14 @@ import { createLectureMcpServer } from "@/lib/mcp-tools";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Explicit lifetime for the hosted MCP endpoint. Long render waits are
+// additionally clamped INSIDE the tools layer to a 270s per-request budget
+// (see toolBudgetMs below) so a tool returns a graceful
+// {status, waitTruncated} result instead of being platform-killed
+// mid-poll; the render job itself survives server-side and stays
+// recoverable via studio_render_status. The stdio server
+// (mcp-server/index.mjs) has no platform cap and honors full waits.
+export const maxDuration = 300;
 
 function configuredKey(): string {
   return (process.env.BRIDGE_API_KEY || process.env.bridge_api_key)?.trim() || "";
@@ -43,7 +51,7 @@ export async function POST(request: NextRequest) {
     if (authError) return authError;
   }
 
-  const server = createLectureMcpServer({ baseUrl: baseUrlOf(request), bridgeKey: configuredKey() });
+  const server = createLectureMcpServer({ baseUrl: baseUrlOf(request), bridgeKey: configuredKey(), toolBudgetMs: 270_000 });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true

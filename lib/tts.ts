@@ -47,6 +47,21 @@ const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$/;
 const GROQ_VOICE_RE = /^groq:(noura|lulwa|aisha|fahad|sultan|abdullah|diana|autumn|hannah|troy|austin|daniel)$/;
 const RATE_RE = /^[+-]?\d{1,2}%$/;
 
+/** True when an explicit voice id is a real catalog/pattern voice (auto aside). */
+export function isValidVoice(voice: unknown): boolean {
+  if (typeof voice !== "string") return false;
+  const v = voice.trim();
+  if (v === "auto") return true;
+  return GROQ_VOICE_RE.test(v) || VOICE_RE.test(v);
+}
+
+/** Effective (resolved) voice for cache keys: Groq passthrough, else resolveVoice. */
+export function effectiveVoiceFor(text: string, requested?: string): string {
+  const req = (requested || "auto").trim();
+  if (GROQ_VOICE_RE.test(req)) return req;
+  return resolveVoice(text, req === "auto" ? undefined : req);
+}
+
 export function resolveVoice(text: string, requested?: string): string {
   if (requested && requested !== "auto") {
     if (GROQ_VOICE_RE.test(requested) || VOICE_RE.test(requested)) return requested;
@@ -421,7 +436,7 @@ async function normalizeAndProbeFiles(inputFiles: string[], ext = "mp3"): Promis
   }
 }
 
-async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): Promise<{ buffer: Buffer; voice: string; durationSeconds: number | null; normalized: boolean; mimeType: "audio/mpeg" | "audio/wav" }> {
+async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string, deadlineAt?: number): Promise<{ buffer: Buffer; voice: string; durationSeconds: number | null; normalized: boolean; mimeType: "audio/mpeg" | "audio/wav" }> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("GROQ_API_KEY is not configured.");
 
@@ -442,6 +457,8 @@ async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): P
 
   try {
     for (let i = 0; i < chunks.length; i += 1) {
+      const remainingMs = deadlineAt ? deadlineAt - Date.now() : 25_000;
+      if (remainingMs < 1_000) throw new Error("Groq TTS timed out before completing all chunks.");
       const response = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
         headers: {
@@ -454,7 +471,7 @@ async function synthesizeViaGroqOrpheus(text: string, requestedVoice: string): P
           input: chunks[i],
           response_format: "wav"
         }),
-        signal: AbortSignal.timeout(25_000)
+        signal: AbortSignal.timeout(Math.min(25_000, Math.max(1_000, remainingMs)))
       });
       if (!response.ok) {
         const errBody = await response.text().catch(() => "");
@@ -700,7 +717,8 @@ async function synthesizeViaLocalEspeak(
   text: string,
   edgeVoice: string,
   rate: string,
-  pitch: string
+  pitch: string,
+  deadlineAt?: number
 ): Promise<{
   audio: Buffer;
   voice: string;
@@ -720,12 +738,14 @@ async function synthesizeViaLocalEspeak(
   try {
     const files: string[] = [];
     for (let i = 0; i < chunks.length; i += 1) {
+      const remainingMs = deadlineAt ? deadlineAt - Date.now() : 60_000;
+      if (remainingMs < 1_000) throw new Error("Local espeak TTS timed out before completing all chunks.");
       const file = path.join(dir, `chunk-${i}.wav`);
       await new Promise<void>((resolve, reject) => {
         execFile(
           "espeak-ng",
           ["-v", voiceCode, "-s", String(wordsPerMinute), "-p", String(pitchValue), "-w", file, chunks[i]],
-          { timeout: 60_000 },
+          { timeout: Math.min(60_000, Math.max(1_000, remainingMs)) },
           (err) => (err ? reject(err) : resolve())
         );
       });
@@ -812,6 +832,7 @@ async function synthesizeSpeechUncached(options: {
   voice?: string;
   rate?: string;
   pitch?: string;
+  deadlineAt?: number;
 }): Promise<{
   audio: Buffer;
   voice: string;
@@ -825,7 +846,10 @@ async function synthesizeSpeechUncached(options: {
   const requested = options.voice || "auto";
   const rate = normalizeRate(options.rate);
   const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch) ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`) : "+0Hz";
-  const voiceDeadlineMs = Date.now() + 50_000;
+  const voiceDeadlineMs = options.deadlineAt ?? Date.now() + 50_000;
+  // Groq chunk synthesis gets its own longer default budget (long texts
+  // legitimately take >50s); an explicit caller deadline overrides both.
+  const groqDeadlineMs = options.deadlineAt ?? Date.now() + 240_000;
 
   const wantsGroq = requested.startsWith("groq:");
   let groqFailure = "";
@@ -833,7 +857,7 @@ async function synthesizeSpeechUncached(options: {
   if (wantsGroq && !process.env.GROQ_API_KEY) groqFailure = "GROQ_API_KEY is not configured on the server";
   if (wantsGroq && process.env.GROQ_API_KEY) {
     try {
-      const groqRes = await synthesizeViaGroqOrpheus(text, requested);
+      const groqRes = await synthesizeViaGroqOrpheus(text, requested, groqDeadlineMs);
       const durationSeconds = Number(
         Math.max(1.5, groqRes.durationSeconds ?? groqRes.buffer.byteLength / 16000).toFixed(2)
       );
@@ -885,7 +909,7 @@ async function synthesizeSpeechUncached(options: {
         return null;
       });
       if (google) return google;
-      const local = process.env.VERCEL ? null : await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch).catch((localError) => { console.warn("Local espeak fallback unavailable:", localError instanceof Error ? localError.message : localError); return null; });
+      const local = process.env.VERCEL ? null : await synthesizeViaLocalEspeak(text, edgeVoice, rate, pitch, voiceDeadlineMs).catch((localError) => { console.warn("Local espeak fallback unavailable:", localError instanceof Error ? localError.message : localError); return null; });
       if (local) return local;
       const edgeMessage = edgeError instanceof Error ? edgeError.message : "Edge Neural TTS failed";
       const parts = [
@@ -959,35 +983,78 @@ export async function synthesizeSpeechOnce(options: {
   voice?: string;
   rate?: string;
   pitch?: string;
+  deadlineAt?: number;
 }): Promise<SynthResult> {
   const text = normalizeSpokenText(options.text);
   if (!text) throw new Error("Narration text is empty.");
+  // Central explicit-voice guard (routes also pre-validate for a clean
+  // 400): an unknown explicit voice must never silently become another
+  // voice's audio. "auto" remains the only permissive value.
+  const requestedRaw = (options.voice || "auto").trim();
+  if (requestedRaw !== "auto" && !isValidVoice(requestedRaw)) {
+    throw new Error(`Unknown voice "${requestedRaw}". Use "auto" or a catalog voice id.`);
+  }
   const pitch = options.pitch && /^[+-]?\d{1,2}Hz$/.test(options.pitch)
     ? (options.pitch.startsWith("+") || options.pitch.startsWith("-") ? options.pitch : `+${options.pitch}`)
     : "+0Hz";
+  // Key on the EFFECTIVE voice, not the raw request: "auto", the resolved
+  // Edge voice, and an invalid string all converge to one cache entry
+  // instead of three duplicate syntheses of identical audio.
+  const effVoice = effectiveVoiceFor(text, options.voice);
   const key = cacheKey({
     namespace: "tts",
     text,
-    voice: options.voice || "auto",
+    voice: effVoice,
     rate: normalizeRate(options.rate),
     pitch
   });
   const meta = await readJsonCache<CachedTtsMeta>("tts-meta", key);
+  const FALLBACK_TTL_MS = 10 * 60 * 1000;
+  let staleFallback: SynthResult | null = null;
   if (meta && typeof meta.voice === "string" && Number.isFinite(meta.durationSeconds) && Array.isArray(meta.captions)) {
+    const isFallback = meta.engine === "google-translate" || meta.engine === "espeak-ng-local";
+    const createdAt = Number((meta as any).createdAt || 0);
+    // Legacy fallback entries have no createdAt: treat missing as stale
+    // (they previously never expired, permanently pinning fallback audio).
+    const stale = isFallback && (createdAt <= 0 || Date.now() - createdAt > FALLBACK_TTL_MS);
     const audio = await readBufferCache("tts-audio", key);
-    if (audio && audio.byteLength > 0) return { audio, ...meta };
+    if (audio && audio.byteLength > 0) {
+      if (!stale) return { audio, ...meta };
+      // Stale fallback audio: keep it as an emergency serve if the fresh
+      // synthesis below fails wholesale (better degraded audio than none).
+      staleFallback = { audio, ...meta };
+    }
   }
-  const result = await synthesizeSpeechUncached(options);
-  await Promise.all([
-    writeBufferCache("tts-audio", key, result.audio),
-    writeJsonCache("tts-meta", key, {
-      voice: result.voice,
-      durationSeconds: result.durationSeconds,
-      captions: result.captions,
-      engine: result.engine,
-      mimeType: result.mimeType
-    } satisfies CachedTtsMeta)
-  ]);
+  let result: SynthResult;
+  try {
+    result = await synthesizeSpeechUncached({ ...options, text, voice: effVoice });
+  } catch (error) {
+    if (staleFallback) return staleFallback;
+    throw error;
+  }
+  // Write under BOTH the requested-effective key and the actual result
+  // voice key: a substituted result (Groq voice failed -> Edge/Google
+  // audio) must be findable by the next identical request instead of
+  // re-synthesizing fallback audio under a second entry every time.
+  const metaToCache: CachedTtsMeta = {
+    voice: result.voice,
+    durationSeconds: result.durationSeconds,
+    captions: result.captions,
+    engine: result.engine,
+    mimeType: result.mimeType,
+    createdAt: Date.now()
+  } as CachedTtsMeta;
+  const cacheKeys = [...new Set([key, cacheKey({
+    namespace: "tts",
+    text,
+    voice: result.voice,
+    rate: normalizeRate(options.rate),
+    pitch
+  })])];
+  await Promise.all(cacheKeys.flatMap((k) => [
+    writeBufferCache("tts-audio", k, result.audio),
+    writeJsonCache("tts-meta", k, metaToCache)
+  ]));
   return result;
 }
 
@@ -1003,6 +1070,9 @@ export async function synthesizeSpeech(options: {
 }): Promise<SynthResult> {
   const segments = parsePauseTags(options.text || "");
   if (!segments.some((s) => s.type === "pause")) return synthesizeSpeechOnce(options);
+  // One global deadline across all pause segments (route cap is 300s);
+  // without it each segment got a fresh budget and totals could overrun.
+  const deadlineAt = Date.now() + 240_000;
   const textSegments = segments.filter((s): s is Extract<PauseSegment, { type: "text" }> => s.type === "text");
   if (!textSegments.length) throw new Error("Narration text is empty.");
 
@@ -1012,7 +1082,7 @@ export async function synthesizeSpeech(options: {
   const parts: Part[] = [];
   for (const seg of segments) {
     if (seg.type === "pause") parts.push({ kind: "pause", seconds: seg.seconds });
-    else parts.push({ kind: "audio", result: await synthesizeSpeechOnce({ ...options, text: seg.text }) });
+    else parts.push({ kind: "audio", result: await synthesizeSpeechOnce({ ...options, text: seg.text, deadlineAt }) });
   }
   const firstAudio = parts.find((p): p is Extract<Part, { kind: "audio" }> => p.kind === "audio");
   if (!firstAudio) throw new Error("Narration text is empty.");
@@ -1023,7 +1093,7 @@ export async function synthesizeSpeech(options: {
   // Mixed formats cannot be byte-stitched safely: fall back to one synth of
   // the tag-stripped text (pauses become sentence boundaries only).
   if (!allWav && !allMp3) {
-    return synthesizeSpeechOnce({ ...options, text: plainText });
+    return synthesizeSpeechOnce({ ...options, text: plainText, deadlineAt });
   }
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tts-pause-"));

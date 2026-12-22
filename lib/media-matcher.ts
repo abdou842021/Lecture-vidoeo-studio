@@ -134,6 +134,13 @@ function pickCandidates(results: MediaAsset[], preferred: "image" | "video", que
     // happens to rank first — e.g. a "fire border" clip for a speaking-tutor
     // scene, DJ gear for a greenhouse query, or a smartphone clip for
     // "use already positive sentences" (instructional stopwords removed).
+    // INTENTIONAL DIVERGENCE from the strict CLI gate (video-engine/
+    // plan-utils.mjs): this interactive web path lets placeholder-titled
+    // assets through (the editor can preview/replace them) and treats
+    // landscape as a score bonus, while the CLI images stage fails closed
+    // on both (split-media slots cannot crop portrait photos). Do not
+    // "align" by loosening the CLI gate — the strict gate exists because
+    // batch renders ship without a human preview.
     .filter((asset) => !tokens.length || !hasDescriptiveTitle(asset) || isRelevant(asset, tokens))
     .sort((a, b) => scoreAsset(b, preferred, tokens) - scoreAsset(a, preferred, tokens));
 }

@@ -10,6 +10,11 @@ type GenerateOptions = {
   timeoutMs?: number;
   maxTokens?: number;
   providerOrder?: ProviderName[];
+  // Wall-clock deadline (epoch ms): every attempt/retry is capped to the
+  // remaining budget so a route's provider loop can never overrun its
+  // platform maxDuration and get killed mid-response (local fallbacks
+  // then take over instead of a platform 504).
+  deadlineAt?: number;
 };
 
 type ProviderConfig = {
@@ -149,10 +154,19 @@ export async function generateWithFallback(options: GenerateOptions): Promise<AI
     const cut = cleaned.slice(0, 240);
     return cut.slice(0, Math.max(0, cut.lastIndexOf(" "))).trim();
   };
+  const remainingMs = () => options.deadlineAt ? options.deadlineAt - Date.now() : Number.POSITIVE_INFINITY;
+  const attemptOptions = (): GenerateOptions => ({
+    ...options,
+    timeoutMs: Math.min(options.timeoutMs ?? 90_000, Math.max(1, remainingMs()))
+  });
   for (const provider of configured) {
+    if (remainingMs() <= 0) {
+      failures.push("route deadline exceeded before trying remaining providers");
+      break;
+    }
     const attempt = () => provider.name === "Gemini"
-      ? callGemini(provider, options)
-      : callOpenAICompatible(provider, options);
+      ? callGemini(provider, attemptOptions())
+      : callOpenAICompatible(provider, attemptOptions());
     try {
       const text = await attempt();
       return { text, provider: provider.name, model: provider.model };
@@ -166,6 +180,10 @@ export async function generateWithFallback(options: GenerateOptions): Promise<AI
       const retryable = waitMatch || (/rate limit|too many requests|high demand|resource_exhausted/i.test(message) ? null : undefined);
       if (retryable !== undefined) {
         const waitMs = Math.min(12, waitMatch ? Number.parseFloat(waitMatch[1]) || 3 : 3) * 1000 + 400;
+        if (waitMs > remainingMs()) {
+          failures.push(`${provider.name}: deadline exceeded during rate-limit retry`);
+          break;
+        }
         await new Promise((resolve) => setTimeout(resolve, waitMs));
         try {
           const text = await attempt();

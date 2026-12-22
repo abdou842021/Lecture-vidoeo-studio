@@ -10,15 +10,20 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const record = await readBridgeProject(id);
-  if (!record) {
-    return NextResponse.json({ error: "Bridge project not found." }, { status: 404 });
-  }
 
+  // Existence-oracle fix: auth is decided BEFORE any 404 disclosure.
+  // Missing project + no valid credentials returns the SAME 401 as an
+  // existing project with bad credentials, so unauthenticated callers
+  // cannot probe which ids exist. 404 is reserved for authenticated
+  // callers (valid Bearer), mirroring PATCH/DELETE below.
   const queryToken = request.nextUrl.searchParams.get("token");
-  const validViewToken = safeTokenEqual(queryToken, record.viewToken);
+  const validViewToken = record ? safeTokenEqual(queryToken, record.viewToken) : false;
   if (!validViewToken) {
     const denied = requireBridgeAuth(request);
     if (denied) return denied;
+  }
+  if (!record) {
+    return NextResponse.json({ error: "Bridge project not found." }, { status: 404 });
   }
 
   return NextResponse.json({

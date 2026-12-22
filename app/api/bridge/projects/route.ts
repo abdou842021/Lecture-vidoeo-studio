@@ -10,7 +10,9 @@ import { produceVideoFromPromptOrLecture } from "@/lib/video-director";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// 300 (platform-aligned with /api/mcp): project creation runs director
+// media+voice steps that legitimately exceed the old 120s cap.
+export const maxDuration = 300;
 
 export async function GET(request: NextRequest) {
   const denied = requireBridgeAuth(request);
@@ -105,6 +107,9 @@ export async function POST(request: NextRequest) {
               scene.assetLicense = matched.license;
               scene.assetLicenseUrl = matched.licenseUrl;
               scene.assetAuthor = matched.author;
+              if (Number.isFinite(Number((matched as any).width))) scene.assetWidth = Number((matched as any).width);
+              if (Number.isFinite(Number((matched as any).height))) scene.assetHeight = Number((matched as any).height);
+              if (!scene.mediaFit) scene.mediaFit = "cover";
             }
           } catch {
             // Keep scene without media if lookup fails.
@@ -127,7 +132,9 @@ export async function POST(request: NextRequest) {
               voice: tts.voice,
               durationSeconds: tts.durationSeconds,
               captions: tts.captions,
-              mimeType: tts.mimeType
+              mimeType: tts.mimeType,
+              engine: tts.engine,
+              requestedVoice: scene.narrationVoice || voice
             });
             scene.ttsAudioId = stored.id;
             scene.ttsAudioUrl = `/api/video/tts/${stored.id}`;

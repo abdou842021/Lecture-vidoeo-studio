@@ -61,13 +61,44 @@ export function isRenderableMediaUrl(value: string): boolean {
 }
 
 async function getJson(url: string, headers?: HeadersInit) {
-  const response = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(6_000),
-    cache: "no-store"
-  });
-  if (!response.ok) throw new Error(`Provider returned ${response.status}`);
-  return response.json();
+  // One retry on transient provider failure (429/5xx, network, timeout)
+  // honouring Retry-After (capped). Commons 503s and Openverse 429s are
+  // intermittent; a single attempt turned them into hard search failures.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(6_000),
+        cache: "no-store"
+      });
+    } catch (error) {
+      if (attempt === 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      continue;
+    }
+    if (response.ok) return response.json();
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt === 1) throw new Error(`Provider returned ${response.status}`);
+    const retryAfter = Number(response.headers?.get?.("retry-after") || "");
+    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 2_000) : 400;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  throw new Error("Provider request failed");
+}
+
+function isRenderableMusicUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    // Audio-bytes gate: known audio extension, or archive.org (Openverse
+    // audio commonly resolves there). Arbitrary https pages must not be
+    // handed to the renderer as "music".
+    return /\.(mp3|ogg|oga|wav|m4a|flac|aac|opus)$/i.test(url.pathname) ||
+      url.hostname === "archive.org" || url.hostname.endsWith(".archive.org");
+  } catch {
+    return false;
+  }
 }
 
 async function searchPexels(query: string): Promise<MediaAsset[]> {
@@ -167,7 +198,9 @@ async function searchCommons(query: string): Promise<MediaAsset[]> {
 }
 
 async function searchOpenverse(query: string): Promise<MediaAsset[]> {
-  const params = new URLSearchParams({ q: query, page_size: "12", mature: "false" });
+  // page_size 24 (was 12): non-renderable origins are filtered out later,
+  // and 12 could collapse to 0 usable results after that filter.
+  const params = new URLSearchParams({ q: query, page_size: "24", mature: "false" });
   const data = await getJson("https://api.openverse.org/v1/images/?" + params.toString(), {
     "User-Agent": "LectureVideoStudio/1.1 (educational media search)"
   });
@@ -221,11 +254,18 @@ export async function searchFreeMusic(rawQuery: string): Promise<{ results: Musi
   const cacheKey = `music:${query.toLocaleLowerCase()}`;
   const cached = musicCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return { results: cached.results, cachedForSeconds: 86400 };
-  const payload: any = await getJson(`https://api.openverse.org/v1/audio/?q=${encodeURIComponent(query)}&page_size=12`);
+  let payload: any;
+  try {
+    payload = await getJson(`https://api.openverse.org/v1/audio/?q=${encodeURIComponent(query)}&page_size=12`);
+  } catch (error) {
+    // Stale-while-error for music too: an expired entry beats an outage.
+    if (cached?.results?.length) return { results: cached.results, cachedForSeconds: 0 };
+    throw error;
+  }
   const results: MusicAsset[] = (Array.isArray(payload?.results) ? payload.results : [])
     .map((item: any): MusicAsset | null => {
       const mediaUrl = typeof item?.url === "string" ? item.url : "";
-      if (!/^https:\/\//i.test(mediaUrl)) return null;
+      if (!isRenderableMusicUrl(mediaUrl)) return null;
       return {
         id: String(item?.id || mediaUrl),
         provider: "Openverse",
@@ -295,9 +335,16 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
 
   // Round-robin interleave so no provider (e.g. Unsplash, last in the list)
   // is starved by slice(0, 60) when earlier providers return full sets.
+  // Non-renderable hosts (e.g. pd.w.org previews) must not consume result
+  // slots: filter them out BEFORE interleaving so every returned asset can
+  // actually enter an MP4 (the matcher would reject them later anyway).
   const queues = providerLists
     .filter((entry) => entry.settled.status === "fulfilled")
-    .map((entry) => [...(entry.settled as PromiseFulfilledResult<MediaAsset[]>).value]);
+    .map((entry) =>
+      [...(entry.settled as PromiseFulfilledResult<MediaAsset[]>).value].filter((asset) =>
+        isRenderableMediaUrl(asset?.mediaUrl ?? "")
+      )
+    );
   const results: MediaAsset[] = [];
   while (results.length < 60 && queues.some((queue) => queue.length > 0)) {
     for (const queue of queues) {
@@ -308,6 +355,16 @@ export async function searchFreeMedia(rawQuery: string): Promise<MediaSearchPayl
   }
 
   const payload: MediaSearchPayload = { results, providers, cachedForSeconds: 86400 };
+  // Stale-while-error: if every provider failed/emptied this round but an
+  // expired cache entry exists, serve it (marked) instead of an empty
+  // result set — yesterday's good results beat today's outage.
+  if (!results.length && cached?.payload?.results?.length) {
+    return {
+      ...cached.payload,
+      providers: { ...cached.payload.providers, _stale: "served stale cache after provider failure" },
+      cachedForSeconds: 0
+    };
+  }
   // Cache only fully-healthy payloads: a rejected provider must not freeze
   // its failure (or hide a newly-added key) for 24h on a warm instance.
   const allFulfilled = providerLists.every((entry) => entry.settled.status === "fulfilled");

@@ -15,10 +15,14 @@ type TimedSceneInput = {
 // span, whichever comes first) with monotonic, non-inverted bounds. This is
 // the accurate karaoke path when real word timings exist (transcription of
 // user audio), instead of the character-proportional guess.
+// Strict numeric-ms check: Number(null/""/[]) === 0 would otherwise pass
+// a finiteness filter and invent a cue at t=0 for malformed timings.
+const isFiniteMs = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
 export function buildCuesFromWordTimings(words: WordTimingInput[] | undefined | null): SubtitleCue[] {
   if (!Array.isArray(words) || !words.length) return [];
   const clean = words
-    .filter((w) => w && typeof w.w === "string" && w.w.trim() && Number.isFinite(Number(w.startMs)) && Number.isFinite(Number(w.endMs)))
+    .filter((w) => w && typeof w.w === "string" && w.w.trim() && isFiniteMs(w.startMs) && isFiniteMs(w.endMs))
     .map((w) => ({ w: w.w.trim(), startMs: Math.max(0, Number(w.startMs)), endMs: Math.max(0, Number(w.endMs)) }))
     .sort((a, b) => a.startMs - b.startMs);
   const cues: SubtitleCue[] = [];
@@ -36,11 +40,32 @@ export function buildCuesFromWordTimings(words: WordTimingInput[] | undefined | 
   }
   flush();
   // Enforce monotonic non-overlapping bounds for SRT/VTT safety.
-  for (let i = 1; i < cues.length; i += 1) {
-    if (cues[i].startMs < cues[i - 1].endMs) cues[i].startMs = cues[i - 1].endMs;
-    if (cues[i].endMs <= cues[i].startMs) cues[i].endMs = cues[i].startMs + 1;
-  }
-  return cues;
+  // Duplicate starts: keep the last cue's text (same-start duplicates are
+  // a recognizer artifact; emitting both produces a 1ms overlap pair).
+  // The monotonic shift itself can re-create duplicate starts (a cue
+  // shifted onto the previous end may collide with the next cue's start),
+  // so merge -> shift -> merge -> shift until stable (max 2 rounds).
+  const mergeDuplicateStarts = (list: SubtitleCue[]): SubtitleCue[] => {
+    const out: SubtitleCue[] = [];
+    for (const cue of list) {
+      const last = out[out.length - 1];
+      if (last && cue.startMs === last.startMs) {
+        last.text = cue.text;
+        last.endMs = Math.max(last.endMs, cue.endMs);
+      } else {
+        out.push({ ...cue });
+      }
+    }
+    return out;
+  };
+  const enforceMonotonic = (list: SubtitleCue[]): SubtitleCue[] => {
+    for (let i = 1; i < list.length; i += 1) {
+      if (list[i].startMs < list[i - 1].endMs) list[i].startMs = list[i - 1].endMs;
+      if (list[i].endMs <= list[i].startMs) list[i].endMs = list[i].startMs + 1;
+    }
+    return list;
+  };
+  return enforceMonotonic(mergeDuplicateStarts(enforceMonotonic(mergeDuplicateStarts(cues))));
 }
 
 type SubtitleCue = { startMs: number; endMs: number; text: string };
@@ -71,8 +96,8 @@ function formatVttTime(ms: number): string {
 
 // Match the renderer: a scene lasts max(manual duration, narration + 0.4s tail) at 30fps.
 function sceneDurationMs(scene: TimedSceneInput): number {
-  const audioMs = Number.isFinite(Number(scene.audioDurationSec))
-    ? Math.ceil((Number(scene.audioDurationSec) + 0.4) * 30) * (1000 / 30)
+  const audioMs = isFiniteMs(scene.audioDurationSec)
+    ? Math.ceil((scene.audioDurationSec + 0.4) * 30) * (1000 / 30)
     : 0;
   return Math.max(parseDurationMs(scene.duration), audioMs);
 }
@@ -86,24 +111,39 @@ function buildCues(scenes: TimedSceneInput[]): SubtitleCue[] {
     // Drop blank cues before branch selection: a captions array holding only
     // blanks must not block the word-timing fallback into silence.
     const usableCaptions = (scene.captions ?? []).filter(
-      (cue) => cue && typeof cue.text === "string" && cue.text.trim() && Number.isFinite(Number(cue.startMs)) && Number.isFinite(Number(cue.endMs))
+      (cue) => cue && typeof cue.text === "string" && cue.text.trim() && isFiniteMs(cue.startMs) && isFiniteMs(cue.endMs)
     );
-    if (usableCaptions.length) {
-      const sorted = [...usableCaptions].sort((a, b) => Number(a.startMs) - Number(b.startMs));
+    // Precompute in-scene usable cues so an all-late/all-unusable captions
+    // array falls through to word timings/description instead of silence.
+    const inSceneCaptions = usableCaptions.filter((cue) => Math.max(0, Number(cue.startMs)) < sceneMs);
+    const wordCues = !inSceneCaptions.length && scene.wordTimings?.length
+      ? buildCuesFromWordTimings(scene.wordTimings).filter((cue) => cue.startMs < sceneMs)
+      : [];
+    if (inSceneCaptions.length) {
+      const sorted = [...inSceneCaptions].sort((a, b) => Number(a.startMs) - Number(b.startMs));
+      let prevEndRel = 0;
       for (let cueIndex = 0; cueIndex < sorted.length; cueIndex += 1) {
         const cue = sorted[cueIndex];
-        const startRel = Math.max(0, Number(cue.startMs));
-        // A cue starting at/after the scene end (renderer cuts the scene
-        // there) would otherwise be emitted with endMs < startMs.
+        // Dedupe same-start cues (keep the longest/last text) and clamp
+        // starts to the previous end so output stays monotonic.
+        let startRel = Math.max(0, Number(cue.startMs));
+        if (startRel < prevEndRel) startRel = prevEndRel;
         if (startRel >= sceneMs) continue;
+        if (cueIndex + 1 < sorted.length && Number(sorted[cueIndex + 1].startMs) === Number(cue.startMs)) continue;
         const nextStart = cueIndex + 1 < sorted.length ? Math.max(startRel + 1, Number(sorted[cueIndex + 1].startMs)) : sceneMs;
         const endRel = Math.min(sceneMs, nextStart, Math.max(startRel + 400, Number(cue.endMs)));
-        cues.push({ startMs: offsetMs + startRel, endMs: offsetMs + Math.max(startRel + 1, endRel), text: cue.text.trim() });
+        // Cap AFTER the +1 floor: with fractional sceneMs (33.3ms frames)
+        // max(start+1, ...) could otherwise exceed the scene end by <1ms.
+        const endClamped = Math.min(sceneMs, Math.max(startRel + 1, endRel));
+        if (endClamped <= startRel) continue;
+        cues.push({ startMs: offsetMs + startRel, endMs: offsetMs + endClamped, text: cue.text.trim() });
+        prevEndRel = endClamped;
       }
-    } else if (scene.wordTimings?.length) {
-      for (const cue of buildCuesFromWordTimings(scene.wordTimings)) {
-        if (cue.startMs >= sceneMs) continue;
-        cues.push({ startMs: offsetMs + cue.startMs, endMs: offsetMs + Math.min(sceneMs, cue.endMs), text: cue.text });
+    } else if (wordCues.length) {
+      for (const cue of wordCues) {
+        const endRel = Math.min(sceneMs, Math.max(cue.startMs + 1, cue.endMs));
+        if (endRel <= cue.startMs) continue;
+        cues.push({ startMs: offsetMs + cue.startMs, endMs: offsetMs + endRel, text: cue.text });
       }
     } else if (scene.description?.trim()) {
       cues.push({ startMs: offsetMs, endMs: offsetMs + sceneMs, text: scene.description.trim() });

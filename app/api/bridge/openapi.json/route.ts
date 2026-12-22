@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     openapi: "3.1.0",
     info: {
       title: "Lecture Video Studio — Secure AI Bridge",
-      version: "1.1.0",
+      version: "1.2.0",
       description:
         "Secure bridge allowing ChatGPT Custom GPT Actions or authorized AI assistants to inspect, create, edit and review educational video projects, search free stock media, generate AI images and synced neural voiceovers, and render/cancel/download MP4 videos inside Lecture Video Studio. Lecture analysis and segmentation try Grok first, then Groq/Gemini, then deterministic local planning when providers are unavailable."
     },
@@ -89,6 +89,7 @@ export async function GET(request: NextRequest) {
                     autoMedia: { type: "boolean", default: true },
                     useAiImages: { type: "boolean", default: false },
                     autoVoice: { type: "boolean", default: true },
+                    showCaptions: { type: "boolean", default: true },
                     name: { type: "string", description: "Optional project name when supplying explicit scenes" },
                     scenes: {
                       type: "array",
@@ -152,9 +153,11 @@ export async function GET(request: NextRequest) {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["projectId"],
+                  description: "Provide exactly one of projectId (saved project) or project (ephemeral full payload with schemaVersion 1 and scenes)",
                   properties: {
-                    projectId: { type: "string", description: "UUID returned by createVideoProject" }
+                    projectId: { type: "string", description: "UUID returned by createVideoProject" },
+                    project: { type: "object", additionalProperties: true, description: "Ephemeral project payload; validated exactly like a saved project" },
+                    showCaptions: { type: "boolean", description: "Optional per-render caption override" }
                   }
                 }
               }
@@ -303,6 +306,13 @@ export async function GET(request: NextRequest) {
           summary: "Download the finished MP4 for a completed render job",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
           responses: { "200": { description: "MP4 file", "content": { "video/mp4": {} } }, "404": { description: "Render not completed or not found" } }
+        }
+      },
+      "/api/bridge/openapi.json": {
+        get: {
+          operationId: "getOpenApiSpec",
+          summary: "This OpenAPI specification (self-describing; requires bridge auth like the other bridge paths)",
+          responses: { "200": { description: "OpenAPI 3.1 specification" } }
         }
       }
     }

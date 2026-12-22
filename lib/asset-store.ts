@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +15,8 @@ export type StoredTtsMeta = {
   durationSeconds: number;
   captions: TtsCaptionCue[];
   mimeType?: "audio/mpeg" | "audio/wav";
+  engine?: "groq-orpheus" | "edge-ws" | "google-translate" | "espeak-ng-local";
+  requestedVoice?: string;
   createdAt: number;
 };
 
@@ -81,13 +83,39 @@ async function pruneExpired(dir: string) {
   }
 }
 
+// Content-addressed id: identical audio+voice+engine+duration+captions
+// always maps to the same stored asset, so a TTS cache hit never rewrites
+// a duplicate copy under a fresh random id (the old behaviour on every
+// saveTtsAudio call site). requestedVoice is deliberately excluded — the
+// same audio reached via "auto" or an explicit voice is one asset.
+function contentAddressedId(audio: Buffer, meta: Omit<StoredTtsMeta, "id" | "createdAt">, mimeType: string): string {
+  const hash = createHash("sha256");
+  hash.update(audio);
+  hash.update(JSON.stringify([meta.voice, meta.engine || "", meta.durationSeconds, mimeType, meta.captions || []]));
+  const hex = hash.digest("hex").slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 export async function saveTtsAudio(audio: Buffer, meta: Omit<StoredTtsMeta, "id" | "createdAt">): Promise<StoredTtsMeta> {
   const dir = path.join(cacheRoot(), "tts");
   await fs.mkdir(dir, { recursive: true });
   void pruneExpired(dir);
-  const id = randomUUID();
   const mimeType = meta.mimeType === "audio/wav" ? "audio/wav" : "audio/mpeg";
   const ext = mimeType === "audio/wav" ? "wav" : "mp3";
+  const id = contentAddressedId(audio, meta, mimeType);
+  // Dedupe: same content already stored (locally or in Blob) — return the
+  // existing meta without rewriting either copy.
+  try {
+    const existingMeta = JSON.parse(await fs.readFile(path.join(dir, `${id}.json`), "utf8")) as StoredTtsMeta;
+    await fs.access(path.join(dir, `${id}.${ext}`));
+    return existingMeta;
+  } catch { /* not stored locally yet */ }
+  if (blobToken()) {
+    const metaBuffer = await blobGetBuffer(`tts/${id}.json`);
+    if (metaBuffer) {
+      try { return JSON.parse(metaBuffer.toString("utf8")) as StoredTtsMeta; } catch { /* fall through and rewrite */ }
+    }
+  }
   const fullMeta: StoredTtsMeta = { ...meta, mimeType, id, createdAt: Date.now() };
   if (blobToken()) {
     const [audioOk, metaOk] = await Promise.all([

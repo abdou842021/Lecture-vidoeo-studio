@@ -60,7 +60,11 @@ export default function FreeMediaLibrary({
     [results, kind, provider]
   );
 
-  async function selectAsset(asset: FreeMediaAsset) {
+  // Shared prepare step for BOTH click and drag paths: Unsplash download
+  // tracking must never be bypassable by dragging (it previously was,
+  // silently violating the registration requirement) nor hard-blocking
+  // an otherwise usable photo on a transient tracking failure.
+  async function prepareAsset(asset: FreeMediaAsset) {
     if (asset.provider === "Unsplash" && asset.downloadLocation) {
       try {
         const tracked = await fetch("/api/media/unsplash-download", {
@@ -69,11 +73,15 @@ export default function FreeMediaLibrary({
         });
         if (!tracked.ok) throw new Error("Unsplash download tracking could not be completed.");
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not register this Unsplash selection.");
-        return;
+        setError((cause instanceof Error ? cause.message : "Could not register this Unsplash selection.") + " The photo was not attached — try again.");
+        return false;
       }
     }
-    onSelect(asset);
+    return true;
+  }
+
+  async function selectAsset(asset: FreeMediaAsset) {
+    if (await prepareAsset(asset)) onSelect(asset);
   }
 
   async function runSearch(term: string) {
@@ -139,7 +147,12 @@ export default function FreeMediaLibrary({
         {error && <p className="media-library-message">{error}</p>}
         <div className="media-results-grid">
           {visibleResults.map((asset) => (
-            <article className="media-result-card" key={asset.id} draggable onDragStart={(event) => { event.dataTransfer.setData("application/json", JSON.stringify(asset)); event.dataTransfer.effectAllowed = "copy"; }} title="Drag onto the canvas to attach">
+            <article className="media-result-card" key={asset.id} draggable onDragStart={async (event) => {
+              event.preventDefault();
+              if (!(await prepareAsset(asset))) return;
+              event.dataTransfer.setData("application/json", JSON.stringify(asset));
+              event.dataTransfer.effectAllowed = "copy";
+            }} title="Drag onto the canvas to attach">
               <div className="media-result-preview">
                 {asset.kind === "video" ? (
                   <video src={asset.mediaUrl} poster={asset.thumbnailUrl} muted loop playsInline preload="metadata" onMouseEnter={(e) => { void e.currentTarget.play().catch(() => undefined); }} onMouseLeave={(e) => { e.currentTarget.pause(); e.currentTarget.currentTime = 0; }} />

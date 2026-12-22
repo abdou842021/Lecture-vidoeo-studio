@@ -19,68 +19,108 @@ export const STAGES = ["all", "planner", "tts", "images", "compose", "qa"];
 export const SCENE_QA_STAGES = ["qa"];
 
 export function parseCliArgs(argv = process.argv.slice(2)) {
+  // --help short-circuits EVERYTHING (even "--bogus --help" or
+  // "--stage --help", which would otherwise throw during parsing,
+  // making the usage unreachable exactly when the user needs it).
+  if (argv.some((a) => a === "-h" || a === "--help")) {
+    return {
+      help: true,
+      inputPath: undefined,
+      outputPath: undefined,
+      stage: "all",
+      strict: false,
+      noStrict: false,
+      qaReportPath: undefined,
+      planPath: undefined,
+      serverUrl: String(process.env.STUDIO_API_URL || "http://localhost:3000").replace(/\/+$/, "")
+    };
+  }
   const positional = [];
   let stage = "all";
   let outPath;
   let planPath;
   let qaReportPath;
-  let strict = false;
-  let noStrict = false;
+  // Last-flag-wins for --strict/--no-strict (order-insensitive pair was a bug).
+  let strictMode = null;
   let serverUrl = process.env.STUDIO_API_URL || "http://localhost:3000";
   let help = false;
+
+  const takeValue = (flag, inlineValue, index) => {
+    if (inlineValue !== undefined) {
+      if (!inlineValue) throw new Error(`${flag} requires a value.`);
+      return { value: inlineValue, nextIndex: index };
+    }
+    const next = argv[index + 1];
+    if (next === undefined || String(next).startsWith("-") || String(next).startsWith("--")) {
+      throw new Error(`${flag} requires a value.`);
+    }
+    return { value: String(next), nextIndex: index + 1 };
+  };
 
   for (let i = 0; i < argv.length; i += 1) {
     const raw = String(argv[i]);
     if (raw === "-h" || raw === "--help") { help = true; continue; }
     if (raw === "--stage" || raw.startsWith("--stage=")) {
-      const value = raw.includes("=") ? raw.slice("--stage=".length) : argv[++i];
-      if (!value) throw new Error("--stage requires a value: planner, tts, images, compose, or qa.");
-      stage = String(value).trim().toLowerCase();
+      const inline = raw.includes("=") ? raw.slice("--stage=".length) : undefined;
+      const { value, nextIndex } = takeValue("--stage", inline, i);
+      i = nextIndex;
+      stage = value.trim().toLowerCase();
       if (stage === "plan") stage = "planner";
       if (stage === "verify" || stage === "check") stage = "qa";
       continue;
     }
     if (raw === "--out" || raw.startsWith("--out=")) {
-      outPath = raw.includes("=") ? raw.slice("--out=".length) : argv[++i];
-      if (!outPath) throw new Error("--out requires a file path.");
+      const inline = raw.includes("=") ? raw.slice("--out=".length) : undefined;
+      const { value, nextIndex } = takeValue("--out", inline, i);
+      outPath = value;
+      i = nextIndex;
       continue;
     }
     if (raw === "--plan" || raw.startsWith("--plan=")) {
-      planPath = raw.includes("=") ? raw.slice("--plan=".length) : argv[++i];
-      if (!planPath) throw new Error("--plan requires a file path.");
+      const inline = raw.includes("=") ? raw.slice("--plan=".length) : undefined;
+      const { value, nextIndex } = takeValue("--plan", inline, i);
+      planPath = value;
+      i = nextIndex;
       continue;
     }
     if (raw === "--server" || raw.startsWith("--server=")) {
-      serverUrl = raw.includes("=") ? raw.slice("--server=".length) : argv[++i];
-      if (!serverUrl) throw new Error("--server requires a URL.");
+      const inline = raw.includes("=") ? raw.slice("--server=".length) : undefined;
+      const { value, nextIndex } = takeValue("--server", inline, i);
+      serverUrl = value;
+      i = nextIndex;
       continue;
     }
-    if (raw === "--strict") { strict = true; continue; }
-    if (raw === "--no-strict") { noStrict = true; continue; }
+    if (raw === "--strict" || raw === "--strict=true") { strictMode = true; continue; }
+    if (raw === "--strict=false") { strictMode = false; continue; }
+    if (raw === "--no-strict") { strictMode = false; continue; }
     if (raw === "--qa-report" || raw.startsWith("--qa-report=")) {
-      qaReportPath = raw.includes("=") ? raw.slice("--qa-report=".length) : argv[++i];
-      if (!qaReportPath) throw new Error("--qa-report requires a file path.");
+      const inline = raw.includes("=") ? raw.slice("--qa-report=".length) : undefined;
+      const { value, nextIndex } = takeValue("--qa-report", inline, i);
+      qaReportPath = value;
+      i = nextIndex;
       continue;
     }
-    if (raw.startsWith("--")) throw new Error("Unknown option: " + raw);
+    if (raw.startsWith("-")) throw new Error("Unknown option: " + raw);
     positional.push(raw);
   }
 
-  if (!STAGES.includes(stage)) {
+  if (!help && !STAGES.includes(stage)) {
     throw new Error(`Invalid --stage "${stage}". Use planner, tts, images, compose, or qa (omit for all).`);
   }
   const inputPath = positional[0];
   const outputPath = outPath || positional[1];
   const derivedPlan = inputPath
-    ? path.join(path.dirname(inputPath), path.basename(inputPath).replace(/\.json$/i, "") + ".plan.json")
+    ? (inputPath.toLowerCase().endsWith(".json")
+        ? path.join(path.dirname(inputPath), path.basename(inputPath).replace(/\.json$/i, "") + ".plan.json")
+        : inputPath + ".plan.json")
     : undefined;
   return {
     help,
     inputPath,
     outputPath,
     stage,
-    strict: strict && !noStrict,
-    noStrict,
+    strict: strictMode === true,
+    noStrict: strictMode === false,
     qaReportPath,
     planPath: planPath || derivedPlan,
     serverUrl: String(serverUrl || "http://localhost:3000").replace(/\/+$/, "")
@@ -419,9 +459,16 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     const tokens = queryFor.toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
     const specific = tokens.filter((t) => t.length > 2 && !["the", "and", "with", "for", "from", "use", "using"].includes(t));
     const matchesQuery = (asset) => {
-      if (!specific.length) return true;
       const words = String(asset?.title ?? "").toLowerCase().match(/[\p{L}\p{N}-]+/gu) ?? [];
-      if (!words.length) return true; // placeholder titles carry no signal
+      // Empty/placeholder titles (incl. provider placeholders like
+      // "Pexels video") carry NO semantic evidence. The web matcher lets
+      // them through by design; the strict CLI gate must fail closed —
+      // otherwise an untitled junk asset bypasses the gate entirely.
+      // Checked BEFORE the empty-query shortcut: a stopword-only query
+      // must not resurrect untitled assets either.
+      const placeholder = /^(pexels|pixabay|unsplash|wikimedia commons|openverse)(\s+(photo|video|image|file))?$/i.test(String(asset?.title ?? "").trim());
+      if (!words.length || placeholder) return false;
+      if (!specific.length) return true;
       const early = words.slice(0, 6);
       let score = 0;
       for (const token of specific) {
@@ -443,10 +490,15 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
     if (!usable.length) return null;
     // Prefer landscape sources for wide slots (split-media panels crop or
     // letterbox portrait photos — the exact empty-bar failure QA catches).
-    const landscape = usable.filter((a) => Number(a.width) > 0 && Number(a.height) > 0 && Number(a.width) >= Number(a.height));
-    const pool = landscape.length ? landscape : usable;
-    const preferred = pool.find((asset) => asset.kind === preferredKind);
-    return preferred || pool[0];
+    // Portrait-only or unknown-dimension results must NOT attach here:
+    // the strict plan gate rejects them anyway, so attaching them only
+    // trades a clean "no media" for a guaranteed render failure.
+    const landscape = usable.filter(
+      (a) => Number.isFinite(Number(a.width)) && Number.isFinite(Number(a.height)) && Number(a.width) > Number(a.height) * 1.15
+    );
+    if (!landscape.length) return null;
+    const preferred = landscape.find((asset) => asset.kind === preferredKind);
+    return preferred || landscape[0];
   };
 
   for (const scene of plan.scenes.slice(0, maxScenes)) {
@@ -461,6 +513,9 @@ export async function runImagesStage({ project, baseUrl = "http://localhost:3000
           const picked = pick(await searchMedia(fetchImpl, base, query), "image");
           if (!picked) continue;
           term.imageUrl = picked.mediaUrl;
+          // Store the picked title so the strict plan gate can prove the
+          // picture matches the term later (media-qa semantic check).
+          term.imageTitle = picked.title;
           usedUrls.add(picked.mediaUrl);
           attached += 1;
           log(`Image term "${term.term}": ${picked.provider} ${picked.mediaUrl}`);

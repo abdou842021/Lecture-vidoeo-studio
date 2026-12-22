@@ -5,6 +5,9 @@ export type VocabTerm = {
   term: string;
   meaning?: string;
   imageUrl?: string;
+  // Title of the picked stock asset, stored so strict QA can prove the
+  // picture matches the term (media-qa semantic gate).
+  imageTitle?: string;
 };
 export type SceneLayout =
   | "hero-title"

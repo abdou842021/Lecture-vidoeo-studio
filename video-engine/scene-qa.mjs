@@ -445,18 +445,31 @@ function slotFillRatio(frame, slot, options = {}) {
 function hasFlatTextBlock(frame, slot) {
   const { x0, y0, x1, y1 } = slot;
   const width = x1 - x0;
-  if (width <= 0) return false;
+  const height = y1 - y0;
+  if (width <= 0 || height <= 0) return false;
   // Median photo luminance of the slot (robust center of the picture).
   const slotSamples = sampleRegion(frame, x0 + 6, y0 + 6, x1 - 6, y1 - 6, 7).sort((a, b) => a - b);
   if (!slotSamples.length) return false;
   const median = slotSamples[Math.floor(slotSamples.length / 2)];
 
-  let flatRows = 0;
+  // Collect candidate pill rows with their run geometry. A real text pill
+  // is a SHORT rectangle (height << slot height) with sharp vertical
+  // edges. Two false-positive shapes must be excluded:
+  //  - a solid-color photo area (flat rows spanning most of the height)
+  //  - natural photo bands (sky, paper, dark vignettes) whose flat runs
+  //    are long but whose luminance is CLOSE to the slot median.
+  // Pill rows: run >45% width AND luminance far from median (>0.25).
+  const pillRows = [];
+  let totalRows = 0;
   for (let y = y0 + 6; y < y1 - 6; y += 6) {
+    totalRows += 1;
     let runValue = luminanceAt(frame, x0 + 3, y);
     let run = 0;
     let best = 0;
     let bestValue = runValue;
+    let bestStart = x0 + 3;
+    let bestEnd = x0 + 3;
+    let runStart = x0 + 3;
     for (let x = x0 + 3; x < x1 - 3; x += 3) {
       const v = luminanceAt(frame, x, y);
       if (Math.abs(v - runValue) < 0.04) {
@@ -464,18 +477,72 @@ function hasFlatTextBlock(frame, slot) {
       } else {
         runValue = v;
         run = 3;
+        runStart = x;
       }
       if (run > best) {
         best = run;
         bestValue = runValue;
+        bestStart = runStart;
+        bestEnd = runStart + run;
       }
     }
-    // Only an overlay-like run counts: long AND luminance far from the
-    // picture median (empty side bars share the panel/photo darkness and
-    // are already reported by the fill check).
-    if (best > width * 0.45 && Math.abs(bestValue - median) > 0.25) flatRows += 1;
+    if (best > width * 0.45 && Math.abs(bestValue - median) > 0.25) {
+      pillRows.push({ y, best, bestValue, bestStart, bestEnd });
+    }
   }
-  return flatRows >= 3;
+  if (!pillRows.length) return false;
+  // Solid-color slot guard: pill rows covering most of the height mean the
+  // whole slot is one flat color (fill/variance matter), not text over it.
+  if (totalRows > 0 && pillRows.length / totalRows > 0.6) return false;
+  // Pill band height must be a minority of the slot and reasonably compact:
+  // consecutive pill rows form one band; require its span <55% of height
+  // and that the band's runs share a similar luminance (one pill fill).
+  // Natural horizon bands (sky/roofs/pavement in a street photo) also form
+  // a compact band, but they sit at the TOP of the slot (scene background)
+  // rather than in the middle where overlays land, and their run starts
+  // at the slot's left edge (full-bleed), whereas a pill is inset with
+  // photo visible on both sides. Require BOTH: band not touching the top
+  // edge region AND at least one side margin of photo texture.
+  const ys = pillRows.map((r) => r.y);
+  const bandSpan = Math.max(...ys) - Math.min(...ys) + 6;
+  if (bandSpan > height * 0.55) return false;
+  const bandValues = pillRows.map((r) => r.bestValue);
+  const bandSpread = Math.max(...bandValues) - Math.min(...bandValues);
+  if (bandSpread > 0.12) return false; // not one uniform pill fill
+  // Sharp vertical edges: the band must start/end abruptly — rows just
+  // outside the band should NOT also be flat at the same luminance.
+  const topY = Math.min(...ys);
+  const bottomY = Math.max(...ys);
+  const edgeLuma = (y) => {
+    if (y < y0 + 6 || y > y1 - 6) return null;
+    let runValue = luminanceAt(frame, x0 + 3, y);
+    let run = 0;
+    let best = 0;
+    for (let x = x0 + 3; x < x1 - 3; x += 3) {
+      const v = luminanceAt(frame, x, y);
+      if (Math.abs(v - runValue) < 0.04) run += 3;
+      else { runValue = v; run = 3; }
+      if (run > best) best = run;
+    }
+    return best > width * 0.45 ? runValue : null;
+  };
+  const above = edgeLuma(topY - 6);
+  const below = edgeLuma(bottomY + 6);
+  const bandLuma = bandValues[0];
+  const sharpEdge = (above === null || Math.abs(above - bandLuma) > 0.12) &&
+    (below === null || Math.abs(below - bandLuma) > 0.12);
+  if (!sharpEdge) return false;
+  // Horizon/full-bleed guard: a band whose runs span edge-to-edge (photo
+  // margin <8% on BOTH sides) is scene background (sky/roofs/pavement/wall),
+  // not an overlay pill — real pills are inset with photo visible beside
+  // them. The earlier top-only guard missed mid-slot full-bleed bands
+  // (sea/roof lines), so both margins are now required to be tiny.
+  const avgStartOffset = pillRows.reduce((s, r) => s + (r.bestStart - x0), 0) / pillRows.length;
+  const avgEndOffset = pillRows.reduce((s, r) => s + (r.bestEnd - x0), 0) / pillRows.length;
+  const fullBleedBoth =
+    avgStartOffset < width * 0.08 && width - avgEndOffset < width * 0.08;
+  if (fullBleedBoth) return false;
+  return pillRows.length >= 3;
 }
 
 function isPortrait(width, height) {
@@ -502,9 +569,22 @@ export function mediaSlotFor(scene, portrait) {
   if (isDiagram) return null;
   if (layout === "split-media") {
     // RTL flips the grid order visually: in RTL documents the media column
-    // is the FIRST grid track (left side). educational renderer uses
-    // physical gridTemplateColumns, so the must mirror the slot for RTL.
-    const rtl = Boolean(scene?.rtl) || /[\u0600-\u06FF]/.test(`${scene?.title ?? ""} ${scene?.subtitle ?? ""} ${(scene?.bullets ?? []).join(" ")}`);
+    // is the FIRST grid track (left side). Mirror the renderer's detection
+    // EXACTLY (EducationalVideo.tsx): visible text (title/subtitle/bullets/
+    // terms) with any Arabic => RTL; otherwise weighted narration
+    // (Arabic >=20 chars and >=50% of Latin). Narration lives in
+    // `narration` on Remotion scenes and `description` on plan scenes.
+    // A stray scene.rtl flag is ignored by the renderer, so ignore it here.
+    const visible = `${scene?.title ?? ""} ${scene?.subtitle ?? ""} ${(scene?.bullets ?? []).join(" ")} ${(scene?.terms ?? []).map((t) => t?.term ?? "").join(" ")}`;
+    let rtl;
+    if (/[\u0600-\u06FF]/.test(visible)) {
+      rtl = true;
+    } else {
+      const narrationText = String(scene?.narration ?? scene?.description ?? "");
+      const arabicChars = (narrationText.match(/[\u0600-\u06FF]/g) || []).length;
+      const latinChars = (narrationText.match(/[A-Za-z]/g) || []).length;
+      rtl = arabicChars >= 20 && arabicChars >= latinChars * 0.5;
+    }
     if (portrait) {
       return { x0: 0.08, y0: 0.40, x1: 0.92, y1: 0.66 };
     }
@@ -599,6 +679,10 @@ export function auditFrame(frame, scene, options = {}) {
     const slotValues = sampleRegion(frame, slotPx.x0, slotPx.y0, slotPx.x1, slotPx.y1, 5);
     const slotStats = stats(slotValues);
     checks.slotVariance = Number(slotStats.variance.toFixed(4));
+    // Flatness must judge the same region fill/text checks judge: for
+    // background-photo layouts that is the photo-only strips, not the
+    // full slot (whose middle band is legitimately title text).
+    let effectiveSlotVariance = slotStats.variance;
 
     if (slotNorm.backgroundPhoto) {
       // Background-photo layouts: the photo fills the frame behind a
@@ -671,13 +755,43 @@ export function auditFrame(frame, scene, options = {}) {
       checks.bottomStripFillRatio = Number(bottomFill.toFixed(3));
       checks.slotFillRatio = Number(Math.min(topFill, bottomFill).toFixed(3));
       checks.slotVariance = Number(stripStats.variance.toFixed(4));
+      effectiveSlotVariance = stripStats.variance;
       checks.slotTextBlock = false; // strips contain no text by construction
     } else {
       checks.slotFillRatio = Number(slotFillRatio(frame, slotPx).toFixed(3));
       checks.slotTextBlock = hasFlatTextBlock(frame, slotPx);
     }
 
-    if (slotStats.variance < 0.002) {
+    // Flatness must use RGB variance too: a smooth isoluminant color photo
+    // (fill=1.0 on the RGB-aware score) has ~0 luminance variance but real
+    // chromatic variance. Only fail when BOTH luminance and RGB variance
+    // are negligible — i.e. the slot is a single flat color.
+    const rgbVariance = (() => {
+      const step = 7;
+      const rs = [];
+      const gs = [];
+      const bs = [];
+      const regions = slotNorm.backgroundPhoto
+        ? [
+            { x0: slotPx.x0, y0: slotPx.y0, x1: slotPx.x1, y1: Math.round(frame.height * 0.18) },
+            { x0: slotPx.x0, y0: Math.round(frame.height * 0.82), x1: slotPx.x1, y1: slotPx.y1 }
+          ]
+        : [slotPx];
+      for (const region of regions) {
+        for (let y = region.y0 + 6; y < region.y1 - 6; y += step) {
+          for (let x = region.x0 + 6; x < region.x1 - 6; x += step) {
+            const [r, g, b] = rgbAt(frame, x, y);
+            rs.push(r / 255);
+            gs.push(g / 255);
+            bs.push(b / 255);
+          }
+        }
+      }
+      if (!rs.length) return 0;
+      return stats(rs).variance + stats(gs).variance + stats(bs).variance;
+    })();
+    checks.slotRgbVariance = Number(rgbVariance.toFixed(4));
+    if (effectiveSlotVariance < 0.002 && rgbVariance < 0.004) {
       issues.push("media slot is flat/empty (no photo texture detected)");
     }
     // Fill threshold calibrated on real renders: genuinely empty slots

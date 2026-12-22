@@ -2,18 +2,23 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 /**
- * Shared Lecture Video Studio MCP tool definitions (17 tools), used by the
+ * Shared Lecture Video Studio MCP tool definitions (18 tools), used by the
  * remote HTTP endpoint at /api/mcp so ChatGPT Apps/Connectors (and any MCP
  * client) can drive the studio exactly like the stdio server in
  * mcp-server/index.mjs does. Handlers call the same-origin Bridge REST API
  * with the server-configured key; the caller authenticates at the transport
  * layer (see app/api/mcp/route.ts).
  */
-export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: string }) {
+export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: string; toolBudgetMs?: number }) {
   const BASE_URL = opts.baseUrl.replace(/\/+$/, "");
+  // Hosted HTTP endpoint only: a per-request wall-clock budget aligned to
+  // the platform maxDuration (minus margin). The stdio server passes no
+  // budget and honors full-length waits locally.
+  const budgetDeadline = opts.toolBudgetMs ? Date.now() + opts.toolBudgetMs : null;
 
   async function bridgeFetch(pathname: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}) {
-    const timeoutMs = options.timeoutMs ?? 180_000;
+    let timeoutMs = options.timeoutMs ?? 180_000;
+    if (budgetDeadline) timeoutMs = Math.max(1_000, Math.min(timeoutMs, budgetDeadline - Date.now()));
     const response = await fetch(`${BASE_URL}${pathname}`, {
       method: options.method || "GET",
       headers: {
@@ -49,7 +54,10 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
   }
 
   async function waitForRender(renderId: string, waitSeconds: number) {
-    const deadline = Date.now() + Math.max(0, waitSeconds) * 1000;
+    const requestedMs = Math.max(0, waitSeconds) * 1000;
+    const cappedMs = budgetDeadline ? Math.min(requestedMs, Math.max(0, budgetDeadline - Date.now())) : requestedMs;
+    const truncated = cappedMs < requestedMs;
+    const deadline = Date.now() + cappedMs;
     let last: any = null;
     while (Date.now() <= deadline) {
       last = await bridgeFetch(`/api/bridge/render/${renderId}`);
@@ -57,7 +65,13 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
       if (Date.now() >= deadline) break;
       await sleep(5000);
     }
-    if (last) last.downloadUrl = absoluteUrl(last.downloadUrl);
+    if (last) {
+      last.downloadUrl = absoluteUrl(last.downloadUrl);
+      if (truncated && !["completed", "failed", "cancelled"].includes(last.status)) {
+        last.waitTruncated = true;
+        last.note = `Hosted wait budget exhausted after ${Math.round(cappedMs / 1000)}s; render continues server-side — poll studio_render_status with renderId ${renderId}.`;
+      }
+    }
     return last;
   }
 
@@ -220,14 +234,22 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
   server.registerTool(
     "studio_render_video",
     {
-      description: "Start MP4 rendering for a saved project. Optionally wait up to waitSeconds for completion and return the final status plus an absolute download URL.",
+      description: "Start MP4 rendering for a saved project (projectId) OR an ephemeral project payload (project with schemaVersion 1 and scenes) — provide exactly one. showCaptions optionally overrides captions for this render only. Optionally wait up to waitSeconds for completion (the hosted endpoint caps waits to its per-request budget and returns waitTruncated; keep polling studio_render_status) and return the final status plus an absolute download URL.",
       inputSchema: {
-        projectId: z.string().min(1),
+        projectId: z.string().min(1).optional(),
+        project: z.record(z.string(), z.unknown()).optional().describe("Ephemeral full project payload (schemaVersion 1 + scenes); alternatively pass projectId of a saved project"),
+        showCaptions: z.boolean().optional().describe("Per-render caption override; defaults to the project's own setting"),
         waitSeconds: z.number().int().min(0).max(900).optional().default(0)
       }
     },
-    async ({ projectId, waitSeconds = 0 }) => {
-      const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+    async ({ projectId, project, showCaptions, waitSeconds = 0 }) => {
+      if (Boolean(projectId) === Boolean(project)) {
+        throw new Error("Provide exactly one of projectId (saved project) or project (ephemeral payload).");
+      }
+      const body = project
+        ? { project, ...(showCaptions !== undefined ? { showCaptions } : {}) }
+        : { projectId, ...(showCaptions !== undefined ? { showCaptions } : {}) };
+      const job = await bridgeFetch("/api/bridge/render", { method: "POST", body });
       if (!waitSeconds) {
         return textResult({ ...job, downloadUrl: absoluteUrl(job.downloadUrl) });
       }
@@ -330,15 +352,16 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
         sceneCount: z.number().int().min(4).max(20).optional(),
         autoMedia: z.boolean().optional().default(true),
         autoVoice: z.boolean().optional().default(true),
+        showCaptions: z.boolean().optional().describe("Captions on/off for the created project (and its render)"),
         render: z.boolean().optional().default(false),
         waitSeconds: z.number().int().min(0).max(900).optional().default(180)
       }
     },
-    async ({ lectureText, render = false, waitSeconds = 180, ...createArgs }) => {
+    async ({ lectureText, render = false, waitSeconds = 180, showCaptions, ...createArgs }) => {
       const steps: string[] = [];
       const created = await bridgeFetch("/api/bridge/projects", {
         method: "POST",
-        body: { lectureText, ...createArgs },
+        body: { lectureText, ...createArgs, ...(showCaptions !== undefined ? { showCaptions } : {}) },
         timeoutMs: 600_000
       });
       steps.push("created project from lecture");
@@ -354,7 +377,10 @@ export function createLectureMcpServer(opts: { baseUrl: string; bridgeKey: strin
 
       let renderResult = null;
       if (render) {
-        const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+        const job = await bridgeFetch("/api/bridge/render", {
+          method: "POST",
+          body: { projectId, ...(showCaptions !== undefined ? { showCaptions } : {}) }
+        });
         steps.push("started MP4 render");
         renderResult = waitSeconds > 0 ? await waitForRender(job.id, waitSeconds) : { ...job, downloadUrl: absoluteUrl(job.downloadUrl) };
         steps.push(`render ${renderResult?.status || "started"}`);

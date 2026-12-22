@@ -172,7 +172,8 @@ export function validateProjectPayload(project: Record<string, any>) {
         .map((t: any) => ({
           term: String(t?.term || "").trim().slice(0, 80),
           ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}),
-          ...(typeof t?.imageUrl === "string" && t.imageUrl && (/^https:\/\//i.test(t.imageUrl) ? isRenderableMediaUrl(t.imageUrl) : t.imageUrl.startsWith("/")) ? { imageUrl: t.imageUrl.slice(0, 2000) } : {})
+          ...(typeof t?.imageUrl === "string" && t.imageUrl && (/^https:\/\//i.test(t.imageUrl) ? isRenderableMediaUrl(t.imageUrl) : t.imageUrl.startsWith("/")) ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}),
+          ...(typeof t?.imageTitle === "string" && t.imageTitle.trim() ? { imageTitle: t.imageTitle.trim().slice(0, 300) } : {})
         }))
         .filter((t: any) => t.term);
       if (!scene.terms.length) delete scene.terms;
@@ -512,7 +513,13 @@ export async function startRender(
     await persistJob(job);
 
     const scriptPath = path.join(process.cwd(), "video-engine", "render-long-lecture.mjs");
-    const child = spawn(process.execPath, [scriptPath, projectPath, outputPath], {
+    // The in-app exporter must stay usable for arbitrary editor projects:
+    // the CLI's strict media gate (semantic match + live reachability +
+    // pixel audit) is a delivery gate for curated plans, not a hard wall
+    // for user exports. Pass --no-strict explicitly so spawn honours the
+    // caller's intent instead of inheriting the CLI default. Strict QA
+    // remains available via the qa stage for projects that opt in.
+    const child = spawn(process.execPath, [scriptPath, projectPath, outputPath, "--no-strict"], {
       cwd: process.cwd(),
       env: { ...process.env, RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY || "2" },
       stdio: ["ignore", "pipe", "pipe"],
@@ -641,4 +648,102 @@ export async function readRenderedVideo(id: string) {
     await persistJob(job).catch(() => undefined);
     return null;
   }
+}
+
+/**
+ * Stream a completed render for download without loading the whole MP4
+ * into memory (a 300s lecture can be 60MB+). Supports single-range
+ * requests so browsers/media players can seek and resume downloads.
+ * Returns null when the job is not completed or the file is gone.
+ */
+export async function readRenderedVideoStream(
+  id: string,
+  rangeHeader?: string | null
+): Promise<{
+  stream: import("node:stream").Readable;
+  status: number;
+  size: number;
+  start: number;
+  end: number;
+  contentRange: string | null;
+} | null> {
+  const job = await getRenderJob(id);
+  if (!job || job.status !== "completed") return null;
+  let size: number;
+  try {
+    const stat = await fs.stat(job.outputPath);
+    if (!stat.isFile() || stat.size === 0) return null;
+    size = stat.size;
+  } catch {
+    job.status = "failed";
+    job.message = "The MP4 file is no longer available.";
+    job.error = "The completed render output could not be read from storage.";
+    job.updatedAt = Date.now();
+    await persistJob(job).catch(() => undefined);
+    return null;
+  }
+
+  const { createReadStream } = await import("node:fs");
+  if (!rangeHeader) {
+    return {
+      stream: createReadStream(job.outputPath),
+      status: 200,
+      size,
+      start: 0,
+      end: size - 1,
+      contentRange: null
+    };
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+  if (!match || (!match[1] && !match[2])) {
+    return {
+      stream: createReadStream(job.outputPath),
+      status: 200,
+      size,
+      start: 0,
+      end: size - 1,
+      contentRange: null
+    };
+  }
+  let start: number;
+  let end: number;
+  if (!match[1]) {
+    // Suffix range: last N bytes.
+    const suffix = Number(match[2]);
+    if (!Number.isFinite(suffix) || suffix <= 0) {
+      return {
+        stream: createReadStream(job.outputPath),
+        status: 200,
+        size,
+        start: 0,
+        end: size - 1,
+        contentRange: null
+      };
+    }
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Number(match[2]) : size - 1;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+    // Serve an empty 416-compatible stream via a zero-length read.
+    return {
+      stream: createReadStream(job.outputPath, { start: 0, end: -1 }),
+      status: 416,
+      size,
+      start,
+      end,
+      contentRange: `bytes */${size}`
+    };
+  }
+  end = Math.min(end, size - 1);
+  return {
+    stream: createReadStream(job.outputPath, { start, end }),
+    status: 206,
+    size,
+    start,
+    end,
+    contentRange: `bytes ${start}-${end}/${size}`
+  };
 }

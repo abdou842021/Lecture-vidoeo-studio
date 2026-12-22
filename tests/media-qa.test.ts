@@ -139,9 +139,21 @@ test("vocabulary terms: requireTermImages flags missing pictures", () => {
     ]
   };
   const strict = validateVocabularyTerms(scene, { requireTermImages: true });
-  assert.equal(strict.length, 1);
-  assert.match(strict[0], /"book" has no picture/);
+  // Strict term mode also fails closed on a picture with no stored title
+  // (pre-imageTitle plans cannot prove the rabbit picture matches).
+  assert.equal(strict.length, 2);
+  assert.match(strict[0], /"rabbit".*no stored title/);
+  assert.match(strict[1], /"book" has no picture/);
   assert.equal(validateVocabularyTerms(scene).length, 0);
+
+  // A stored title that does not match the term is rejected even outside
+  // strict term mode.
+  const wrongPicture = validateVocabularyTerms({
+    id: 3, kind: "diagram", diagramType: "vocabulary",
+    terms: [{ term: "rabbit", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/r.jpg", imageTitle: "Classroom teacher school students" }]
+  });
+  assert.equal(wrongPicture.length, 1);
+  assert.match(wrongPicture[0], /does not match the term/);
 });
 
 test("isRenderableStageUrl allows stock hosts and rejects arbitrary hosts", () => {
@@ -236,6 +248,30 @@ test("mediaSlotFor mirrors the split-media geometry (LTR right, RTL left)", () =
     layout: "split-media", assetUrl: "x", title: "دورة الماء في الطبيعة", bullets: ["التبخر يبدأ"]
   }, false)!;
   assert.ok(rtlSlot.x0 < 0.2 && rtlSlot.x1 < 0.5, JSON.stringify(rtlSlot));
+
+  // Narration-only Arabic (English title): the renderer's weighted
+  // narration test must flip the slot too, so QA audits the panel the
+  // renderer actually drew.
+  const narrationRtl = mediaSlotFor({
+    layout: "split-media", assetUrl: "x", title: "Lesson",
+    description: "هذا شرح مفصل ومبسط لدرس اليوم الذي سنتعلمه معا خطوة بخطوة"
+  }, false)!;
+  assert.ok(narrationRtl.x0 < 0.2 && narrationRtl.x1 < 0.5, JSON.stringify(narrationRtl));
+});
+
+test("auditFrame does not flag a full-bleed natural band as a text block", () => {
+  const frame = syntheticFrame(480, 270, (x, y, w, h) => {
+    const inSlot = x > w * 0.56 && x < w * 0.94 && y > h * 0.16 && y < h * 0.79;
+    if (!inSlot) return [18, 24, 38];
+    // Flat SKY band spanning the slot edge-to-edge (natural horizon).
+    if (y > h * 0.40 && y < h * 0.52) return [245, 245, 245];
+    const v = 60 + ((x * 7 + y * 13) % 140);
+    return [v, v + 30, v - 20];
+  });
+  const { checks } = auditFrame(frame, {
+    id: 1, kind: "image", layout: "split-media", assetUrl: "https://upload.wikimedia.org/x.jpg"
+  }, { portrait: false });
+  assert.equal(checks.slotTextBlock, false, JSON.stringify(checks));
 });
 
 test("aspectClass + unknown-size split-media gate fail closed", () => {

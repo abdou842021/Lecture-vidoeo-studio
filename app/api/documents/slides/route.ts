@@ -9,7 +9,12 @@ export const maxDuration = 120;
 export async function POST(request: NextRequest) {
   try {
     if (!allowAiRequest(`slides:${clientIp(request)}`, 10)) return NextResponse.json({ error: "Slides limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
     const source = typeof body?.text === "string" ? body.text.trim() : "";
     const language = body?.language === "Arabic" ? "Arabic" : body?.language === "English" ? "English" : body?.language === "French" ? "French" : "the same language as the source";
     if (source.length < 80) return NextResponse.json({ error: "Improve the lecture before creating slides." }, { status: 400 });
@@ -17,7 +22,7 @@ export async function POST(request: NextRequest) {
     const system = `You are an expert instructional presentation designer. Convert the improved lecture into a clear teaching slide deck in ${language}. Return ONLY valid JSON: {"slides":[{"title":"...","subtitle":"...","bullets":["..."],"speakerNotes":"...","visual":"..."}]}. Create 6-14 slides as appropriate: title, objectives, logically sequenced explanation, summary and review. Each slide has 2-5 concise bullets. Speaker notes should explain naturally, not repeat bullets. visual suggests a suitable diagram/comparison/process/timeline, not an image claim. Preserve facts; never invent unsupported information.`;
     let result: Awaited<ReturnType<typeof generateWithFallback>>;
     try {
-    result = await generateWithFallback({ system, user: source, temperature: 0.2, json: true, timeoutMs: 35_000, providerOrder: lectureProviderOrder() });
+    result = await generateWithFallback({ system, user: source, temperature: 0.2, json: true, timeoutMs: 35_000, deadlineAt: Date.now() + 105_000, providerOrder: lectureProviderOrder() });
     const raw = result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed?.slides)) throw new Error("The AI slide plan has an invalid structure.");

@@ -12,10 +12,18 @@ const MAX_CHUNKS = 12;
 export async function POST(request: NextRequest) {
   try {
     if (!allowAiRequest(`analyze:${clientIp(request)}`, 6)) return NextResponse.json({ error: "Analysis limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (text.length < 100) return NextResponse.json({ error: "The extracted document text is too short to analyze." }, { status: 400 });
 
+    // Route deadline (maxDuration 120 minus margin): chunk+final provider
+    // loops bail into the local fallback instead of a platform kill.
+    const deadlineAt = Date.now() + 105_000;
     const chunks: string[] = [];
     for (let i = 0; i < text.length; i += CHUNK_SIZE) chunks.push(text.slice(i, i + CHUNK_SIZE));
     if (chunks.length > MAX_CHUNKS) return NextResponse.json({ error: "This lecture is very large. Split it into smaller parts (up to about 216,000 characters per analysis) to preserve analysis quality." }, { status: 413 });
@@ -32,6 +40,7 @@ export async function POST(request: NextRequest) {
         user: `Lecture excerpt ${i + 1} of ${chunks.length}:\n\n${chunks[i]}`,
         temperature: 0.2,
         timeoutMs: 30_000,
+        deadlineAt,
         providerOrder: lectureProviderOrder()
       });
       notes.push(result.text);
@@ -53,6 +62,7 @@ export async function POST(request: NextRequest) {
       user: notes.map((note, i) => `Part ${i + 1}:\n${note}`).join("\n\n"),
       temperature: 0.2,
       timeoutMs: 60_000,
+      deadlineAt,
       providerOrder: lectureProviderOrder()
     });
     if (!final.text) throw new Error("The AI returned an empty analysis.");

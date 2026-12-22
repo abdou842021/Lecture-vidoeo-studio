@@ -35,6 +35,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Provide projectId or project payload." }, { status: 400 });
     }
 
+    // Per-render caption override (saved project setting wins unless the
+    // caller explicitly overrides for this render only).
+    if (typeof body?.showCaptions === "boolean") project.showCaptions = body.showCaptions;
+
     validateProjectPayload(project);
     const job = await startRender(project, new Map());
     await recordBridgeEvent("render.started", {

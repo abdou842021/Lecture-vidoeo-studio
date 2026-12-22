@@ -70,6 +70,8 @@ export async function GET(request: NextRequest) {
     },
     bridgeOperations: [
       "GET /api/bridge/capabilities",
+      "POST /api/bridge/batch",
+      "GET /api/bridge/openapi.json",
       "GET/POST /api/bridge/projects",
       "GET/PATCH/DELETE /api/bridge/projects/{id}",
       "GET /api/bridge/projects/{id}/review",

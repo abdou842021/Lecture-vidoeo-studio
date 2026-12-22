@@ -139,7 +139,14 @@ export async function verifyAssetUrl(url, options = {}) {
         });
       }
       const contentType = String(res.headers?.get?.("content-type") || res.headers?.["content-type"] || "").toLowerCase();
-      const ok = res.ok && (contentType.startsWith("image/") || contentType.startsWith("video/") || contentType === "application/octet-stream");
+      // Some CDNs (Pixabay video) answer HEAD with generic binary/octet-stream
+      // while a ranged GET correctly reports video/mp4. Judge media-ness by
+      // either the HEAD type OR the URL extension, so a reachable .mp4 with
+      // a lazy HEAD header is not falsely rejected (still requires HTTP ok).
+      const urlPath = String(url).split(/[?#]/)[0].toLowerCase();
+      const extIsMedia = /\.(mp4|webm|mov|m4v|jpg|jpeg|png|webp|gif|avif)$/.test(urlPath);
+      const typeIsMedia = contentType.startsWith("image/") || contentType.startsWith("video/");
+      const ok = res.ok && (typeIsMedia || extIsMedia || contentType === "application/octet-stream");
       try { await res.body?.cancel?.(); } catch { /* noop */ }
       return { ok, status: res.status, contentType };
     } finally {
@@ -192,8 +199,14 @@ export function validateSceneMedia(scene, options = {}) {
   }
 
   // Semantic gate: the attached asset must match this scene's query.
-  const assetTitle = String(scene.assetName || scene.title || "");
-  if (query && assetTitle) {
+  // No assetName = no identity evidence: fail closed. Falling back to the
+  // scene title here let hand-authored plans self-certify (title == query).
+  const assetTitle = String(scene.assetName || "").trim();
+  if (query && !assetTitle) {
+    issues.push(
+      `scene ${scene?.id ?? "?"}: media has no assetName — cannot prove it matches query "${query}" (fail closed)`
+    );
+  } else if (query && assetTitle) {
     const match = semanticMatch({ title: assetTitle }, query);
     if (!match.strong && match.tokens.length > 0) {
       issues.push(
@@ -244,6 +257,23 @@ export function validateVocabularyTerms(scene, options = {}) {
     }
     if (!isRenderableStageUrl(url) && !url.startsWith("/")) {
       issues.push(`scene ${scene?.id ?? "?"}: vocabulary term "${name}" image is not renderable`);
+    }
+    // Semantic gate (mirrors the scene-level assetName rule): when the
+    // images stage stored the picked title, the picture must actually
+    // match the term. Older plans without imageTitle cannot prove the
+    // match — that is only a hard failure in strict term mode
+    // (requireTermImages), so pre-title plans keep rendering while new
+    // plans are held to evidence.
+    const imageTitle = String(term?.imageTitle ?? "").trim();
+    if (imageTitle) {
+      const match = semanticMatch({ title: imageTitle }, name);
+      if (!match.strong && match.tokens.length > 0) {
+        issues.push(
+          `scene ${scene?.id ?? "?"}: vocabulary term "${name}" image does not match the term (title "${imageTitle.slice(0, 60)}") — rejected instead of a wrong picture`
+        );
+      }
+    } else if (options.requireTermImages) {
+      issues.push(`scene ${scene?.id ?? "?"}: vocabulary term "${name}" image has no stored title — cannot prove it matches the term (fail closed)`);
     }
   }
   return issues;

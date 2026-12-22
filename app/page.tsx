@@ -492,8 +492,10 @@ export default function Home() {
     let cancelled = false;
     fetch("/api/health", { cache: "no-store" })
       .then((r) => r.json())
-      .then((h) => { if (!cancelled) setRenderCapable(h?.rendering !== false); })
-      .catch(() => { if (!cancelled) setRenderCapable(true); });
+      .then((h) => { if (!cancelled) setRenderCapable(h?.rendering === true); })
+      // Fail closed: unknown capability must not silently enable a render
+      // button that will 503. null (checking) disables too until resolved.
+      .catch(() => { if (!cancelled) setRenderCapable(false); });
     return () => { cancelled = true; };
   }, []);
   const [transitionKey, setTransitionKey] = useState(0);
@@ -1642,6 +1644,7 @@ export default function Home() {
   async function voiceAllScenes(onlyMissing = false) {
     setTtsBusy(true);
     let okCount = 0;
+    const failures: string[] = [];
     try {
       const targets = scenes.filter((scene) => scene.description.trim() && !(onlyMissing && scene.ttsAudioUrl));
       for (let batchStart = 0; batchStart < targets.length; batchStart += 4) {
@@ -1657,7 +1660,13 @@ export default function Home() {
           return { scene, data };
         }));
         for (const result of results) {
-          if (result.status !== "fulfilled") throw result.reason instanceof Error ? result.reason : new Error("Voice generation failed.");
+          if (result.status !== "fulfilled") {
+            // Continue past failures: collect them for the final report
+            // instead of aborting every later batch.
+            const reason = result.reason instanceof Error ? result.reason.message : "Voice generation failed.";
+            failures.push(reason);
+            continue;
+          }
           const { scene, data } = result.value;
           const syncedDuration = formatDuration(Math.max(3, Math.ceil(Number(data.durationSeconds || 4))));
           setScenes(current => current.map(s => s.id === scene.id ? {
@@ -1675,7 +1684,11 @@ export default function Home() {
           okCount += 1;
         }
       }
-      if (okCount > 0) setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      if (failures.length) {
+        setNotice(`Voiced ${okCount}/${targets.length} scenes. Failed: ${failures.join(" · ")}`);
+      } else if (okCount > 0) {
+        setNotice(`Generated & synced neural voiceover for ${okCount} scenes.`);
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Voice generation stopped.");
     } finally {
@@ -1747,7 +1760,8 @@ export default function Home() {
       if (appliedDirectorScenes[0]) setActiveScene(appliedDirectorScenes[0].id);
       setPlaying(false);
       setShowDirectorModal(false);
-      const warnSuffix = data.warnings?.length ? ` (${data.warnings[0]})` : "";
+      const allWarnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean) : [];
+      const warnSuffix = allWarnings.length ? ` Warnings: ${allWarnings.join(" ")}` : "";
       setNotice(`Created "${data.projectName}" via ${data.provider}: ${data.scenes.length} scenes ready.${warnSuffix}`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "AI Director could not build the video.");
@@ -2008,10 +2022,12 @@ export default function Home() {
       const pollDeadline = Date.now() + 60 * 60 * 1000;
       let completed = false;
       while (Date.now() < pollDeadline) {
+        if (controller.signal.aborted) throw new Error("Export cancelled.");
         await new Promise(resolve => window.setTimeout(resolve, 1400));
+        if (controller.signal.aborted) throw new Error("Export cancelled.");
         let status: any = null;
         try {
-          const statusResponse = await fetch(`/api/video/render/${initial.id}`, { cache: "no-store" });
+          const statusResponse = await fetch(`/api/video/render/${initial.id}`, { cache: "no-store", signal: controller.signal });
           status = await statusResponse.json().catch(() => null);
           if (!statusResponse.ok || !status) throw new Error(status?.error || "Could not read render progress.");
           pollFailures = 0;
@@ -2026,7 +2042,10 @@ export default function Home() {
         if (status.status === "completed") {
           if (!status.downloadUrl) throw new Error("Render completed but no download URL was returned.");
           const anchor = document.createElement("a");
-          anchor.href = status.downloadUrl;
+          // Server sets the filename (Content-Disposition) from ?name= so the
+          // saved file matches the project even with spaces/unicode stripped.
+          const nameParam = encodeURIComponent(projectName || "lecture-video");
+          anchor.href = status.downloadUrl.includes("?") ? `${status.downloadUrl}&name=${nameParam}` : `${status.downloadUrl}?name=${nameParam}`;
           anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "lecture-video"}.mp4`;
           document.body.appendChild(anchor);
           anchor.click();
@@ -2044,6 +2063,9 @@ export default function Home() {
       const message = error instanceof Error ? error.message : "Video export failed.";
       setExportError(message);
       setNotice(message);
+      // The error box + Retry live inside the Export hub — reopen it so the
+      // failure (and retry) is actually visible instead of a closed modal.
+      setShowExportModal(true);
     } finally {
       exportAbortRef.current = null;
       setIsExporting(false);

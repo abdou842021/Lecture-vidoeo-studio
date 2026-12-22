@@ -9,7 +9,12 @@ export const maxDuration = 120;
 export async function POST(request: NextRequest) {
   try {
     if (!allowAiRequest(`beautify:${clientIp(request)}`, 10)) return NextResponse.json({ error: "Beautify limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
     const source = typeof body?.text === "string" ? body.text.trim() : "";
     const allowedLanguages = new Set(["same", "English", "Arabic", "French"]);
     const allowedStyles = new Set(["study", "lesson", "revision", "simple"]);
@@ -38,7 +43,7 @@ export async function POST(request: NextRequest) {
       "Return only the improved document in Markdown.";
     let result: Awaited<ReturnType<typeof generateWithFallback>>;
     try {
-    result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 35_000, providerOrder: lectureProviderOrder() });
+    result = await generateWithFallback({ system, user: source, temperature: 0.15, timeoutMs: 35_000, deadlineAt: Date.now() + 105_000, providerOrder: lectureProviderOrder() });
     if (!result.text) throw new Error("The AI returned an empty document.");
     return NextResponse.json({ improved: result.text, provider: result.provider, model: result.model, sourceCharacters: source.length });
     } catch (providerError) {

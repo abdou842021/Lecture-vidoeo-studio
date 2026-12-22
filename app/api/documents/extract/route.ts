@@ -220,7 +220,7 @@ const AUDIO_MIME_TYPES: Record<string, string> = {
 };
 const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v"]);
 
-async function extractAudioFromVideo(buffer: Buffer, extension: string): Promise<Buffer> {
+async function extractAudioFromVideo(buffer: Buffer, extension: string, timeoutMs = 240_000): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lecture-video-extract-"));
   try {
     const safeExt = extension.replace(/[^a-z0-9]/g, "") || "mp4";
@@ -231,7 +231,7 @@ async function extractAudioFromVideo(buffer: Buffer, extension: string): Promise
       execFile(
         "ffmpeg",
         ["-y", "-v", "error", "-i", inputPath, "-vn", "-ac", "1", "-ar", "16000", outputPath],
-        { timeout: 240_000 },
+        { timeout: timeoutMs },
         (err) => (err ? reject(new Error("FFmpeg could not extract audio from this video file. Check that the file is a valid media file.")) : resolve())
       );
     });
@@ -241,7 +241,7 @@ async function extractAudioFromVideo(buffer: Buffer, extension: string): Promise
   }
 }
 
-async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: string): Promise<{ text: string; words?: Array<{ w: string; startMs: number; endMs: number }> }> {
+async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: string, timeoutMs = 240_000): Promise<{ text: string; words?: Array<{ w: string; startMs: number; endMs: number }> }> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("Groq transcription is not configured.");
   const form = new FormData();
@@ -253,7 +253,7 @@ async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: st
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
     body: form,
-    signal: AbortSignal.timeout(240_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -272,7 +272,7 @@ async function transcribeWithGroq(buffer: Buffer, mimeType: string, filename: st
   return { text, words: words.length ? words : undefined };
 }
 
-async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
+async function transcribeWithGemini(buffer: Buffer, mimeType: string, timeoutMs = 240_000): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Gemini transcription is not configured.");
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
@@ -290,7 +290,7 @@ async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<s
       }],
       generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
     }),
-    signal: AbortSignal.timeout(240_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -305,9 +305,18 @@ async function transcribeWithGemini(buffer: Buffer, mimeType: string): Promise<s
 }
 
 export async function POST(request: NextRequest) {
+  const routeStartedAt = Date.now();
+  // Route budget (maxDuration 300 minus margin): ffmpeg extraction and
+  // transcription share ONE deadline instead of 240s each sequentially.
+  const remainingBudgetMs = () => Math.max(10_000, 285_000 - (Date.now() - routeStartedAt));
   try {
     if (!allowAiRequest(`extract:${clientIp(request)}`, 20)) return NextResponse.json({ error: "Upload limit reached for this connection. Please wait a minute and try again." }, { status: 429 });
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json({ error: "Expected a multipart file upload (PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video)." }, { status: 400 });
+    }
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF, DOCX, PPTX, TXT, MD, CSV, image, audio, or video file first." }, { status: 400 });
     if (file.size === 0) return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
@@ -364,17 +373,17 @@ export async function POST(request: NextRequest) {
       let audioName = filename;
       if (isVideo) {
         if (process.env.VERCEL) return NextResponse.json({ error: "Video transcription needs FFmpeg, which is not available on this serverless host. Upload the audio track (MP3/WAV) instead, or run the studio locally for video files." }, { status: 503 });
-        audioBuffer = await extractAudioFromVideo(buffer, extension || "mp4");
+        audioBuffer = await extractAudioFromVideo(buffer, extension || "mp4", Math.min(240_000, Math.max(10_000, remainingBudgetMs() - 30_000)));
         audioMime = "audio/wav";
         audioName = filename.replace(/\.[^.]+$/, "") + ".wav";
       }
       if (process.env.GROQ_API_KEY) {
-        const transcribed = await transcribeWithGroq(audioBuffer, audioMime, audioName);
+        const transcribed = await transcribeWithGroq(audioBuffer, audioMime, audioName, Math.min(240_000, remainingBudgetMs()));
         text = transcribed.text;
         wordTimings = transcribed.words;
         warnings.push("Transcribed with Groq Whisper. Review the transcript for recognition errors before generating slides or video.");
       } else if (process.env.GEMINI_API_KEY) {
-        text = await transcribeWithGemini(audioBuffer, audioMime);
+        text = await transcribeWithGemini(audioBuffer, audioMime, Math.min(240_000, remainingBudgetMs()));
         warnings.push("Transcribed with Gemini audio transcription. Review the transcript for recognition errors before generating slides or video.");
       } else {
         return NextResponse.json({ error: "Audio/video transcription requires GROQ_API_KEY or GEMINI_API_KEY on the server. Add a key in hosting secrets, or upload the transcript as a text file instead." }, { status: 503 });

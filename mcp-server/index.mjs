@@ -240,14 +240,22 @@ server.registerTool(
 server.registerTool(
   "studio_render_video",
   {
-    description: "Start MP4 rendering for a saved project. Optionally wait up to waitSeconds for completion and return the final status plus an absolute download URL.",
+    description: "Start MP4 rendering for a saved project (projectId) OR an ephemeral project payload (project with schemaVersion 1 and scenes) — provide exactly one. showCaptions optionally overrides captions for this render only. Optionally wait up to waitSeconds for completion and return the final status plus an absolute download URL.",
     inputSchema: {
-      projectId: z.string().min(1),
+      projectId: z.string().min(1).optional(),
+      project: z.record(z.string(), z.unknown()).optional().describe("Ephemeral full project payload (schemaVersion 1 + scenes); alternatively pass projectId of a saved project"),
+      showCaptions: z.boolean().optional().describe("Per-render caption override; defaults to the project's own setting"),
       waitSeconds: z.number().int().min(0).max(900).optional().default(0)
     }
   },
-  async ({ projectId, waitSeconds = 0 }) => {
-    const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+  async ({ projectId, project, showCaptions, waitSeconds = 0 }) => {
+    if (Boolean(projectId) === Boolean(project)) {
+      throw new Error("Provide exactly one of projectId (saved project) or project (ephemeral payload).");
+    }
+    const body = project
+      ? { project, ...(showCaptions !== undefined ? { showCaptions } : {}) }
+      : { projectId, ...(showCaptions !== undefined ? { showCaptions } : {}) };
+    const job = await bridgeFetch("/api/bridge/render", { method: "POST", body });
     if (!waitSeconds) {
       return textResult({ ...job, downloadUrl: absoluteUrl(job.downloadUrl) });
     }
@@ -350,15 +358,16 @@ server.registerTool(
       sceneCount: z.number().int().min(4).max(20).optional(),
       autoMedia: z.boolean().optional().default(true),
       autoVoice: z.boolean().optional().default(true),
+      showCaptions: z.boolean().optional().describe("Captions on/off for the created project (and its render)"),
       render: z.boolean().optional().default(false),
       waitSeconds: z.number().int().min(0).max(900).optional().default(180)
     }
   },
-  async ({ lectureText, render = false, waitSeconds = 180, ...createArgs }) => {
+  async ({ lectureText, render = false, waitSeconds = 180, showCaptions, ...createArgs }) => {
     const steps = [];
     const created = await bridgeFetch("/api/bridge/projects", {
       method: "POST",
-      body: { lectureText, ...createArgs },
+      body: { lectureText, ...createArgs, ...(showCaptions !== undefined ? { showCaptions } : {}) },
       timeoutMs: 600_000
     });
     steps.push("created project from lecture");
@@ -374,7 +383,10 @@ server.registerTool(
 
     let renderResult = null;
     if (render) {
-      const job = await bridgeFetch("/api/bridge/render", { method: "POST", body: { projectId } });
+      const job = await bridgeFetch("/api/bridge/render", {
+        method: "POST",
+        body: { projectId, ...(showCaptions !== undefined ? { showCaptions } : {}) }
+      });
       steps.push("started MP4 render");
       renderResult = waitSeconds > 0 ? await waitForRender(job.id, waitSeconds) : { ...job, downloadUrl: absoluteUrl(job.downloadUrl) };
       steps.push(`render ${renderResult?.status || "started"}`);

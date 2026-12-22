@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { saveTtsAudio } from "@/lib/asset-store";
-import { synthesizeSpeech, TTS_VOICES } from "@/lib/tts";
+import { isValidVoice, synthesizeSpeech, TTS_VOICES } from "@/lib/tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +28,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text) {
       return NextResponse.json({ error: "Narration text is required." }, { status: 400 });
@@ -38,20 +43,33 @@ export async function POST(request: NextRequest) {
     const voice = typeof body?.voice === "string" ? body.voice : "auto";
     const rate = typeof body?.rate === "string" ? body.rate : "+0%";
     const pitch = typeof body?.pitch === "string" ? body.pitch : "+0Hz";
+    // Explicit-but-invalid voice ids are a client error, not a silent
+    // substitution: "auto" is the only permissive value.
+    if (voice !== "auto" && !isValidVoice(voice)) {
+      return NextResponse.json(
+        { error: `Unknown voice "${voice}". Use "auto" or one of: ${TTS_VOICES.map((v) => v.id).join(", ")}.` },
+        { status: 400 }
+      );
+    }
 
     const synthesized = await synthesizeSpeech({ text, voice, rate, pitch });
     if (body?.preview === true) {
       return NextResponse.json({
         previewAudioDataUrl: `data:${synthesized.mimeType};base64,${synthesized.audio.toString("base64")}`,
         voice: synthesized.voice,
-        durationSeconds: synthesized.durationSeconds
+        requestedVoice: voice,
+        engine: synthesized.engine,
+        durationSeconds: synthesized.durationSeconds,
+        captions: synthesized.captions
       });
     }
     const stored = await saveTtsAudio(synthesized.audio, {
       voice: synthesized.voice,
       durationSeconds: synthesized.durationSeconds,
       captions: synthesized.captions,
-      mimeType: synthesized.mimeType
+      mimeType: synthesized.mimeType,
+      engine: synthesized.engine,
+      requestedVoice: voice
     });
 
     return NextResponse.json({
@@ -59,6 +77,8 @@ export async function POST(request: NextRequest) {
       audioUrl: `/api/video/tts/${stored.id}`,
       audioDataUrl: `data:${synthesized.mimeType};base64,${synthesized.audio.toString("base64")}`,
       voice: stored.voice,
+      requestedVoice: voice,
+      engine: synthesized.engine,
       durationSeconds: stored.durationSeconds,
       captions: stored.captions
     });

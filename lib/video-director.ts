@@ -23,7 +23,7 @@ export type ProducedScene = {
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
   diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary";
-  terms?: Array<{ term: string; meaning?: string; imageUrl?: string }>;
+  terms?: Array<{ term: string; meaning?: string; imageUrl?: string; imageTitle?: string }>;
   visualText: string;
   bullets?: string[];
   description: string;
@@ -364,7 +364,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
             : {
                 term: String(t?.term || "").trim().slice(0, 60),
                 ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 160) } : {}),
-                ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {})
+                ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}),
+                ...(typeof t?.imageTitle === "string" && t.imageTitle.trim() ? { imageTitle: t.imageTitle.trim().slice(0, 300) } : {})
               }))
           .filter((t: { term: string }) => t.term)
       : undefined;
@@ -615,7 +616,10 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
               if (term.imageUrl) continue;
               const termQuery = /[\u0600-\u06FF]/.test(term.term) ? (scene.mediaQuery || term.term) : term.term;
               const m = await findBestStockMedia({ query: termQuery, preferredKind: "image", usedUrls });
-              if (m) term.imageUrl = m.mediaUrl;
+              if (m) {
+                term.imageUrl = m.mediaUrl;
+                term.imageTitle = m.title;
+              }
               if (!term.imageUrl && useAiImages) {
                 try {
                   const gen = await generateCloudflareImage(term.term);
@@ -719,7 +723,9 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
           voice: tts.voice,
           durationSeconds: tts.durationSeconds,
           captions: tts.captions,
-          mimeType: tts.mimeType
+          mimeType: tts.mimeType,
+          engine: tts.engine,
+          requestedVoice: options.voice || "auto"
         });
         scene.ttsAudioId = stored.id;
         const dataUrl = `data:${tts.mimeType};base64,${tts.audio.toString("base64")}`;
