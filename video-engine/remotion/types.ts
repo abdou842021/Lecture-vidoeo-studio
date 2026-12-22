@@ -1,5 +1,5 @@
 export type VisualKind = "title" | "concept" | "process" | "quote" | "data";
-export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
+export type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps" | "waveform";
 
 export type VocabTerm = {
   term: string;
@@ -88,6 +88,10 @@ export type VideoScene = {
   mediaType?: "image" | "video";
   mediaStartSec?: number;
   mediaEndSec?: number;
+  mediaFocusX?: number;
+  mediaFocusY?: number;
+  mediaSpeed?: number;
+  mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   captions?: CaptionCue[];
   wordTimings?: WordTiming[];
   visualCues?: VisualCue[];
@@ -95,7 +99,7 @@ export type VideoScene = {
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
-  captionStyle?: "pill" | "big";
+  captionStyle?: "pill" | "big" | "tiktok";
   showCaptions?: boolean;
   narrationVolume?: number;
   audioFadeInSec?: number;

@@ -127,7 +127,7 @@ export function validateProjectPayload(project: Record<string, any>) {
   const sceneIds = new Set<number>();
   const allowedKinds = ["title", "text", "diagram", "image", "video", "audio", "caption"];
   const allowedLayouts = ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"];
-  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"];
+  const allowedDiagramTypes = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps", "waveform"];
   const allowedTransitions = ["fade", "slide", "zoom", "wipe", "flip", "push", "none"];
   const allowedBackgrounds = ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"];
 
@@ -160,7 +160,7 @@ export function validateProjectPayload(project: Record<string, any>) {
       // Match the renderer caps: table shows header + 6 rows (7), quiz shows
       // question + up to 5 options + answer (7), chart/vocabulary show 6,
       // every other diagram/layout shows at most 4 bullets.
-      const bulletCap = scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" ? 6 : scene.diagramType === "pyramid" || scene.diagramType === "steps" ? 5 : 4;
+      const bulletCap = scene.diagramType === "table" || scene.diagramType === "quiz" ? 7 : scene.diagramType === "chart" || scene.diagramType === "vocabulary" || scene.diagramType === "waveform" ? 6 : scene.diagramType === "pyramid" || scene.diagramType === "steps" ? 5 : 4;
       scene.bullets = scene.bullets.map((b: unknown) => String(b).slice(0, 240)).filter(Boolean).slice(0, bulletCap);
     } else {
       delete scene.bullets;
@@ -274,7 +274,7 @@ export function validateProjectPayload(project: Record<string, any>) {
     }
 
     scene.captionPosition = ["bottom", "top"].includes(String(scene.captionPosition)) ? scene.captionPosition : undefined;
-    scene.captionStyle = ["pill", "big"].includes(String(scene.captionStyle)) ? scene.captionStyle : undefined;
+    scene.captionStyle = ["pill", "big", "tiktok"].includes(String(scene.captionStyle)) ? scene.captionStyle : undefined;
     if (scene.captionStyle === undefined) delete scene.captionStyle;
     scene.captionSize = ["sm", "md", "lg"].includes(String(scene.captionSize)) ? scene.captionSize : undefined;
     scene.captionKaraoke = typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined;

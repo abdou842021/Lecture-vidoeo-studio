@@ -22,7 +22,7 @@ export type ProducedScene = {
   duration: string;
   kind: ProducedSceneKind;
   layout?: ProducedSceneLayout;
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps" | "waveform";
   terms?: Array<{ term: string; meaning?: string; imageUrl?: string; imageTitle?: string }>;
   visualText: string;
   bullets?: string[];
@@ -209,7 +209,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "title (short label), " +
     "kind (one of: image, video, diagram, text, title), " +
     "layout (one of: hero-title, split-media, fullscreen-cinematic, diagram-visual, quote-spotlight, recap-checklist), " +
-    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), pyramid (bullets are pyramid levels from apex/top first to base/last, max 5, most important at the apex), steps (sequential chain of max 5 linked steps in order), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets), quiz (bullets: [full question, option, option, option, option, 'Answer: correct option — short explanation']), vocabulary (word-list scenes: fill terms array with {term, meaning} per word — each term gets its own picture card; bullets mirror 'term: meaning')), " +
+    "diagramType (optional if diagram: flowchart, comparison (max 4 points), timeline, cards (max 4 bullets), concept-map, table (bullets as rows with | cell separators, max 6 rows), chart (bullets as 'Label: value', max 6 items), hierarchy (bullets as paths 'Root / Child / Leaf'), pyramid (bullets are pyramid levels from apex/top first to base/last, max 5, most important at the apex), steps (sequential chain of max 5 linked steps in order), waveform (audio-style bars animating with the narration progress; bullets are short key phrases shown as chips), venn (2-3 overlapping sets + shared idea in subtitle), matrix (2x2 quadrants from 4 bullets), quiz (bullets: [full question, option, option, option, option, 'Answer: correct option — short explanation']), vocabulary (word-list scenes: fill terms array with {term, meaning} per word — each term gets its own picture card; bullets mirror 'term: meaning')), " +
     "visualText (short impactful on-screen headline, max 10 words — written in " + languageHint + ", never in English when the narration language is Arabic), " +
     "bullets (array of 2 to 3 short key points shown progressively on screen in sync with the speech), " +
     "description (full natural spoken narration script for this scene in " + languageHint + ", 18 to 45 words, smooth spoken sentences written as teacher speech to the viewer — open with the scene's transition or attention cue, include the video's one quick question with its [pause: 1s]/[pause: 2s] tag in the scene where it belongs, and never read the bullets verbatim), " +
@@ -339,7 +339,7 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     // hyphen form so prompt-conformant "concept-map" output survives.
     const canonicalDiagram = DIAGRAM_ALIASES[rawDiagram] || rawDiagram.replace(/_/g, "-");
     if (canonicalDiagram !== rawDiagramInput && rawDiagram) repairCount += 1;
-    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"].includes(canonicalDiagram)
+    const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps", "waveform"].includes(canonicalDiagram)
       ? (canonicalDiagram as ProducedScene["diagramType"])
       : (rawDiagram ? repairCount++ : undefined, undefined);
     const bg = ALLOWED_BACKGROUNDS.has(String(raw.background)) ? (String(raw.background) as ProducedScene["background"]) : (raw.background ? repairCount++ : 0, "navy" as ProducedScene["background"]);

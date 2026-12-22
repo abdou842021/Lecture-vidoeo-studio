@@ -89,3 +89,34 @@ future work can re-check it instead of re-deriving it.
   one-click merge/transcribe/cache-clean, Jianying draft export) noted;
   clip matching was adopted via trim fields. Face matching and external
   editor-draft export remain deferred (need vision backend / formats).
+
+## Round 3 — wider sweep: ~20 distinguished projects (2026-12-22)
+
+Fetched GitHub search/README pages for the current leaders and the
+Remotion/editor niche. Stars/quotes below are from those pages.
+
+| Project | Essence | Taken / deferred |
+| --- | --- | --- |
+| MoneyPrinterTurbo (150k★) | topic→script/materials/voice/subs/BGM, batch, history, settings import/export, publish | publish pack adopted; batch/history already had |
+| Open-Generative-AI (39.8k★) | 800+ model generation studio, image-to-video, lip-sync | model aggregation deferred (paid keys/GPU) |
+| Pixelle-Video (31k★) | atomic capabilities (ComfyUI/direct APIs), templates by aspect, digital human, voice cloning, motion transfer | templates-by-aspect essence adopted (preset gallery); cloning/avatar deferred |
+| huobao-drama (18.6k★) | one-sentence → complete short drama (script→storyboard→film) | storyboard directors already had |
+| NarratoAI (12k★) | film commentary, frame analysis, clip matching, cloning, AI BGM | trim fields adopted; vision/face deferred |
+| openshorts (10.8k★) | long→9:16 shorts, moment detection, face tracking, dubbing | moment/face analysis deferred (needs vision); portrait pipeline had |
+| AI-Youtube-Shorts-Generator (6.9k★) | OpusClip alternative: LLM highlights, Whisper, auto-crop | auto-crop essence adopted as manual focal point (`mediaFocusX/Y`) |
+| youtube-automation-agent (5.8k★) | topic/article/repo→narrated videos + shorts + captions | director + publish pack cover it |
+| OpenChatCut (3.7k★) | conversational local editor, multi-track timeline, Agent Skills, MCP | MCP/Bridge had; timeline UI deferred (big UI) |
+| AIComicBuilder (2k★) | script→animated comic/storyboard | storyboard had |
+| Vanta (195★, Remotion) | cloning, avatars, WhisperX captions + presets (TikTok/Reels/Karaoke), Wan/LTX gen, ACE-Step music, bg-removal, editor+timeline, 100+ GL transitions, particles, waveform, counters | adopted: **waveform diagram**, **TikTok caption style**, animated chart counters; rest deferred (GPU/engines) |
+| free-react-video-editor (144★) | React timeline editor on Remotion | timeline UI deferred |
+| GuidedReel / vibe-edit / agent-video-editor | script-to-video, articulation-safe cutting, best-take picker, agent skills | best-take/silence cutting deferred; agent control via MCP had |
+| NotebookLM clones (0–8★) | RAG chat+citations, audio overviews, study materials | two-host dialogue adopted round 1 |
+
+Mobile/web editor essence (CapCut/VN/KineMaster class, known product
+features): smart focal crop, playback-speed ramps, blur-fill behind
+contain media, one-tap color filters, animated caption templates —
+adopted as `mediaFocusX/Y`, `mediaSpeed`, blur backdrop, `mediaFilter`
+presets and the TikTok caption style. Still deferred: face-tracked
+auto-reframe and beat-sync cutting (need vision/music analysis),
+background removal (imgly-class WASM segmentation), and silhouette/
+green-screen compositing.

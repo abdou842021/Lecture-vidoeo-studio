@@ -23,7 +23,7 @@ type SceneLayout =
   | "diagram-visual"
   | "quote-spotlight"
   | "recap-checklist";
-type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps";
+type DiagramStyle = "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps" | "waveform";
 type AspectRatio = "16:9" | "9:16" | "1:1";
 type TransitionKind = "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
 type CaptionCue = { startMs: number; endMs: number; text: string };
@@ -94,7 +94,7 @@ type Scene = {
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
   captionKaraoke?: boolean;
-  captionStyle?: "pill" | "big";
+  captionStyle?: "pill" | "big" | "tiktok";
   showCaptions?: boolean;
   badge?: string;
   background: string;
@@ -160,6 +160,7 @@ const CANVA_TEMPLATES: Array<{
   { key: "diagram-build", layout: "diagram-visual", name: "Diagram Build-Up", hint: "Concept map that assembles node by node with the narration", kind: "diagram", diagramType: "concept-map", background: "teal", accentColor: "#38bdf8", transition: "zoom", visualText: "How It Fits Together", bullets: ["Center idea: the main concept", "Part one: a connected piece", "Part two: another connected piece", "Part three: how they relate"], duration: "00:18", badge: "BUILD-UP" },
   { key: "pyramid-build", layout: "diagram-visual", name: "Priority Pyramid", hint: "Layered levels from the apex (most important) to the base, revealed top-down", kind: "diagram", diagramType: "pyramid", background: "purple", accentColor: "#a78bfa", transition: "flip", visualText: "Most Important First", bullets: ["Top priority: the apex goal", "Second level: key goals", "Third level: supporting tasks", "Base level: routine basics"], duration: "00:18", badge: "PYRAMID" },
   { key: "steps-chain", layout: "diagram-visual", name: "Steps Chain", hint: "Linked numbered steps flowing in reading order — the sequence itself is the point", kind: "diagram", diagramType: "steps", background: "teal", accentColor: "#55c7ad", transition: "push", visualText: "Step by Step", bullets: ["First: understand the idea", "Second: practice it", "Third: apply it yourself", "Finally: review and check"], duration: "00:18", badge: "STEPS" },
+  { key: "audio-waveform", layout: "diagram-visual", name: "Audio Waveform", hint: "Animated bars synced to the narration progress — energy and emphasis visualised, key phrases as chips", kind: "diagram", diagramType: "waveform", background: "dark", accentColor: "#f472b6", transition: "fade", visualText: "Feel the Rhythm", bullets: ["Key phrase one", "Key phrase two", "Key phrase three"], duration: "00:12", badge: "WAVE" },
   { key: "quiet-narration", layout: "split-media", name: "Quiet Narration", hint: "Calm static text scene for reflection — no motion, let the words land", kind: "text", background: "light", accentColor: "#4f75c9", transition: "fade", mediaMotion: "none", visualText: "Pause and Think", bullets: ["One idea to sit with", "A short clarifying line", "A question to carry forward"], duration: "00:15", badge: "QUIET" },
   { key: "quiz-card", layout: "diagram-visual", name: "Quiz Question", hint: "Question card + options, correct choice marked ✓, answer explanation last", kind: "diagram", diagramType: "quiz", background: "light", accentColor: "#ec4899", transition: "zoom", visualText: "Quick Check", bullets: ["Your question here?", "Option A", "✓ Option B (correct)", "Option C", "Answer: Option B — because it matches the rule"], duration: "00:20", badge: "QUIZ" },
   { key: "vocab-cards", layout: "diagram-visual", name: "Vocabulary Cards", hint: "Word list as picture cards — every term with its own small image", kind: "diagram", diagramType: "vocabulary", background: "paper", accentColor: "#ec4899", transition: "zoom", visualText: "Key Words", bullets: ["rabbit: أرنب", "book: كتاب", "garden: حديقة", "window: نافذة"], duration: "00:20", badge: "VOCAB" }
@@ -448,14 +449,14 @@ function normalizeScenes(input: unknown): Scene[] {
       duration: validDuration,
       kind: ["title", "text", "diagram", "image", "video", "audio", "caption"].includes(String(s.kind)) ? String(s.kind) as SceneKind : "text",
       layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(s.layout)) ? String(s.layout) as SceneLayout : undefined,
-      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "pyramid", "steps"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
+      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "pyramid", "steps", "waveform"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
       background: ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(s.background)) ? String(s.background) : "navy",
       transition: ["fade", "slide", "zoom", "wipe", "none"].includes(String(s.transition)) ? String(s.transition) as TransitionKind : "fade",
       accentColor: typeof s.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(s.accentColor) ? s.accentColor : undefined,
       mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(String(s.mediaMotion)) ? String(s.mediaMotion) as Scene["mediaMotion"] : undefined,
       captionPosition: ["bottom", "top"].includes(String(s.captionPosition)) ? String(s.captionPosition) as Scene["captionPosition"] : undefined,
       captionSize: ["sm", "md", "lg"].includes(String(s.captionSize)) ? String(s.captionSize) as Scene["captionSize"] : undefined,
-      captionStyle: ["pill", "big"].includes(String(s.captionStyle)) ? String(s.captionStyle) as Scene["captionStyle"] : undefined,
+      captionStyle: ["pill", "big", "tiktok"].includes(String(s.captionStyle)) ? String(s.captionStyle) as Scene["captionStyle"] : undefined,
       captionKaraoke: typeof s.captionKaraoke === "boolean" ? s.captionKaraoke : undefined,
       bullets,
       captions,
@@ -2603,7 +2604,7 @@ export default function Home() {
                     <option value="concept-map">Concept Map (center + connected ideas)</option>
                     <option value="table">Data Table (bullets with | separators)</option>
                     <option value="chart">Bar Chart (bullets like Label: 42)</option>
-                    <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option><option value="pyramid">Pyramid (levels top to base)</option><option value="steps">Steps Chain (linked sequence)</option>
+                    <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option><option value="pyramid">Pyramid (levels top to base)</option><option value="steps">Steps Chain (linked sequence)</option><option value="waveform">Waveform (audio bars)</option>
                     <option value="venn">Venn Diagram (2-3 overlapping sets)</option>
                     <option value="matrix">2×2 Matrix (four quadrants)</option>
                   </select>
@@ -2751,7 +2752,7 @@ export default function Home() {
                   </div>
                   <label className="field-label">Caption style
                     <select className="studio-select" value={selected.captionStyle || "pill"} onChange={(e) => updateSelected({ captionStyle: e.target.value as Scene["captionStyle"] })}>
-                      <option value="pill">Pill (bottom bar)</option><option value="big">Big center words</option>
+                      <option value="pill">Pill (bottom bar)</option><option value="big">Big center words</option><option value="tiktok">TikTok pop words</option>
                     </select>
                   </label>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>

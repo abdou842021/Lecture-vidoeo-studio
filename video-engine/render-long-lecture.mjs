@@ -52,12 +52,12 @@ function parseDuration(value) {
 
 function toVideoScene(scene, index, showCaptions = true) {
   const description = String(scene.description ?? "");
-  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps"].includes(String(scene.diagramType))
+  const diagramType = ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps", "waveform"].includes(String(scene.diagramType))
     ? String(scene.diagramType)
     : undefined;
   // Match the Remotion renderer caps exactly (table header + 6 rows = 7,
   // quiz question + up to 5 options + answer = 7, chart/vocabulary 6, generic 4).
-  const bulletCap = diagramType === "table" || diagramType === "quiz" ? 7 : diagramType === "chart" || diagramType === "vocabulary" ? 6 : diagramType === "pyramid" || diagramType === "steps" ? 5 : 4;
+  const bulletCap = diagramType === "table" || diagramType === "quiz" ? 7 : diagramType === "chart" || diagramType === "vocabulary" || diagramType === "waveform" ? 6 : diagramType === "pyramid" || diagramType === "steps" ? 5 : 4;
   const explicitBullets = Array.isArray(scene.bullets)
     ? scene.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
     : [];
@@ -173,6 +173,10 @@ function toVideoScene(scene, index, showCaptions = true) {
     mediaType,
     mediaStartSec: Number.isFinite(Number(scene.mediaStartSec)) ? Math.max(0, Number(scene.mediaStartSec)) : undefined,
     mediaEndSec: Number.isFinite(Number(scene.mediaEndSec)) ? Math.max(0, Number(scene.mediaEndSec)) : undefined,
+    mediaFocusX: Number.isFinite(Number(scene.mediaFocusX)) ? Math.max(0, Math.min(100, Number(scene.mediaFocusX))) : undefined,
+    mediaFocusY: Number.isFinite(Number(scene.mediaFocusY)) ? Math.max(0, Math.min(100, Number(scene.mediaFocusY))) : undefined,
+    mediaSpeed: Number.isFinite(Number(scene.mediaSpeed)) ? Math.max(0.25, Math.min(3, Number(scene.mediaSpeed))) : undefined,
+    mediaFilter: ["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"].includes(String(scene.mediaFilter)) ? String(scene.mediaFilter) : undefined,
     captions: resolvedCaptions,
     ...(cleanWords.length ? { wordTimings: cleanWords } : {}),
     ...(visualCues.length ? { visualCues } : {}),
@@ -200,7 +204,7 @@ function toVideoScene(scene, index, showCaptions = true) {
     captionPosition: ["bottom", "top"].includes(String(scene.captionPosition)) ? String(scene.captionPosition) : undefined,
     captionSize: ["sm", "md", "lg"].includes(String(scene.captionSize)) ? String(scene.captionSize) : undefined,
     captionKaraoke: typeof scene.captionKaraoke === "boolean" ? scene.captionKaraoke : undefined,
-    captionStyle: ["pill", "big"].includes(String(scene.captionStyle)) ? String(scene.captionStyle) : undefined,
+    captionStyle: ["pill", "big", "tiktok"].includes(String(scene.captionStyle)) ? String(scene.captionStyle) : undefined,
     terms: Array.isArray(scene.terms) ? scene.terms.slice(0, 6).map((t) => ({ term: String(t?.term || "").trim().slice(0, 80), ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}), ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}) })).filter((t) => t.term) : undefined,
     showCaptions: typeof scene.showCaptions === "boolean" ? scene.showCaptions : showCaptions,
     narrationVolume: Number.isFinite(Number(scene.narrationVolume)) ? Math.max(0, Math.min(1, Number(scene.narrationVolume))) : undefined,

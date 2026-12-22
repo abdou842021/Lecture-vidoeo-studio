@@ -315,6 +315,17 @@ function textFitScale(text: string, softLimit: number, hardLimit: number): numbe
   return 1 - 0.32 * t;
 }
 
+// One-tap color presets (CapCut/VN essence): deterministic CSS filters per scene.
+const MEDIA_FILTERS: Record<string, string> = {
+  none: "",
+  vivid: "saturate(1.35) contrast(1.08)",
+  cinematic: "contrast(1.12) saturate(0.92) sepia(0.18)",
+  noir: "grayscale(1) contrast(1.15)",
+  warm: "sepia(0.32) saturate(1.15) hue-rotate(-8deg)",
+  cool: "saturate(1.05) hue-rotate(12deg)",
+  mono: "grayscale(1)",
+};
+
 const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaTransform: string }> = ({
   scene,
   fit,
@@ -323,17 +334,31 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
   const { fps } = useVideoConfig();
   const src = resolveRemotionSrc(scene.mediaSrc);
   const [imgFailed, setImgFailed] = useState(false);
+  const focusX = Number.isFinite(scene.mediaFocusX) ? Math.min(100, Math.max(0, scene.mediaFocusX as number)) : 50;
+  const focusY = Number.isFinite(scene.mediaFocusY) ? Math.min(100, Math.max(0, scene.mediaFocusY as number)) : 50;
+  const mediaSpeed = Number.isFinite(scene.mediaSpeed) ? Math.min(3, Math.max(0.25, scene.mediaSpeed as number)) : 1;
+  const presetFilter = MEDIA_FILTERS[scene.mediaFilter ?? "none"] ?? "";
   if (!src) return null;
   if (scene.mediaType === "video") {
     const startFrame = Number.isFinite(scene.mediaStartSec) ? Math.round(Math.max(0, (scene.mediaStartSec as number) * fps)) : 0;
     const endFrame = Number.isFinite(scene.mediaEndSec) && (scene.mediaEndSec as number) > (scene.mediaStartSec ?? 0)
       ? Math.round((scene.mediaEndSec as number) * fps)
       : undefined;
-    const loopFrames = endFrame ? Math.max(1, endFrame - startFrame) : scene.durationInFrames;
+    const segmentFrames = endFrame ? Math.max(1, endFrame - startFrame) : scene.durationInFrames * mediaSpeed;
+    const loopFrames = Math.max(1, Math.round(segmentFrames / mediaSpeed));
+    const focusPos = focusX + "% " + focusY + "%";
+    const fg = (
+      <OffthreadVideo src={src} muted startFrom={startFrame} endAt={endFrame} playbackRate={mediaSpeed} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit, objectPosition: focusPos, filter: presetFilter || undefined, transform: mediaTransform }} />
+    );
+    const wrapped = <Loop durationInFrames={loopFrames}>{fg}</Loop>;
+    if (fit !== "contain") return wrapped;
     return (
-      <Loop durationInFrames={loopFrames}>
-        <OffthreadVideo src={src} muted startFrom={startFrame} endAt={endFrame} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />
-      </Loop>
+      <>
+        <Loop durationInFrames={loopFrames}>
+          <OffthreadVideo src={src} muted startFrom={startFrame} endAt={endFrame} playbackRate={mediaSpeed} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: focusPos, filter: "blur(28px) brightness(0.65) saturate(1.2)", transform: mediaTransform + " scale(1.15)" }} />
+        </Loop>
+        {wrapped}
+      </>
     );
   }
   // A dead image URL must never abort the whole render: degrade to a
@@ -342,22 +367,20 @@ const MediaLayer: React.FC<{ scene: VideoScene; fit: "cover" | "contain"; mediaT
     return <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg, #334155, #64748b)", display: "grid", placeItems: "center", color: "#ffffff", fontSize: 44, fontWeight: 900 }}>{scene.title.trim().charAt(0).toUpperCase()}</div>;
   }
   // Animated GIFs must use Remotion's Gif (frame-synced); a plain Img
-  // would freeze on the first, often dark, frame.
-  if (/\.gif(\?.*)?$/i.test(src)) {
-    return <Gif src={src} onError={() => setImgFailed(true)} style={{ width: "100%", height: "100%", objectFit: fit, transform: mediaTransform }} />;
-  }
-  return (
-    <Img
-      src={src}
-      onError={() => setImgFailed(true)}
-      style={{
-        width: "100%",
-        height: "100%",
-        objectFit: fit,
-        transform: mediaTransform
-      }}
-    />
-  );
+  // would freeze on the first, often dark, frame. Contain-fit gets a
+  // blurred enlarged backdrop copy (CapCut/VN-style fill) instead of bars.
+  const focusPos = focusX + "% " + focusY + "%";
+  const fgStyle: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit, objectPosition: focusPos, filter: presetFilter || undefined, transform: mediaTransform };
+  const bgStyle: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: focusPos, filter: "blur(28px) brightness(0.65) saturate(1.2)", transform: mediaTransform + " scale(1.15)" };
+  const isGif = /\.gif(\?.*)?$/i.test(src);
+  const foreground = isGif
+    ? <Gif src={src} onError={() => setImgFailed(true)} style={fgStyle} />
+    : <Img src={src} onError={() => setImgFailed(true)} style={fgStyle} />;
+  if (fit !== "contain") return foreground;
+  const backdrop = isGif
+    ? <Gif src={src} onError={() => setImgFailed(true)} style={bgStyle} />
+    : <Img src={src} onError={() => setImgFailed(true)} style={bgStyle} />;
+  return (<>{backdrop}{foreground}</>);
 };
 
 const TermImage: React.FC<{ src: string; term: string; accent: string; height: number }> = ({ src, term, accent, height }) => {
@@ -487,7 +510,7 @@ type DiagramBlockProps = {
 
 const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrait, frame, activeStep, lightBg, cues = [], frameMs = 0, stepStartsMs }) => {
   const mode = scene.diagramType ?? "flowchart";
-  const itemCap = mode === "table" || mode === "quiz" ? 7 : mode === "chart" || mode === "vocabulary" ? 6 : mode === "pyramid" || mode === "steps" ? 5 : 4;
+  const itemCap = mode === "table" || mode === "quiz" ? 7 : mode === "chart" || mode === "vocabulary" || mode === "waveform" ? 6 : mode === "pyramid" || mode === "steps" ? 5 : 4;
   const items = scene.bullets.slice(0, itemCap);
   const baseStepDelay = Math.max(8, Math.floor(scene.durationInFrames / Math.max(1, items.length + 1)));
 
@@ -779,7 +802,7 @@ const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrai
                 <div style={{ flex: 1, height: 30, borderRadius: 999, background: lightBg ? "rgba(28,36,48,0.12)" : "rgba(255,255,255,0.10)", overflow: "hidden", display: "flex", justifyContent: entry.value < 0 ? "flex-end" : "flex-start" }}>
                   <div style={{ width: `${Math.max(2, (Math.abs(entry.value) / maxAbs) * 100 * chartProgress(i))}%`, height: "100%", borderRadius: 999, background: i === activeStep ? accent : accent + "bb" }} />
                 </div>
-                <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{entry.raw}{entry.unit ? ` ${entry.unit}` : ""}</div>
+                <div style={{ minWidth: portrait ? undefined : 96, textAlign: portrait ? "left" : "right", color: accent, fontSize: portrait ? 22 : 25, fontWeight: 800 }}>{chartProgress(i) >= 0.999 ? entry.raw : String(Math.round(entry.value * chartProgress(i)))}{entry.unit ? ` ${entry.unit}` : ""}</div>
               </>
             )}
           </div>
@@ -788,6 +811,38 @@ const DiagramBlock: React.FC<DiagramBlockProps> = ({ scene, accent, rtl, portrai
     );
   }
 
+
+
+  if (mode === "waveform") {
+    const bars = 36;
+    const totalFrames = Math.max(1, scene.durationInFrames);
+    const played = Math.min(1, frame / totalFrames);
+    const pseudo = (i: number) => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    return (
+      <div style={{ position: "relative", zIndex: 2, marginTop: 40, width: "100%" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, height: portrait ? 150 : 190 }}>
+          {Array.from({ length: bars }).map((_, i) => {
+            const p = pseudo(i);
+            const reveal = interpolate(frame, [i * 2, i * 2 + 14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+            const wave = 0.72 + 0.28 * Math.sin(frame / 5 + i * 0.7);
+            const h = Math.max(6, (18 + p * 82) * reveal * wave);
+            const isActive = played * bars >= i && played * bars < i + 1;
+            return <div key={i} style={{ flex: 1, height: h + "%", minHeight: 6, borderRadius: 99, background: isActive ? accent : accent + "bb", opacity: 0.55 + 0.45 * reveal }} />;
+          })}
+        </div>
+        {items.length ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", marginTop: 22 }}>
+            {items.map((label, i) => (
+              <span key={i} style={{ borderRadius: 999, border: "2px solid " + (i === activeStep ? accent : accent + "66"), background: i === activeStep ? accent + "33" : "rgba(255,255,255,0.06)", padding: "6px 14px", fontSize: Math.round((portrait ? 19 : 21) * textFitScale(label, 30, 60)), fontWeight: 700 }}>{label}</span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   if (mode === "pyramid") {
     const levels = items.slice(0, 5);
@@ -1692,7 +1747,41 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         return <div key={layer.id} style={{ ...layerStyle, height: 90, borderRadius: 18, background: layer.color ?? accent }} />;
       })}
 
-      {captionCue && scene.captionStyle === "big" ? (
+      {captionCue && scene.captionStyle === "tiktok" ? (
+        <div
+          dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}
+          style={{
+            position: "absolute",
+            left: "6%",
+            right: "6%",
+            ...(scene.captionPosition === "top"
+              ? { top: portrait ? "8%" : "7%" }
+              : { bottom: portrait ? "20%" : "21%" }),
+            zIndex: 4,
+            textAlign: "center",
+            pointerEvents: "none"
+          }}
+        >
+          <div style={{ display: "inline-block", maxWidth: "100%", fontSize: (portrait ? 42 : 52) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1), fontWeight: 900, lineHeight: 1.25 }}>
+            {scene.captionKaraoke
+              ? (() => {
+                  const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
+                  let wordIndex = -1;
+                  return captionCue.text.split(/(\s+)/).map((part, index) => {
+                    if (!part.trim()) return part;
+                    wordIndex += 1;
+                    if (wordIndex === activeWord) {
+                      return isLightTheme
+                        ? <span key={index} style={{ display: "inline-block", background: "#fde047", color: "#1c2430", borderRadius: 8, padding: "0 8px", transform: "scale(1.18) translateY(-3px)" }}>{part}</span>
+                        : <span key={index} style={{ display: "inline-block", color: accent, textShadow: "0 3px 18px rgba(0,0,0,0.65), 0 0 26px " + accent + "88", transform: "scale(1.18) translateY(-3px)", marginInline: "0.12em" }}>{part}</span>;
+                    }
+                    return <span key={index} style={{ display: "inline-block", color: isLightTheme ? "#1c2430" : "#ffffff", opacity: wordIndex < activeWord ? 1 : 0.5, textShadow: isLightTheme ? undefined : "0 3px 16px rgba(0,0,0,0.6)" }}>{part}</span>;
+                  });
+                })()
+              : <span style={{ color: isLightTheme ? "#1c2430" : "#ffffff", textShadow: isLightTheme ? undefined : "0 3px 16px rgba(0,0,0,0.6)" }}>{captionCue.text}</span>}
+          </div>
+        </div>
+      ) : captionCue && scene.captionStyle === "big" ? (
         <div
           dir={hasArabic(captionCue.text) ? "rtl" : "ltr"}
           style={{
