@@ -297,6 +297,18 @@ function captionWordIndex(text: string, startMs: number, endMs: number, frameMs:
   return words.length - 1;
 }
 
+// Sliding caption window: long narration cues are shown as a short moving
+// window around the spoken word instead of a full-sentence wall of text.
+// TikTok style shows ~5 words, big karaoke ~9, pill ~10.
+function captionWindow(text: string, activeWord: number, maxWords: number): { words: string[]; start: number } {
+  const words = text.split(/\s+/).filter(Boolean);
+  const total = words.length;
+  if (total <= maxWords || activeWord < 0) return { words, start: 0 };
+  const before = Math.max(1, Math.floor(maxWords / 3));
+  const start = Math.max(0, Math.min(activeWord - before, total - maxWords));
+  return { words: words.slice(start, start + maxWords), start };
+}
+
 function fontMultiplier(scale?: VideoScene["fontScale"]): number {
   if (scale === "sm") return 0.86;
   if (scale === "lg") return 1.12;
@@ -1366,6 +1378,12 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         ? "16%"
         : "11.5%";
   const captionsAtTop = scene.captionPosition === "top";
+  // Big/TikTok captions normally float higher (21% from the bottom), but on
+  // diagram scenes (active-bullet card) and scenes with a lower-third bar
+  // that height overlaps the other text block. Drop them to the calm
+  // bottom band there so no two text blocks stack on top of each other.
+  const captionCrowded = resolvedLayout === "diagram-visual" || Boolean(scene.lowerThird && backgroundMediaVisible);
+  const captionBottom = portrait ? (captionCrowded ? "12%" : "20%") : captionCrowded ? "8.5%" : "21%";
 
   return (
     <AbsoluteFill
@@ -1642,7 +1660,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               <div style={{ marginTop: 22, background: "rgba(255,255,255,0.07)", border: `1px solid ${accent}44`, borderRadius: 24, padding: "26px 28px", boxShadow: "0 18px 44px rgba(0,0,0,0.30)", transform: `scale(${1 + 0.035 * Math.min(1, frame / Math.max(1, scene.durationInFrames))})`, transformOrigin: "center center" }}>
                 <DiagramBlock scene={scene} accent={accent} rtl={rtl} portrait={portrait} frame={frame} activeStep={activeStep} lightBg={isLightTheme} cues={resolvedCues} frameMs={frameMs} stepStartsMs={stepStartsMs} />
               </div>
-              {activeBulletText && scene.diagramType !== "quiz" ? (
+              {activeBulletText && scene.diagramType !== "quiz" && scene.diagramType !== "waveform" ? (
                 <div style={{ marginTop: 20, background: "#ffffff", color: "#1c2430", borderRadius: 20, padding: "22px 28px", border: isLightTheme ? "3px solid #1c2430" : undefined, boxShadow: isLightTheme ? "6px 6px 0 rgba(28,36,48,.9)" : "0 18px 40px rgba(0,0,0,0.35)", position: "relative", zIndex: 2 }}>
                   <div style={{ fontSize: Math.round((portrait ? 26 : 32) * fScale), fontWeight: 800, lineHeight: 1.35, opacity: 0.35 + 0.65 * activeBulletProg, transform: `translateY(${(1 - activeBulletProg) * 12}px)` }}>
                     <HighlightedText text={activeBulletText} title={scene.title} accent={darkenHex(accent)} />
@@ -1780,27 +1798,26 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             right: "6%",
             ...(scene.captionPosition === "top"
               ? { top: portrait ? "8%" : "7%" }
-              : { bottom: portrait ? "20%" : resolvedLayout === "diagram-visual" ? "8.5%" : "21%" }),
+              : { bottom: captionBottom }),
             zIndex: 4,
             textAlign: "center",
             pointerEvents: "none"
           }}
         >
-          <div style={{ display: "inline-block", maxWidth: "100%", fontSize: (portrait ? 42 : 52) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1), fontWeight: 900, lineHeight: 1.25 }}>
+          <div style={{ display: "inline-block", maxWidth: "100%", fontSize: (portrait ? 38 : 46) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1) * (scene.captionKaraoke ? 1 : textFitScale(captionCue.text, 34, 80)), fontWeight: 900, lineHeight: 1.25 }}>
             {scene.captionKaraoke
               ? (() => {
                   const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
-                  let wordIndex = -1;
-                  return captionCue.text.split(/(\s+)/).map((part, index) => {
-                    if (!part.trim()) return part;
-                    wordIndex += 1;
+                  const win = captionWindow(captionCue.text, activeWord, 5);
+                  return win.words.map((part, wi) => {
+                    const wordIndex = win.start + wi;
                     if (wordIndex === activeWord) {
                       return isLightTheme
-                        ? <span key={index} style={{ display: "inline-block", background: "#fde047", color: "#1c2430", borderRadius: 8, padding: "0 8px", transform: "scale(1.18) translateY(-3px)" }}>{part}</span>
-                        : <span key={index} style={{ display: "inline-block", color: accent, textShadow: "0 3px 18px rgba(0,0,0,0.65), 0 0 26px " + accent + "88", transform: "scale(1.18) translateY(-3px)", marginInline: "0.12em" }}>{part}</span>;
+                        ? <span key={wi} style={{ display: "inline-block", background: "#fde047", color: "#1c2430", borderRadius: 8, padding: "0 8px", transform: "scale(1.14) translateY(-3px)" }}>{part + " "}</span>
+                        : <span key={wi} style={{ display: "inline-block", color: accent, textShadow: "0 3px 18px rgba(0,0,0,0.65), 0 0 26px " + accent + "88", transform: "scale(1.14) translateY(-3px)", marginInline: "0.22em" }}>{part + " "}</span>;
                     }
-                    return <span key={index} style={{ display: "inline-block", color: isLightTheme ? "#1c2430" : "#ffffff", opacity: wordIndex < activeWord ? 1 : 0.5, textShadow: isLightTheme ? undefined : "0 3px 16px rgba(0,0,0,0.6)" }}>{part}</span>;
-                  });
+                    return <span key={wi} style={{ display: "inline-block", color: isLightTheme ? "#1c2430" : "#ffffff", opacity: wordIndex < activeWord ? 0.85 : 0.45, textShadow: isLightTheme ? undefined : "0 3px 16px rgba(0,0,0,0.6)" }}>{part + " "}</span>;
+                  }).flatMap((el, i, arr) => i < arr.length - 1 ? [el, " "] : [el]);
                 })()
               : <span style={{ color: isLightTheme ? "#1c2430" : "#ffffff", textShadow: isLightTheme ? undefined : "0 3px 16px rgba(0,0,0,0.6)" }}>{captionCue.text}</span>}
           </div>
@@ -1814,7 +1831,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             right: "6%",
             ...(scene.captionPosition === "top"
               ? { top: portrait ? "8%" : "7%" }
-              : { bottom: portrait ? "20%" : resolvedLayout === "diagram-visual" ? "8.5%" : "21%" }),
+              : { bottom: captionBottom }),
             zIndex: 4,
             textAlign: "center",
             pointerEvents: "none"
@@ -1823,33 +1840,32 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
           <div
             style={{
               color: isLightTheme ? "#1c2430" : "#ffffff",
-              fontSize: (portrait ? 40 : 48) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1),
+              fontSize: (portrait ? 36 : 42) * (scene.captionSize === "sm" ? 0.85 : scene.captionSize === "lg" ? 1.15 : 1) * (scene.captionKaraoke ? 1 : textFitScale(captionCue.text, 36, 85)),
               fontWeight: 800,
               lineHeight: 1.25,
               textShadow: isLightTheme ? undefined : "0 4px 24px rgba(0,0,0,0.55)",
               display: "inline-block",
               maxWidth: "100%",
-              background: isLightTheme ? "rgba(255,255,255,0.92)" : "rgba(5,10,20,0.45)",
+              background: isLightTheme ? "rgba(255,255,255,0.92)" : "rgba(5,10,20,0.62)",
               border: isLightTheme ? "2.5px solid #1c2430" : undefined,
               boxShadow: isLightTheme ? "5px 5px 0 rgba(28,36,48,.85)" : undefined,
-              borderRadius: 18,
-              padding: "10px 22px"
+              borderRadius: 16,
+              padding: "8px 18px"
             }}
           >
             {scene.captionKaraoke
               ? (() => {
                   const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
-                  let wordIndex = -1;
-                  return captionCue.text.split(/(\s+)/).map((part, index) => {
-                    if (!part.trim()) return part;
-                    wordIndex += 1;
-                    if (wordIndex > activeWord) return <span key={index} style={{ opacity: isLightTheme ? 0.45 : 0.28 }}>{part}</span>;
+                  const win = captionWindow(captionCue.text, activeWord, 9);
+                  return win.words.map((part, wi) => {
+                    const wordIndex = win.start + wi;
+                    if (wordIndex > activeWord) return <span key={wi} style={{ opacity: isLightTheme ? 0.5 : 0.38 }}>{part + " "}</span>;
                     return wordIndex === activeWord
                       ? isLightTheme
-                        ? <span key={index} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.12) translateY(-2px)" }}>{part}</span>
-                        : <span key={index} style={{ color: accent, textShadow: `0 0 22px ${accent}88`, display: "inline-block", transform: "scale(1.12) translateY(-2px)", marginInline: "0.12em" }}>{part}</span>
-                      : <span key={index}>{part}</span>;
-                  });
+                        ? <span key={wi} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.1) translateY(-2px)" }}>{part + " "}</span>
+                        : <span key={wi} style={{ color: accent, textShadow: `0 0 22px ${accent}88`, display: "inline-block", transform: "scale(1.1) translateY(-2px)", marginInline: "0.26em" }}>{part + " "}</span>
+                      : <span key={wi}>{part + " "}</span>;
+                  }).flatMap((el, i, arr) => i < arr.length - 1 ? [el, " "] : [el]);
                 })()
               : captionCue.text}
           </div>
@@ -1875,28 +1891,27 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
               color: isLightTheme ? "#1c2430" : "#ffffff",
               border: isLightTheme ? "2.5px solid #1c2430" : "1px solid rgba(255,255,255,0.18)",
               borderRadius: 14,
-              padding: "13px 24px",
-              fontSize: (portrait ? 26 : 30) * (scene.captionSize === "sm" ? 0.82 : scene.captionSize === "lg" ? 1.18 : 1),
+              padding: "10px 20px",
+              fontSize: (portrait ? 25 : 28) * (scene.captionSize === "sm" ? 0.82 : scene.captionSize === "lg" ? 1.18 : 1) * (scene.captionKaraoke ? 1 : textFitScale(captionCue.text, 40, 95)),
               fontWeight: 600,
-              lineHeight: 1.45,
+              lineHeight: 1.4,
               textAlign: "center",
-              maxWidth: "92%",
+              maxWidth: "88%",
               boxShadow: isLightTheme ? "5px 5px 0 rgba(28,36,48,.85)" : "0 10px 30px rgba(0,0,0,0.35)"
             }}
           >
             {scene.captionKaraoke
               ? (() => {
                   const activeWord = captionWordIndex(captionCue.text, captionCue.startMs, captionCue.endMs, frameMs);
-                  let wordIndex = -1;
-                  return captionCue.text.split(/(\s+)/).map((part, index) => {
-                    if (!part.trim()) return part;
-                    wordIndex += 1;
+                  const win = captionWindow(captionCue.text, activeWord, 10);
+                  return win.words.map((part, wi) => {
+                    const wordIndex = win.start + wi;
                     return wordIndex === activeWord
                       ? isLightTheme
-                        ? <span key={index} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.06) translateY(-2px)" }}>{part}</span>
-                        : <span key={index} style={{ color: accent, textShadow: `0 0 18px ${accent}66`, display: "inline-block", transform: "scale(1.06) translateY(-2px)", marginInline: "0.18em" }}>{part}</span>
-                      : <span key={index}>{part}</span>;
-                  });
+                        ? <span key={wi} style={{ background: "#fde047", color: "#1c2430", borderRadius: 6, padding: "0 6px", display: "inline-block", transform: "scale(1.06) translateY(-2px)" }}>{part + " "}</span>
+                        : <span key={wi} style={{ color: accent, textShadow: `0 0 18px ${accent}66`, display: "inline-block", transform: "scale(1.06) translateY(-2px)", marginInline: "0.18em" }}>{part + " "}</span>
+                      : <span key={wi}>{part + " "}</span>;
+                  }).flatMap((el, i, arr) => i < arr.length - 1 ? [el, " "] : [el]);
                 })()
               : captionCue.text}
           </div>
