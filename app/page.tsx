@@ -66,6 +66,7 @@ type Scene = {
   textAlign?: "start" | "center";
   mediaFit?: "cover" | "contain";
   mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right" | "float";
+  mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;
@@ -323,6 +324,20 @@ function effectiveSceneSeconds(scene: Scene): number {
   return Math.max(manual, Math.ceil((audio + 0.4) * 30) / 30);
 }
 
+// Mirrors MEDIA_FILTERS in video-engine/remotion/EducationalVideo.tsx so
+// the editor preview matches the rendered MP4 color preset.
+function mediaFilterCss(filter?: Scene["mediaFilter"]): string {
+  switch (filter) {
+    case "vivid": return "saturate(1.35) contrast(1.08)";
+    case "cinematic": return "contrast(1.12) saturate(0.92) sepia(0.18)";
+    case "noir": return "grayscale(1) contrast(1.15)";
+    case "warm": return "sepia(0.32) saturate(1.15) hue-rotate(-8deg)";
+    case "cool": return "saturate(1.05) hue-rotate(12deg)";
+    case "mono": return "grayscale(1)";
+    default: return "";
+  }
+}
+
 function formatDuration(total: number) {
   const safe = Math.max(1, Math.round(total));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
@@ -450,11 +465,12 @@ function normalizeScenes(input: unknown): Scene[] {
       duration: validDuration,
       kind: ["title", "text", "diagram", "image", "video", "audio", "caption"].includes(String(s.kind)) ? String(s.kind) as SceneKind : "text",
       layout: ["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"].includes(String(s.layout)) ? String(s.layout) as SceneLayout : undefined,
-      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "pyramid", "steps", "waveform"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
+      diagramType: ["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps", "waveform"].includes(String(s.diagramType)) ? String(s.diagramType) as DiagramStyle : undefined,
       background: ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(String(s.background)) ? String(s.background) : "navy",
       transition: ["fade", "slide", "zoom", "wipe", "flip", "push", "none"].includes(String(s.transition)) ? String(s.transition) as TransitionKind : "fade",
       accentColor: typeof s.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(s.accentColor) ? s.accentColor : undefined,
       mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(String(s.mediaMotion)) ? String(s.mediaMotion) as Scene["mediaMotion"] : undefined,
+      mediaFilter: ["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"].includes(String(s.mediaFilter)) ? String(s.mediaFilter) as Scene["mediaFilter"] : undefined,
       captionPosition: ["bottom", "top"].includes(String(s.captionPosition)) ? String(s.captionPosition) as Scene["captionPosition"] : undefined,
       captionSize: ["sm", "md", "lg"].includes(String(s.captionSize)) ? String(s.captionSize) as Scene["captionSize"] : undefined,
       captionStyle: ["pill", "big", "tiktok"].includes(String(s.captionStyle)) ? String(s.captionStyle) as Scene["captionStyle"] : undefined,
@@ -2391,10 +2407,10 @@ export default function Home() {
               ))}
               {selected.badge && <div className="scene-badge" style={{ background: accent }}>{selected.badge.toUpperCase()}</div>}
               {selected?.assetUrl && selected.kind !== "video" && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
-                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />
+                <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || "Scene visual"} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", filter: mediaFilterCss(selected.mediaFilter), animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />
               )}
               {selected?.assetUrl && selected.kind === "video" && resolvedLayout !== "split-media" && (
-                <video src={selected.assetUrl} muted loop playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover" }} />
+                <video src={selected.assetUrl} muted loop playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: selected.mediaFit || "cover", filter: mediaFilterCss(selected.mediaFilter) }} />
               )}
               {selected?.assetUrl && selected.kind !== "audio" && resolvedLayout !== "split-media" && (
                 <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(10,18,35,${overlayAlpha}) 0%, rgba(10,18,35,${Math.min(0.9, overlayAlpha + 0.2)}) 100%)` }} />
@@ -2415,7 +2431,7 @@ export default function Home() {
                     </ul>
                   </div>
                   <div className="canvas-split-media" style={{ borderColor: accent }}>
-                    {selected.kind === "video" ? <video key={`${selected.id}-${selected.assetUrl}`} src={selected.assetUrl} muted loop playsInline autoPlay className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />}
+                    {selected.kind === "video" ? <video key={`${selected.id}-${selected.assetUrl}`} src={selected.assetUrl} muted loop playsInline autoPlay className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ filter: mediaFilterCss(selected.mediaFilter), animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} /> : <img key={`${selected.id}-${selected.assetUrl}-${selected.mediaMotion || "zoom-in"}`} src={selected.assetUrl} alt={selected.assetName || ""} onError={(event) => { const el = event.currentTarget; if (el.dataset.regenDone) { el.style.display = "none"; return; } el.dataset.regenDone = "1"; if (selected.generatedImageId || selected.assetUrl?.startsWith("/api/media/generated/")) void generateAiImageForSelected(); }} className={(selected.mediaMotion || "zoom-in") !== "none" ? `kb-${selected.mediaMotion || "zoom-in"}` : undefined} style={{ filter: mediaFilterCss(selected.mediaFilter), animationDuration: `${Math.max(2, durationSeconds(selected.duration) / Math.max(1, selectedBullets.length))}s` }} />}
                   </div>
                 </div>
               ) : (
@@ -2608,6 +2624,8 @@ export default function Home() {
                     <option value="hierarchy">Hierarchy Tree (bullets like Root / Child / Leaf)</option><option value="pyramid">Pyramid (levels top to base)</option><option value="steps">Steps Chain (linked sequence)</option><option value="waveform">Waveform (audio bars)</option>
                     <option value="venn">Venn Diagram (2-3 overlapping sets)</option>
                     <option value="matrix">2×2 Matrix (four quadrants)</option>
+                    <option value="quiz">Quiz Card (question + options + answer)</option>
+                    <option value="vocabulary">Vocabulary Picture Cards (term + meaning + image)</option>
                   </select>
                 </>
               )}
@@ -2692,6 +2710,11 @@ export default function Home() {
                   <label className="field-label">Media motion
                     <select className="studio-select" value={selected.mediaMotion || "zoom-in"} onChange={(e) => updateSelected({ mediaMotion: e.target.value as Scene["mediaMotion"] })}>
                       <option value="zoom-in">Slow zoom in</option><option value="zoom-out">Slow zoom out</option><option value="pan-left">Pan left</option><option value="pan-right">Pan right</option><option value="float">Gentle float</option><option value="none">None (static)</option>
+                    </select>
+                  </label>
+                  <label className="field-label">Color filter
+                    <select className="studio-select" value={selected.mediaFilter || "none"} onChange={(e) => updateSelected({ mediaFilter: e.target.value as Scene["mediaFilter"] })}>
+                      <option value="none">None (original colors)</option><option value="vivid">Vivid (pop)</option><option value="cinematic">Cinematic</option><option value="noir">Noir (B/W contrast)</option><option value="warm">Warm</option><option value="cool">Cool</option><option value="mono">Mono</option>
                     </select>
                   </label>
                   <label className="field-label">Overlay darkness ({Math.round(overlayAlpha * 100)}%)

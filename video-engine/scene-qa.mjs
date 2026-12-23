@@ -39,6 +39,7 @@ import fsSync from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 function runCapture(command, args) {
   return new Promise((resolve, reject) => {
@@ -964,12 +965,20 @@ export async function auditVideoScenes(options) {
 export function defaultToolPaths(cwd = process.cwd()) {
   const dirName = process.platform === "win32" ? "compositor-win32-x64-msvc" : process.platform === "darwin" ? "compositor-darwin-arm64" : "compositor-linux-x64-gnu";
   const ext = process.platform === "win32" ? ".exe" : "";
-  const ffmpeg = path.join(cwd, "node_modules", "@remotion", dirName, "ffmpeg" + ext);
-  const ffprobe = path.join(cwd, "node_modules", "@remotion", dirName, "ffprobe" + ext);
-  return {
-    ffmpegPath: fsSync.existsSync(ffmpeg) ? ffmpeg : "ffmpeg",
-    ffprobePath: fsSync.existsSync(ffprobe) ? ffprobe : "ffprobe"
+  // Module-relative first (same rule as the renderer and scene-detect),
+  // then the legacy cwd-relative candidate, then bare PATH names.
+  const moduleRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const pick = (tool) => {
+    const candidates = [
+      path.join(moduleRoot, "node_modules", "@remotion", dirName, tool + ext),
+      path.join(cwd, "node_modules", "@remotion", dirName, tool + ext)
+    ];
+    for (const candidate of candidates) {
+      if (fsSync.existsSync(candidate)) return candidate;
+    }
+    return tool;
   };
+  return { ffmpegPath: pick("ffmpeg"), ffprobePath: pick("ffprobe") };
 }
 
 export async function ensureWorkDir(dir) {

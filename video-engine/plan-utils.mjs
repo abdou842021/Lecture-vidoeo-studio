@@ -156,6 +156,7 @@ export function applyStylePreset(project, preset) {
       accentColor: preset.accentColor,
       transition: preset.transition ?? scene.transition,
       ...(preset.mediaMotion ? { mediaMotion: preset.mediaMotion } : {}),
+      ...(preset.mediaFilter ? { mediaFilter: preset.mediaFilter } : {}),
       ...(preset.fontScale ? { fontScale: preset.fontScale } : {}),
       ...(preset.captionStyle ? { captionStyle: preset.captionStyle } : {}),
       ...(preset.captionPosition ? { captionPosition: preset.captionPosition } : {}),

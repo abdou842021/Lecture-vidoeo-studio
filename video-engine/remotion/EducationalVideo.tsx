@@ -1780,7 +1780,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             right: "6%",
             ...(scene.captionPosition === "top"
               ? { top: portrait ? "8%" : "7%" }
-              : { bottom: portrait ? "20%" : "21%" }),
+              : { bottom: portrait ? "20%" : resolvedLayout === "diagram-visual" ? "8.5%" : "21%" }),
             zIndex: 4,
             textAlign: "center",
             pointerEvents: "none"
@@ -1814,7 +1814,7 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             right: "6%",
             ...(scene.captionPosition === "top"
               ? { top: portrait ? "8%" : "7%" }
-              : { bottom: portrait ? "20%" : "21%" }),
+              : { bottom: portrait ? "20%" : resolvedLayout === "diagram-visual" ? "8.5%" : "21%" }),
             zIndex: 4,
             textAlign: "center",
             pointerEvents: "none"

@@ -21,12 +21,21 @@ export type FreeMediaAsset = {
   downloadLocation?: string;
 };
 
-const RENDERABLE_HOSTS = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org", "thumb.wikimedia.org"];
+// Mirrors RENDERABLE_MEDIA_HOSTS / isRenderableMediaUrl in lib/media-search.ts
+// (kept local because this is a client component and the lib module is
+// server-oriented). https-only, no credentials, no explicit ports.
+const RENDERABLE_HOSTS = ["images.unsplash.com", "plus.unsplash.com", "images.pexels.com", "videos.pexels.com", "cdn.pixabay.com", "upload.wikimedia.org", "thumb.wikimedia.org", "live.staticflickr.com", "farm.staticflickr.com", "staticflickr.com"];
 
 function isRenderableAssetUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && RENDERABLE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      RENDERABLE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith("." + host))
+    );
   } catch {
     return false;
   }

@@ -12,11 +12,15 @@ export type GeneratedScene = {
   title: string;
   duration: string;
   kind: "title" | "text" | "diagram" | "image" | "video" | "caption";
-  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix";
+  diagramType?: "flowchart" | "comparison" | "timeline" | "cards" | "concept-map" | "table" | "chart" | "hierarchy" | "venn" | "matrix" | "quiz" | "vocabulary" | "pyramid" | "steps" | "waveform";
+  bullets?: string[];
+  terms?: Array<{ term: string; meaning?: string; imageUrl?: string; imageTitle?: string }>;
   description: string;
   visualText: string;
   background: string;
-  transition: "fade" | "slide" | "zoom" | "wipe" | "none";
+  transition: "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
+  captionStyle?: "pill" | "big" | "tiktok";
+  mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   mediaQuery?: string;
   assetName?: string;
   assetUrl?: string;

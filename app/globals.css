@@ -178,11 +178,15 @@
 .transition-slide{animation:sceneSlide .48s cubic-bezier(.2,.7,.2,1) both}
 .transition-zoom{animation:sceneZoom .52s cubic-bezier(.2,.7,.2,1) both}
 .transition-wipe{animation:sceneWipe .58s cubic-bezier(.2,.7,.2,1) both}
+.transition-flip{animation:sceneFlip .58s cubic-bezier(.2,.7,.2,1) both}
+.transition-push{animation:scenePush .48s cubic-bezier(.2,.7,.2,1) both}
 .transition-none{animation:none}
 @keyframes sceneFade{from{opacity:.12}to{opacity:1}}
 @keyframes sceneSlide{from{opacity:.2;translate:34px 0}to{opacity:1;translate:0 0}}
 @keyframes sceneZoom{from{opacity:.15;scale:.88}to{opacity:1;scale:1}}
 @keyframes sceneWipe{from{clip-path:inset(0 100% 0 0);opacity:.6}to{clip-path:inset(0 0 0 0);opacity:1}}
+@keyframes sceneFlip{from{opacity:.25;transform:perspective(900px) rotateY(-14deg) scale(.97)}to{opacity:1;transform:perspective(900px) rotateY(0) scale(1)}}
+@keyframes scenePush{from{opacity:.35;translate:-42px 0}to{opacity:1;translate:0 0}}
 @media(min-width:781px){.workspace{grid-template-columns:minmax(290px,23%) minmax(420px,1fr) minmax(270px,23%)}.left-panel{overflow:auto;gap:0}.left-panel>.document-reader{flex:0 0 auto;margin:0 0 12px;border:1px solid var(--line);border-radius:9px;background:#fbfcff}.left-panel .panel-heading{padding-top:6px}}
 
 /* Overlays & Modals */

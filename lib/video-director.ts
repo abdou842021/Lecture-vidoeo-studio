@@ -34,7 +34,8 @@ export type ProducedScene = {
   mediaQuery?: string;
   mediaMotion?: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right" | "float";
   captionKaraoke?: boolean;
-  captionStyle?: "pill" | "big";
+  captionStyle?: "pill" | "big" | "tiktok";
+  mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   assetName?: string;
   assetUrl?: string;
   assetSourceUrl?: string;
@@ -89,7 +90,9 @@ const MAX_CHUNKS = 12;
 const ALLOWED_KINDS = new Set<ProducedSceneKind>(["title", "text", "diagram", "image", "video", "caption"]);
 const ALLOWED_LAYOUTS = new Set<ProducedSceneLayout>(["hero-title", "split-media", "fullscreen-cinematic", "diagram-visual", "quote-spotlight", "recap-checklist"]);
 const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"]);
-const ALLOWED_TRANSITIONS = new Set<ProducedTransition>(["fade", "slide", "zoom", "wipe", "none"]);
+const ALLOWED_TRANSITIONS = new Set<ProducedTransition>(["fade", "slide", "zoom", "wipe", "flip", "push", "none"]);
+const ALLOWED_CAPTION_STYLES = new Set<NonNullable<ProducedScene["captionStyle"]>>(["pill", "big", "tiktok"]);
+const ALLOWED_MEDIA_FILTERS = new Set<NonNullable<ProducedScene["mediaFilter"]>>(["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"]);
 
 function formatDuration(totalSeconds: number): string {
   const safe = Math.max(3, Math.round(totalSeconds));
@@ -222,6 +225,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
     "background (one of: navy, blue, light, dark, paper, teal, purple, board), " +
     "transition (one of: fade, slide, zoom, wipe, flip, push, none), " +
     "visualCues (optional, up to 4 per scene: array of {type: highlight|arrow|zoom|fade_in|underline, target: title|subtitle|bullet:0|bullet:1|bullet:2|term:0|term:1|term:2|media, startWord: 0-based index, endWord: 0-based index} — word indices into THIS scene's description, timed to the exact spoken word(s) being explained; highlight key terms/numbers, underline rules/formulas, zoom the media or result, arrow to point at the key element; never add a cue unrelated to a spoken word). " +
+    "captionStyle (optional, one of: pill, big, tiktok — tiktok for punchy short-form word-pop emphasis, big for standard karaoke lessons, pill for subtle captions; omit to default to big), " +
+    "mediaFilter (optional, one of: none, vivid, cinematic, noir, warm, cool, mono — match the mood of the media; omit for none) only when the scene carries real media. " +
     "Start with hero-title, alternate split-media / diagram-visual / quote-spotlight for visual variety, and end with recap-checklist." +
     " Classify each segment first (term/definition, grammar rule, comparison, classification, process, cause-effect, experiment, example, timeline, scientific concept) and choose the matching layout and diagramType: definitions and terms -> quote-spotlight caption with the term as visualText; comparisons -> diagram-visual comparison; processes and cause-effect -> diagram-visual flowchart; experiments -> diagram-visual flowchart with bullets Question / Do / Observe / Conclude; dated sequences -> diagram-visual timeline; classifications -> matrix (4 bullets) or hierarchy; examples -> split-media image with a concrete English mediaQuery; scientific concepts -> concept-map or split-media; layered importance or priority -> pyramid (apex first); ordered procedures where the sequence itself matters -> steps chain; transitions: flip for a contrast or turning-point reveal, push when the next scene continues the same movement. Give each scene ONE visual moment that carries the meaning: reveal the key element exactly when the narration reaches it (cause before effect, steps in order, term before its definition, result after the action) and keep everything else calm — motion must explain, not decorate. Choose background by content: paper cream for terms/definitions, purple for comparisons, teal for examples/timelines, navy or blue for processes, dark for hooks and recaps, board whiteboard style for worked grammar examples.";
 
@@ -364,6 +369,12 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       ? raw.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, bulletCap)
       : undefined;
     const accentColor = typeof raw.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.accentColor) ? raw.accentColor : undefined;
+    const captionStyle = ALLOWED_CAPTION_STYLES.has(String(raw.captionStyle) as NonNullable<ProducedScene["captionStyle"]>)
+      ? (String(raw.captionStyle) as NonNullable<ProducedScene["captionStyle"]>)
+      : "big" as const;
+    const mediaFilter = ALLOWED_MEDIA_FILTERS.has(String(raw.mediaFilter) as NonNullable<ProducedScene["mediaFilter"]>)
+      ? (String(raw.mediaFilter) as NonNullable<ProducedScene["mediaFilter"]>)
+      : undefined;
     const terms = Array.isArray(raw.terms)
       ? raw.terms.slice(0, 6)
           .map((t: any) => (typeof t === "string"
@@ -412,7 +423,8 @@ export async function produceVideoFromPromptOrLecture(options: AutoProduceOption
       ...(accentColor ? { accentColor } : {}),
       mediaQuery,
       mediaMotion: styledMediaMotion,
-      captionStyle: "big" as const,
+      captionStyle,
+      ...(mediaFilter ? { mediaFilter } : {}),
       preferredMedia,
       imagePrompt
     };

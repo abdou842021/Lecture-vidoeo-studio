@@ -10,8 +10,10 @@ export const maxDuration = 90;
 const ALLOWED_KINDS = new Set(["title", "text", "diagram", "image", "video", "audio", "caption"]);
 const ALLOWED_DIAGRAM_TYPES = new Set(["flowchart", "comparison", "timeline", "cards", "concept-map", "table", "chart", "hierarchy", "venn", "matrix", "quiz", "vocabulary", "pyramid", "steps", "waveform"]);
 const ALLOWED_BACKGROUNDS = new Set(["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"]);
-const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "none"]);
+const ALLOWED_TRANSITIONS = new Set(["fade", "slide", "zoom", "wipe", "flip", "push", "none"]);
 const ALLOWED_MEDIA_MOTIONS = new Set(["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"]);
+const ALLOWED_CAPTION_STYLES = new Set(["pill", "big", "tiktok"]);
+const ALLOWED_MEDIA_FILTERS = new Set(["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"]);
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,6 +44,8 @@ export async function POST(request: NextRequest) {
       transition: String(s.transition || "fade"),
       accentColor: typeof s.accentColor === "string" ? s.accentColor : undefined,
       mediaMotion: typeof s.mediaMotion === "string" ? s.mediaMotion : undefined,
+      captionStyle: typeof s.captionStyle === "string" ? s.captionStyle : undefined,
+      mediaFilter: typeof s.mediaFilter === "string" ? s.mediaFilter : undefined,
       visualCues: Array.isArray(s.visualCues) ? s.visualCues : undefined,
       hasMedia: Boolean(s.assetUrl),
       hasVoice: Boolean(s.ttsAudioUrl || s.ttsAudioId)
@@ -58,7 +62,7 @@ export async function POST(request: NextRequest) {
         "explanation (clear summary of what you recommend changing), " +
         "scope ('scene' if only modifying/splitting the selected scene, or 'project' if reordering/improving multiple scenes), " +
         "proposedScenes (array of the COMPLETE updated scene list preserving existing IDs where unchanged, and assigning new unique numeric IDs if splitting/adding scenes). " +
-        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Preserve or update visualCues (word-timed cues: {type: highlight|arrow|zoom|fade_in|underline, target, startWord, endWord}) so they match the updated description words. Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix|quiz|vocabulary|pyramid|steps|waveform), duration (mm:ss), visualText, description, background (navy|blue|light|dark|paper|teal|purple|board), transition (fade|slide|zoom|wipe|flip|push|none), and preserve accentColor (hex like #dc2626) and mediaMotion (none|zoom-in|zoom-out|pan-left|pan-right|float) when present in the current scenes.",
+        "Preserve existing media/audio properties (do not drop scenes unnecessarily). Preserve or update visualCues (word-timed cues: {type: highlight|arrow|zoom|fade_in|underline, target, startWord, endWord}) so they match the updated description words. Each scene object must have: id, title, kind (title|text|diagram|image|video|audio|caption), diagramType (optional: flowchart|comparison|timeline|cards|concept-map|table|chart|hierarchy|venn|matrix|quiz|vocabulary|pyramid|steps|waveform), duration (mm:ss), visualText, description, background (navy|blue|light|dark|paper|teal|purple|board), transition (fade|slide|zoom|wipe|flip|push|none), and preserve accentColor (hex like #dc2626) and mediaMotion (none|zoom-in|zoom-out|pan-left|pan-right|float) when present in the current scenes. You may also set captionStyle (pill|big|tiktok) and mediaFilter (none|vivid|cinematic|noir|warm|cool|mono) on media scenes when the instruction asks for a different look; otherwise preserve the current values.",
       user:
         `Project: ${projectName}\nSelected scene ID: ${String(selectedSceneId ?? "")}\nUser instruction: ${instruction}\n\nCurrent scenes:\n${JSON.stringify(compactScenes)}`
     });
@@ -103,6 +107,12 @@ export async function POST(request: NextRequest) {
       const mediaMotion = ALLOWED_MEDIA_MOTIONS.has(String(item?.mediaMotion))
         ? String(item.mediaMotion)
         : (ALLOWED_MEDIA_MOTIONS.has(String(orig?.mediaMotion)) ? String(orig.mediaMotion) : undefined);
+      const captionStyle = ALLOWED_CAPTION_STYLES.has(String(item?.captionStyle))
+        ? String(item.captionStyle)
+        : (ALLOWED_CAPTION_STYLES.has(String(orig?.captionStyle)) ? String(orig.captionStyle) : undefined);
+      const mediaFilter = ALLOWED_MEDIA_FILTERS.has(String(item?.mediaFilter))
+        ? String(item.mediaFilter)
+        : (ALLOWED_MEDIA_FILTERS.has(String(orig?.mediaFilter)) ? String(orig.mediaFilter) : undefined);
 
       const terms = Array.isArray(item?.terms)
         ? item.terms.slice(0, 6).map((t: any) => ({ term: String(typeof t === "string" ? t : t?.term || "").trim().slice(0, 80), ...(t?.meaning ? { meaning: String(t.meaning).trim().slice(0, 200) } : {}), ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl.slice(0, 2000) } : {}) })).filter((t: any) => t.term)
@@ -127,7 +137,9 @@ export async function POST(request: NextRequest) {
         background,
         transition,
         ...(accentColor ? { accentColor } : {}),
-        ...(mediaMotion ? { mediaMotion } : {})
+        ...(mediaMotion ? { mediaMotion } : {}),
+        ...(captionStyle ? { captionStyle } : {}),
+        ...(mediaFilter ? { mediaFilter } : {})
       };
     });
 

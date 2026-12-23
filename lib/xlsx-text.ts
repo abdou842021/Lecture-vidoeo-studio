@@ -5,12 +5,17 @@
 // as their last calculated values — spreadsheets are not evaluated).
 
 function decodeXml(value: string): string {
+  const fromCode = (code: number, original: string) => {
+    if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return original;
+    try { return String.fromCodePoint(code); } catch { return original; }
+  };
   return value
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, hex) => fromCode(Number.parseInt(hex, 16), m))
+    .replace(/&#(\d+);/g, (m, dec) => fromCode(Number(dec), m))
     .replace(/&amp;/g, "&");
 }
 

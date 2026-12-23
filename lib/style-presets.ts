@@ -26,10 +26,11 @@ export type StylePreset = {
   description: string;
   backgroundFor: Record<string, StylePresetBackground>;
   accentColor: string;
-  transition: "fade" | "slide" | "zoom" | "wipe" | "none";
+  transition: "fade" | "slide" | "zoom" | "wipe" | "flip" | "push" | "none";
   mediaMotion: "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right" | "float";
+  mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   fontScale?: "sm" | "md" | "lg" | "xl";
-  captionStyle?: "pill" | "big";
+  captionStyle?: "pill" | "big" | "tiktok";
   captionPosition?: "bottom" | "top";
   captionSize?: "sm" | "md" | "lg";
 };

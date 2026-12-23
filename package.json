@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "node --test tests/subtitles.test.ts tests/local-storyboard.test.ts tests/ai-rate-limit.test.ts tests/tts-pause.test.ts tests/visual-cues.test.ts tests/cache.test.ts tests/staged-cli.test.ts tests/media-qa.test.ts tests/dialogue-voice.test.ts tests/focal-point.test.ts tests/scene-detect.test.ts tests/silence-trim.test.ts tests/beautify-html.test.ts tests/xlsx-text.test.ts tests/audio-peaks.test.ts",
+    "test": "node --test tests/subtitles.test.ts tests/local-storyboard.test.ts tests/ai-rate-limit.test.ts tests/tts-pause.test.ts tests/visual-cues.test.ts tests/cache.test.ts tests/staged-cli.test.ts tests/media-qa.test.ts tests/dialogue-voice.test.ts tests/focal-point.test.ts tests/scene-detect.test.ts tests/silence-trim.test.ts tests/beautify-html.test.ts tests/xlsx-text.test.ts tests/audio-peaks.test.ts tests/allowlist-consistency.test.ts",
     "start": "next start",
     "video:render:lecture": "node video-engine/render-long-lecture.mjs",
     "video:studio": "remotion studio video-engine/remotion/index.ts",
@@ -25,6 +25,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "remotion": "4.0.548",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

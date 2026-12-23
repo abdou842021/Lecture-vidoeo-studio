@@ -3,6 +3,7 @@ import fsSync from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import {
@@ -33,8 +34,16 @@ const RENDER_CONCURRENCY = Number.isInteger(configuredConcurrency)
 // remain the fallback (system FFmpeg is still honored when installed).
 const compositorTool = (name) => {
   const dirName = process.platform === "win32" ? "compositor-win32-x64-msvc" : process.platform === "darwin" ? "compositor-darwin-arm64" : "compositor-linux-x64-gnu";
-  const candidate = path.join(process.cwd(), "node_modules", "@remotion", dirName, name + (process.platform === "win32" ? ".exe" : ""));
-  try { if (fsSync.existsSync(candidate)) return candidate; } catch { /* fall through to PATH */ }
+  const fileName = name + (process.platform === "win32" ? ".exe" : "");
+  // Module-relative first (works from any cwd, same rule as scene-detect /
+  // silence-trim), then cwd-relative for legacy launches, then PATH.
+  const candidates = [
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "@remotion", dirName, fileName),
+    path.join(process.cwd(), "node_modules", "@remotion", dirName, fileName)
+  ];
+  for (const candidate of candidates) {
+    try { if (fsSync.existsSync(candidate)) return candidate; } catch { /* try next */ }
+  }
   return name;
 };
 const FFMPEG = compositorTool("ffmpeg");

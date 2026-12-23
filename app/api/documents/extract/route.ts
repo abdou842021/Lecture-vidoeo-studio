@@ -159,7 +159,18 @@ async function extractPdf(buffer: Buffer) {
 }
 
 function decodeXml(value: string) {
-  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  const fromCode = (code: number, original: string) => {
+    if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return original;
+    try { return String.fromCodePoint(code); } catch { return original; }
+  };
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, hex) => fromCode(Number.parseInt(hex, 16), m))
+    .replace(/&#(\d+);/g, (m, dec) => fromCode(Number(dec), m))
+    .replace(/&amp;/g, "&");
 }
 
 function extractPptx(buffer: Buffer) {

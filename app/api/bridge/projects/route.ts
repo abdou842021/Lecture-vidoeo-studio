@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
         visualText: String(raw?.visualText || raw?.title || "").slice(0, 1500),
         description: String(raw?.description || raw?.narration || raw?.visualText || "").slice(0, 4000),
         background: ["navy", "blue", "light", "dark", "paper", "teal", "purple", "board"].includes(raw?.background) ? raw.background : "navy",
-        transition: ["fade", "slide", "zoom", "wipe", "none"].includes(raw?.transition) ? raw.transition : "fade",
+        transition: ["fade", "slide", "zoom", "wipe", "flip", "push", "none"].includes(raw?.transition) ? raw.transition : "fade",
         assetUrl: typeof raw?.assetUrl === "string" ? raw.assetUrl : undefined,
         assetName: typeof raw?.assetName === "string" ? raw.assetName : undefined,
         mediaQuery: typeof raw?.mediaQuery === "string" ? raw.mediaQuery : undefined,
@@ -86,6 +86,7 @@ export async function POST(request: NextRequest) {
         showCaptions: typeof raw?.showCaptions === "boolean" ? raw.showCaptions : undefined,
         captionStyle: ["pill", "big", "tiktok"].includes(raw?.captionStyle) ? raw.captionStyle : undefined,
         mediaMotion: ["none", "zoom-in", "zoom-out", "pan-left", "pan-right", "float"].includes(raw?.mediaMotion) ? raw.mediaMotion : undefined,
+        mediaFilter: ["none", "vivid", "cinematic", "noir", "warm", "cool", "mono"].includes(raw?.mediaFilter) ? raw.mediaFilter : undefined,
         preferredMedia: raw?.preferredMedia === "video" ? "video" : undefined,
         visualCues: Array.isArray(raw?.visualCues) ? raw.visualCues : undefined,
         wordTimings: Array.isArray(raw?.wordTimings) ? raw.wordTimings : undefined
