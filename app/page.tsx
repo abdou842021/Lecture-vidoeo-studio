@@ -97,6 +97,8 @@ type Scene = {
   captionKaraoke?: boolean;
   captionStyle?: "pill" | "big" | "tiktok";
   lowerThird?: boolean;
+  lowerThirdText?: string;
+  lowerThirdSubtext?: string;
   showCaptions?: boolean;
   badge?: string;
   background: string;

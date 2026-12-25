@@ -94,6 +94,10 @@ export type VideoScene = {
   mediaSpeed?: number;
   mediaFilter?: "none" | "vivid" | "cinematic" | "noir" | "warm" | "cool" | "mono";
   lowerThird?: boolean;
+  // Optional speaker-style lower-third copy (e.g. "Aria · Host" / role).
+  // When set, the bar shows this instead of duplicating the scene title.
+  lowerThirdText?: string;
+  lowerThirdSubtext?: string;
   captions?: CaptionCue[];
   wordTimings?: WordTiming[];
   visualCues?: VisualCue[];

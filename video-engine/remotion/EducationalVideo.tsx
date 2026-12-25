@@ -1378,6 +1378,14 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
         ? "16%"
         : "11.5%";
   const captionsAtTop = scene.captionPosition === "top";
+  // Speaker-style lower-third copy overrides the default title/subtitle
+  // duplication (podcast-style "Aria · Host" identification).
+  const lowerThirdMain = typeof scene.lowerThirdText === "string" && scene.lowerThirdText.trim() ? scene.lowerThirdText : scene.title;
+  const lowerThirdSub = typeof scene.lowerThirdSubtext === "string" && scene.lowerThirdSubtext.trim()
+    ? scene.lowerThirdSubtext
+    : scene.lowerThirdText
+      ? undefined
+      : scene.subtitle;
   // Big/TikTok captions normally float higher (21% from the bottom), but on
   // diagram scenes (active-bullet card) and scenes with a lower-third bar
   // that height overlaps the other text block. Drop them to the calm
@@ -1784,8 +1792,8 @@ const SceneVisual: React.FC<{ scene: VideoScene; index: number; totalScenes: num
             pointerEvents: "none"
           }}
         >
-          <div style={{ fontSize: Math.round((portrait ? 26 : 30) * fScale * textFitScale(scene.title, 24, 44)), fontWeight: 800, lineHeight: 1.25, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{scene.title}</div>
-          {scene.subtitle ? <div style={{ fontSize: Math.round(18 * fScale), fontWeight: 600, opacity: 0.85, marginTop: 4, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{scene.subtitle}</div> : null}
+          <div style={{ fontSize: Math.round((portrait ? 26 : 30) * fScale * textFitScale(lowerThirdMain, 24, 44)), fontWeight: 800, lineHeight: 1.25, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{lowerThirdMain}</div>
+          {lowerThirdSub ? <div style={{ fontSize: Math.round(18 * fScale), fontWeight: 600, opacity: 0.85, marginTop: 4, color: isLightTheme ? "#1c2430" : "#ffffff" }}>{lowerThirdSub}</div> : null}
         </div>
       ) : null}
 
